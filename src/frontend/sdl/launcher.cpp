@@ -816,6 +816,7 @@ class Launcher {
   std::thread catalog_th_;
   std::atomic<bool> catalog_done_{false}, catalog_new_{false};
   bool catalog_asking_ = false, catalog_pending_ = false;
+  bool catalog_start_wait_ = false;  // the start's fetch is not yet in use: no original files from a cached, older catalog (BT-63)
   bool game_install_pressed_ = false;
   // One bar for a press (2026-11-27, docs/launcher.md, One bar for a press): DOWNLOAD (the game, its original files,
   // their setup), UPDATE, UPDATE ALL, the launcher's own update; its parts' bytes one total.
@@ -1508,6 +1509,7 @@ void Launcher::start_catalog_fetch(const char* why) {
   catalog_asking_ = true, catalog_done_ = false, catalog_new_ = false;
   std::printf("mw3: launcher: catalog: fetched again (%s)\n", why);
   catalog_th_ = std::thread([this, h = here_, allow_file] {
+    if (const char* d = check_run_ ? SDL_getenv("MW3_CATALOG_FETCH_DELAY_MS") : nullptr) SDL_Delay(static_cast<Uint32>(std::atoi(d)));  // checks: a slow fetch
     catalog_new_ = catalog::fetch(h, allow_file);
     catalog_done_ = true;
   });
@@ -1528,6 +1530,7 @@ void Launcher::take_catalog() {
     catalog_asking_ = false;
     catalog_pending_ = catalog_pending_ || catalog_new_;
   }
+  if (!catalog_asking_ && !catalog_pending_) catalog_start_wait_ = false;
   if (!catalog_asking_ && catalog_next_ms_ && SDL_GetTicks() >= catalog_next_ms_) start_catalog_fetch("every few hours");
   if (!catalog_asking_ && !catalog_pending_) self_count_try(true);  // the fetched catalog nothing newer: the one in use
   if (!catalog_pending_) return;
@@ -1535,7 +1538,7 @@ void Launcher::take_catalog() {
     if (catalog_waiting_ != w) catalog_waiting_ = w, std::printf("mw3: launcher: catalog: a newer one waits: %s\n", w);
     return;
   }
-  catalog_pending_ = false, catalog_waiting_.clear();
+  catalog_pending_ = false, catalog_start_wait_ = false, catalog_waiting_.clear();
   const int before = upgrades::update::game_count();
   const bool applied = catalog::apply_newer(here_);
   self_count_try(true);
@@ -2223,6 +2226,10 @@ bool Launcher::get_original(int i) {
   if (i < 0 || i >= game_count() || game_bin(i).empty()) return false;
   const CatalogGame& e = catalog_game(game_at(i));
   if (e.original.empty() && e.compact.empty()) return false;
+  if (catalog_start_wait_) {  // a cached catalog may still list sources the live one no longer does
+    std::printf("mw3: launcher: original: %s: not fetched yet: the start's catalog fetch has not finished\n", e.key.c_str());
+    return false;
+  }
   rekit::Status s;
   std::string why;
   if (original_auto_ && kit_known_[i]) {
@@ -2339,6 +2346,7 @@ void Launcher::original_state_changed(int i) {
 // are missing and whose catalog lists a source gets them, on its card. A check run (hidden, a shot) only with
 // MW3_LAUNCHER_AUTO_ORIGINAL=1 (checks) or a live check, so no other check fetches anything it did not ask for.
 bool Launcher::auto_original() {
+  if (catalog_start_wait_) return false;
   if (work_ || screen_ != kMain || !games_on_ || asking_ || ask_pending_ || upd_box_ != kNoBox || !update_queue_.empty()) return false;
   if ((o_.hidden || !o_.shot.empty()) && !SDL_getenv("MW3_LAUNCHER_AUTO_ORIGINAL") && !live_check()) return false;
   for (int i = 0; i < upgrades::update::game_count(); ++i) {
@@ -5353,7 +5361,10 @@ LauncherChoice Launcher::run() {
   {  // the catalog: a player's start fetches on a thread, the list on screen meanwhile (a check run fetched first, but
      // MW3_CATALOG_START=late leaves it to this, as a player's start)
     const char* start = SDL_getenv("MW3_CATALOG_START");
-    if ((!check_run_ && settings::on(settings::kCatalogAtStart)) || (start && std::strcmp(start, "late") == 0)) start_catalog_fetch("the start");
+    if ((!check_run_ && settings::on(settings::kCatalogAtStart)) || (start && std::strcmp(start, "late") == 0)) {
+      start_catalog_fetch("the start");
+      catalog_start_wait_ = catalog_asking_;
+    }
     else catalog_next_ms_ = SDL_GetTicks() + catalog_every_ms();
   }
   self_count_try(!catalog_asking_);  // the catalog in use names counts now, or no fetch will come

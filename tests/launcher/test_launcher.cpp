@@ -2326,6 +2326,7 @@ TEST(sdl_program_launcher_fetches_missing_original_files_and_names_what_blocks_a
     bool shared = false;   // btech's --setup --shared copies another game's install of the same files
     bool own_copy = false; // btech's --setup --search finds the player's own copy
     bool search_hangs = false;  // btech's search says nothing until it is told to stop (its card's CANCEL)
+    bool stale = false;         // btech's source in the older catalog in use (revision 4); the start's fetch (revision 5) lists none: nothing may be fetched (BT-63)
   };
   const Case cases[] = {
       {"installed", true, false, good_sum.c_str(), true, false, true, "", false},
@@ -2337,6 +2338,7 @@ TEST(sdl_program_launcher_fetches_missing_original_files_and_names_what_blocks_a
       {"shared", true, false, good_sum.c_str(), true, false, true, "", false, true},
       {"own_copy", true, false, good_sum.c_str(), true, false, true, "", false, false, true},
       {"search_cancel", true, false, good_sum.c_str(), true, false, true, "BTECH CANCEL", false, false, false, true},
+      {"stale_cache", true, false, "", true, false, true, "", false, false, false, false, true},
   };
   for (const Case& c : cases) {
     const std::string dir = base + "/" + c.name;
@@ -2428,8 +2430,16 @@ TEST(sdl_program_launcher_fetches_missing_original_files_and_names_what_blocks_a
       const std::string first = run("first.log", {{"MW3_LAUNCHER_GAME_INSTALL", "btech"}});
       EXPECT(has(first, "games: btech now btech-v0.1.0 at ") && !fs::exists(dir + "/btech-in", ec));  // installed without its files
     }
+    if (c.stale) {  // the built-in (an older launcher's, or an old cache) is revision 4 with btech's source; the start's fetch (5) drops it
+      std::string b = read(std::string(MW3_TEST_FIXTURES) + "/builtin-catalog.json");
+      b.replace(b.find("\"revision\": 1"), 13, "\"revision\": 4");
+      b.replace(b.find("\"order\": 3}\n  ]"), 15, "\"order\": 3},\n    {\"key\": \"bt\", \"name\": \"BattleTech\", \"order\": 4}\n  ]");
+      b.insert(b.rfind(']'), ",\n" + game("btneed", "Need Rebuild", "BTNEED", 7, source(good_sum)) + ", " + game("btech", "BattleTech Rebuild", "BTECH", 8, source(good_sum)) + "\n  ");
+      std::ofstream(dir + "/builtin.json") << b;
+    }
     catalog(true);
     std::vector<std::pair<std::string, std::string>> more;
+    if (c.stale) more.push_back({"MW3_BUILTIN_CATALOG_FILE", dir + "/builtin.json"}), more.push_back({"MW3_CATALOG_START", "late"}), more.push_back({"MW3_CATALOG_FETCH_DELAY_MS", "2500"}), more.push_back({"MW3_LAUNCHER_FRAMES", "3000"});
     if (c.automatic) more.push_back({"MW3_LAUNCHER_AUTO_ORIGINAL", "1"});
     if (*c.press) more.push_back({"MW3_LAUNCHER_PRESS", c.press});
     const std::string searching = dir + "/searching";
@@ -2448,6 +2458,10 @@ TEST(sdl_program_launcher_fetches_missing_original_files_and_names_what_blocks_a
       EXPECT(has(log, "original: btech: set up at ") && fs::exists(dir + "/btech-in", ec));
       EXPECT(has(log, "card BTECH: CANCEL") || has(log, "card BTECH: GET GAME FILES"));  // the card, not the work screen
       EXPECT(!has(log, "screen work"));
+    } else if (name == "stale_cache") {  // the cached revision 4 lists a source, the start's fetch does not: nothing is downloaded
+      EXPECT(has(log, "catalog: the start's fetch left to the launcher's own") && has(log, "catalog: fetched again (the start)"));
+      EXPECT(fetched == 0 && !has(log, "getting its original game files") && !fs::exists(dir + "/btech-in", ec));
+      EXPECT(!has(log, "GETTING THE ORIGINAL") && !fs::exists(dir + "/tmp/MW3-Rebuild-originals", ec));
     } else if (name == "failed") {
       EXPECT(fetched == 1 && has(log, "original: btech: not set up: ") && !fs::exists(dir + "/btech-in", ec));  // once, not again
       EXPECT(has(log, "card BTECH: GET GAME FILES (Missing: its game files)"));

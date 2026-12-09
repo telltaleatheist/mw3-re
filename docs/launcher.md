@@ -592,9 +592,16 @@ cards laid out again, their art read from the cache the fetch filled. Said
 as `catalog: revision N in use (fetched while open, G games)`. Checks:
 `MW3_CATALOG_START=late` leaves a check run's start fetch to the
 launcher's thread (as a player's), `none` makes none;
-`MW3_CATALOG_EVERY_S` sets the interval; the test
+`MW3_CATALOG_EVERY_S` sets the interval; `MW3_CATALOG_FETCH_DELAY_MS` (a check run) makes the thread wait that long before it asks; the test
 `sdl_program_launcher_takes_a_catalog_while_open` covers the start, an
 install, CHECK FOR UPDATES and a real self-update's relaunch.
+
+**The start's fetch comes first** (BT-63): until the start's catalog fetch has
+landed and been put in use (or failed), `auto_original` and `get_original` do
+nothing (`catalog: ... not fetched yet`), so a cached older catalog cannot
+start a source its successor dropped. Only the start's fetch holds them. A
+game's `"downloads": false` means its entry has no sources at all
+(DEPLOY.md, The sources switch); the launcher then offers none.
 
 **A live check** (`MW3_LIVE_CHECK=1`, 2026-11-27) lifts that one rule, so
 a release is checked without a window: a check run then asks the real

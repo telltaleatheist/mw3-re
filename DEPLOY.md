@@ -206,6 +206,20 @@ the hub.
    site, not here) has the server's side: where it goes and what is never
    touched there.
 
+**The sources switch** (BT-63). A game's entry may carry `"downloads": true` or
+`false`. Off, the public file holds no `original` and no `compact` for it at all:
+its lists live in a private file outside every repo (`MW3_ORIGINAL_SOURCES`,
+`{"<key>": {"original": [...], "compact": [...]}}`). To flip a game, change that
+one word in `catalog/games.json` and run
+`MW3_ORIGINAL_SOURCES=<file> python3 -I tools/package/catalog_switch.py`
+(`publish_catalog.py` runs it first): off moves the lists into the private file
+and takes them out of the entry; on brings them back (refused when the file has
+none); either way `revision` goes up by one. Then copy the file over
+`src/upgrades/update/games.json`, sign and publish as above. A launcher takes
+the new entry whole when its revision is higher, and a game with no sources
+offers none. `check_catalog.py` refuses an entry whose switch and lists
+disagree. The files a list pointed at on the site's own path are moved by hand.
+
 A catalog that is not signed, or signed by a key the launcher does not know,
 is passed over by every launcher from the next release on; released ones
 (1.7.1 and older) read the hub's file unsigned, so it stays where it is.

@@ -6,7 +6,9 @@ the mirror's carry it), and <folder>/catalog.json, catalog.json.sig and art/ wri
 where the web server serves them as plain files. With MW3_CATALOG_DEST set (an rsync destination), the folder is
 copied there too; no address is kept in the repo.
 
-    MW3_SIGNING_KEY=<key file> python3 -I tools/package/publish_catalog.py <folder>
+    MW3_SIGNING_KEY=<key file> [MW3_ORIGINAL_SOURCES=<private sources file>] python3 -I tools/package/publish_catalog.py <folder>
+
+A game's "downloads" switch is applied first (catalog_switch.py): MW3_ORIGINAL_SOURCES is needed only when one was flipped.
 """
 import hashlib
 import json
@@ -19,6 +21,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import catalog_switch  # noqa: E402
 import sign  # noqa: E402
 
 
@@ -65,6 +68,13 @@ def main():
     doc = json.loads(cat.read_bytes())  # a broken catalog is never signed
     if doc.get('catalog') != 1 or not isinstance(doc.get('games'), list):
         sys.exit(f'{cat}: not a catalog')
+    before = cat.read_text()  # each game's switch applied first (catalog_switch.py): sources in or out, the revision raised
+    switched, notes = catalog_switch.apply(before, os.environ.get('MW3_ORIGINAL_SOURCES'))
+    if switched != before:
+        cat.write_text(switched, newline='\n')
+        doc = json.loads(switched)
+    for n in notes:
+        print(f'catalog_switch: {n}')
     text = art_sums(cat, repo / 'catalog' / 'art')
     ks = sign.keys()
     sign.sign_file(cat, ks)

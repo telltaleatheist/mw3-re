@@ -44,6 +44,15 @@ def main():
                 if (not isinstance(n, str) or not n or len(n) > 128 or '..' in n or any(c in n for c in '/\\:')
                         or any(ord(c) < 32 for c in n) or ('{version}' not in n and '{tag}' not in n)):
                     bad.append(f'{name}: {g.get("key")}: files {p} is not a plain file name with {{version}} or {{tag}}')
+    for name, cat in (('live', live), ('built-in', built_in)):  # the switch (catalog_switch.py): off means no sources at all
+        for g in cat.get('games', []):
+            sw = g.get('downloads')
+            if sw is not None and not isinstance(sw, bool):
+                bad.append(f'{name}: {g.get("key")}: "downloads" is not true or false')
+            elif sw is False and ('original' in g or 'compact' in g):
+                bad.append(f'{name}: {g.get("key")}: "downloads" is off but the entry lists sources: run catalog_switch.py')
+            elif sw is True and not (g.get('original') or g.get('compact')):
+                bad.append(f'{name}: {g.get("key")}: "downloads" is on but the entry lists no sources: run catalog_switch.py')
     carried = root / 'assets' / 'launcher'
     for g in built_in.get('games', []):
         for field in ART:
