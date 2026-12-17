@@ -27,7 +27,7 @@
       "repo": "mech3-re", "report": "https://github.com/telltaleatheist/mech3-re/issues", "tag_prefix": "v", "program": "mw3",
       "assets": {"windows": "MW3-alone-{tag}-win64.zip", "mac": "MW3-alone-{tag}-mac.dmg", "linux": "MW3-alone-{tag}-x86_64.AppImage"},
       "files": {"windows": "Mech3-v{version}-win64.zip", "windows_setup": "Mech3-Setup-v{version}.exe", "mac": "MW3-alone-{tag}-mac.dmg", "linux": "Mech3-v{version}-x86_64.AppImage"},
-      "badge": "cover_mw3.png", "badge_sha256": "cc9c7cb0b8d17f4527acea7954606a05dd90ee5255e829db8921894d2295a553",
+      "badge": "badge_mw3.png", "badge_sha256": "68657adc2f873894757385b0c5fc45ca56ab8a6de9fbf723a9b7804f054d0938",
       "cover": "cover_mw3.png", "cover_sha256": "cc9c7cb0b8d17f4527acea7954606a05dd90ee5255e829db8921894d2295a553", "banner": "banner_mw3.png", "banner_sha256": "b78331efb03d353c9094956ba8c10e896614cfc712ce23569866b110ca4c1e48",
       "screenshots": [{"file": "shot_mw3_dusk.jpg", "sha256": "ebdacaf97275e241458c2cc167f227dd880ee2e33078c89db9d4f312b8d45ba0"}], "needs": [], "min_launcher": "1.5.2"
     },
@@ -38,7 +38,7 @@
       "repo": "mech3-pm-re", "report": "https://github.com/telltaleatheist/mech3-pm-re/issues", "tag_prefix": "pm-v", "program": "mw3pm",
       "assets": {"windows": "mw3pm-{tag}-win64.zip", "mac": "PM-Rebuild-{tag}-mac.dmg", "linux": "PM-Rebuild-{tag}-x86_64.AppImage"},
       "files": {"windows": "Mech3-PM-v{version}-win64.zip", "windows_setup": "Mech3-PM-Setup-v{version}.exe", "mac": "PM-Rebuild-{tag}-mac.dmg", "linux": "Mech3-PM-v{version}-x86_64.AppImage"},
-      "badge": "cover_pm.png", "badge_sha256": "a2254f4fc516661726e87edcc28f287f0c83df538d6e413f20e51c87ede25fd8",
+      "badge": "badge_pm.png", "badge_sha256": "dddb11ab6a26c71a4581a472f3570938d65ac61b23484f3a0a6e1addd3137d92",
       "cover": "cover_pm.png", "cover_sha256": "a2254f4fc516661726e87edcc28f287f0c83df538d6e413f20e51c87ede25fd8", "banner": "banner_pm.png", "banner_sha256": "820c00367ed3b9630480907e7b4c1a61f8dcc3b8fd55a980b1ee3e6b8e158b8a",
       "screenshots": [{"file": "shot_pm_red-sky.jpg", "sha256": "b7280dacb94c546e43074a2c26f908ec14e2b1188e9fa7cfd933ec13c611af06"}], "needs": [], "min_launcher": "1.5.2"
     },
@@ -50,7 +50,7 @@
       "repo": "mech1-re", "report": "https://github.com/telltaleatheist/mech1-re/issues", "tag_prefix": "mw1r-v", "program": "mw1r",
       "assets": {"windows": "MW1-Rebuild-{tag}-win64.zip", "mac": "MW1-Rebuild-{tag}-mac.dmg", "linux": "MW1-Rebuild-{tag}-x86_64.AppImage"},
       "files": {"windows": "Mech1-v{version}-win64.zip", "windows_setup": "Mech1-Setup-v{version}.exe", "mac": "MW1-Rebuild-{tag}-mac.dmg", "linux": "Mech1-v{version}-x86_64.AppImage"},
-      "badge": "cover_mw1r.png", "badge_sha256": "681d9d8dfd9cb2089097217e7192a1efc43f3e50b4d0dd637ee7fdcd6e3034df",
+      "badge": "badge_mw1o.png", "badge_sha256": "855d75c78f79bf568a6554abfcf24a4a7991e09abe3e952373c8fa89dbd2493b",
       "cover": "cover_mw1r.png", "cover_sha256": "681d9d8dfd9cb2089097217e7192a1efc43f3e50b4d0dd637ee7fdcd6e3034df", "banner": "banner_mw1r.png", "banner_sha256": "63f02522e56013ff96aa708eb756d11691664c086e4d8df7957cb90e2b5e2512",
       "screenshots": [{"file": "shot_mw1r_bar.jpg", "sha256": "c05b6f3e64aa792b6ed991934dd73f91f01a3b2e0ac3c90517ad343d596d3537"}], "needs": [], "min_launcher": "1.5.2",
       "original": [
@@ -66,7 +66,7 @@
       "repo": "mech1-remake-re", "report": "https://github.com/telltaleatheist/mech1-remake-re/issues", "tag_prefix": "mw1-v", "program": "mw1",
       "assets": {"windows": "MW1-Remake-{tag}-win64.zip", "mac": "MW1-Remake-{tag}-mac.dmg", "linux": "MW1-Remake-{tag}-x86_64.AppImage"},
       "files": {"windows": "Mech1-Remake-v{version}-win64.zip", "windows_setup": "Mech1-Remake-Setup-v{version}.exe", "mac": "MW1-Remake-{tag}-mac.dmg", "linux": "Mech1-Remake-v{version}-x86_64.AppImage"},
-      "badge": "cover_mw1.png", "badge_sha256": "d98608c47bc0b7f5935dd14f4f0e2ebe7ef533b148ca065e3d7732b19710f0e9",
+      "badge": "badge_mw1.png", "badge_sha256": "fb2a4e3ca87026b6df8df3bd5ef7ab394e01af9f58099079d2120b21a3f3347a",
       "cover": "cover_mw1.png", "cover_sha256": "d98608c47bc0b7f5935dd14f4f0e2ebe7ef533b148ca065e3d7732b19710f0e9", "banner": "banner_mw1.png", "banner_sha256": "59281fcdb11403c6bcd294f15b51b53902dc0150c67266f3089902ed92d9ced9",
       "screenshots": [{"file": "shot_mw1_battle.jpg", "sha256": "e08bb04ab96ffac5b4958c41d85a99c5ac22e201a5a3150492a5d3143805e13f"}], "needs": ["mw3", "pm"], "min_launcher": "1.5.2",
       "original": [
@@ -82,7 +82,7 @@
       "description": "The 1988 game, rebuilt. Bring your own copy: DOS 1.03 or Amiga 2.3.",
       "repo": "inception-re", "report": "https://github.com/telltaleatheist/inception-re/issues", "tag_prefix": "chi-v", "program": "chi",
       "assets": {"windows": "CHI-Rebuild-{tag}-win64.zip", "mac": "CHI-Rebuild-{tag}-mac.dmg", "linux": "CHI-Rebuild-{tag}-x86_64.AppImage"},
-      "badge": "cover_chi.png", "badge_sha256": "9150b3c3d9f105990a84781a313a9313551779fb83a5b0662548de8a7bee6e1c",
+      "badge": "badge_inception.png", "badge_sha256": "14ee9f96db1d36a6a2be7b730ba1741a50af65c2f517eacc04bfccb3c136a582",
       "cover": "cover_chi.png", "cover_sha256": "9150b3c3d9f105990a84781a313a9313551779fb83a5b0662548de8a7bee6e1c", "banner": "banner_chi.png", "banner_sha256": "15fa5b6158208ef50758adbe3bf24b13855fafce9862ca44a4cd23f7e23c42c7",
       "screenshots": [{"file": "shot_chi_mech-status.png", "sha256": "e1f23a9e7714f59af4cb81c624e3fdad405b4ca4c515bb2c58a4f7a029b69885"}, {"file": "shot_chi_town.png", "sha256": "ad339b22bb42a0f853cd1e2068387e339408570b8d278c09bc3a0fad63163116"}], "needs": [], "min_launcher": "1.5.2",
       "original": [
@@ -97,7 +97,7 @@
       "description": "The Crescent Hawk's Inception (1988), remade.",
       "repo": "inception-remake-re", "report": "https://github.com/telltaleatheist/inception-remake-re/issues", "tag_prefix": "chirm-v", "program": "chirm",
       "assets": {"windows": "CHI-Remake-{tag}-win64.zip", "mac": "CHI-Remake-{tag}-mac.dmg", "linux": "CHI-Remake-{tag}-x86_64.AppImage"},
-      "badge": "cover_chi.png", "badge_sha256": "9150b3c3d9f105990a84781a313a9313551779fb83a5b0662548de8a7bee6e1c", "needs": [], "min_launcher": "1.5.2"
+      "badge": "badge_inception.png", "badge_sha256": "14ee9f96db1d36a6a2be7b730ba1741a50af65c2f517eacc04bfccb3c136a582", "needs": [], "min_launcher": "1.5.2"
     },
     {
       "key": "chr", "downloads": true, "family": "revenge", "section": "POWERHITS: BATTLETECH", "order": 7, "state": "released",
@@ -106,7 +106,7 @@
       "description": "The 1990 game, rebuilt. Built on Elthial's SDL port. Bring your own DOS copy.",
       "repo": "revenge-re", "report": "https://github.com/telltaleatheist/revenge-re/issues", "tag_prefix": "chr-v", "program": "chr",
       "assets": {"windows": "CHR-Rebuild-{tag}-win64.zip", "mac": "CHR-Rebuild-{tag}-mac.dmg", "linux": "CHR-Rebuild-{tag}-x86_64.AppImage"},
-      "badge": "cover_chr.png", "badge_sha256": "67107b491c0baff4bacfdd69833995ed5920a34437180a5c5089c9e271a5199e",
+      "badge": "badge_revenge.png", "badge_sha256": "90ba6785c31bbc4fd7075011ad23b311c9309cbaf6db8117cfbd805ff56a90ca",
       "cover": "cover_chr.png", "cover_sha256": "67107b491c0baff4bacfdd69833995ed5920a34437180a5c5089c9e271a5199e", "banner": "banner_chr.png", "banner_sha256": "188de5f0fe236f55bb99975d6909a4bea7ed259a7a4cd684b2c3bf042572b809",
       "screenshots": [{"file": "shot_chr_title.png", "sha256": "577f599a43ea35bf6b724799f729c0666c0e907d902a7ab1a0e02d79b46996fd"}, {"file": "shot_chr_battle.png", "sha256": "81670ba09fb42b102eec6f24fb3760623cac1dc35c8dcac27d70610d8461ca2b"}], "needs": [], "min_launcher": "1.6.0",
       "original": [
@@ -123,7 +123,7 @@
       "repo": "mechcommander-re", "report": "https://github.com/telltaleatheist/mechcommander-re/issues", "tag_prefix": "mcg-v", "program": "mcg",
       "assets": {"windows": "MCG-Rebuild-{tag}-win64.zip", "mac": "MCG-Rebuild-{tag}-mac.dmg", "linux": "MCG-Rebuild-{tag}-x86_64.AppImage"},
       "files": {"windows": "MCG-Rebuild-v{version}-win64.zip", "mac": "MCG-Rebuild-v{version}-mac.dmg", "linux": "MCG-Rebuild-v{version}-x86_64.AppImage"},
-      "badge": "cover_mcg.png", "badge_sha256": "187cf9fbbb43f88dc3afdab07ef7c4e6e735c9e1a813ab73a8615ca74c049e52",
+      "badge": "badge_mcg.png", "badge_sha256": "b22bbebac432383399b4f2cb4d7d7160578d9900186d79147375e77aeee62b97",
       "cover": "cover_mcg.png", "cover_sha256": "187cf9fbbb43f88dc3afdab07ef7c4e6e735c9e1a813ab73a8615ca74c049e52", "banner": "banner_mcg.png", "banner_sha256": "671fce03c08e8ee1591f5ccc7ecec15be9e8a2753f24d07f592f988ba150dfae",
       "screenshots": [{"file": "shot_mcg_menu.png", "sha256": "08f77ae75d000c08076371abbf4db93ed4a594699a3f06a86fd1e884c2bb1c63"}, {"file": "shot_mcg_mission.png", "sha256": "2e0f3189fcd90b65e0c652126c6f63979f21b472ffc8748252056f166ec57cbc"}], "needs": [], "min_launcher": "2.3.0"
     }

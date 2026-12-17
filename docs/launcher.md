@@ -448,7 +448,9 @@ wide screenshot fading into its tag, series, title, description, status lines, i
 with UPDATE when a newer release waits) and its gear. Under it, YOUR LIBRARY: every game's square cover, five to a row,
 the second row peeking in at 16:9. A cover clicked shows its game in the banner; double-clicked, it presses that game's
 button as the banner shows it (nothing when that button is off). Only the banner's game has buttons; MW3_LAUNCHER_PRESS
-picks a game first when it names one not shown ("picked <key> for <name>" in the log).
+picks a game first when it names one not shown ("picked <key> for <name>" in the log). By keys or a pad, a cover pressed
+shows its game and moves the focus to the banner's button, so pressing again plays it. The log's `card <name>: <label>`
+line says each game's button whether it is in the banner or not, `, UPDATE` after it when it is split.
 
 **The featured game.** The catalog's `"featured"` (read since 2.5.0; older launchers skip it): a list of
 `{"key", "until"}`, the website's shape. The first entry whose game is shown and whose `until` (YYYY-MM-DD,
@@ -462,8 +464,11 @@ time): keep the two together.
 `tools/package/launcher_art.py` reads `catalog/art-sources.json` (each screenshot's repo, commit, path and SHA-256; a
 shot taken for the launcher also its release tag and how), refuses any screenshot without them, copies each unchanged
 to `catalog/art/shot_<game>_<name>`, crops and scales the cover and banner, and writes `catalog/art/PROVENANCE.json`.
-A game's `cover`, `banner` and `screenshots` (with their sums) are in the catalog; its `badge` names its cover, so
-launchers before 2.5.0 show the cover in their badge slot (checked with 2.4.3 on revision 19). The banner's fade is
+A game's `cover`, `banner` and `screenshots` (with their sums) are in the catalog. Its `badge` (and `heading_badge`,
+`card`) stays as it was, with its file in `catalog/art`: launchers before 2.5.0 draw it and look the same on revision
+19 as before (checked with 2.4.3). 2.5.0 never fetches or draws a badge; a game with no cover gets a plain one with its
+name (the launcher tests' `never_asks_for_a_badge`), and its package carries only covers and banners
+(`check_catalog.py`). The banner's fade is
 `fade.png`, a drawn alpha ramp the stylesheet tints.
 
 ## The panels (2026-11-24)

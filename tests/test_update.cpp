@@ -761,7 +761,7 @@ TEST(games_catalog_rev18_over_the_old_built_in) {
   EXPECT(u::read_fetched_catalog(read(std::string(MW3_TEST_FIXTURES) + "/../../catalog/games.json"), "v2.3.0", &f23, &ignored23, &why) && ignored23.empty());
   EXPECT(u::read_fetched_catalog(read(std::string(MW3_TEST_FIXTURES) + "/../../catalog/games.json"), "v2.2.9", &f22, &ignored22, &why) && ignored22.size() == 1);
   const u::CatalogGame& g = m.games[0];
-  EXPECT(g.section == "MECHCOMMANDER" && g.state == u::CatalogGame::kReleased && g.badge == "cover_mcg.png" && g.badge_sha256.size() == 64 &&
+  EXPECT(g.section == "MECHCOMMANDER" && g.state == u::CatalogGame::kReleased && g.badge == "badge_mcg.png" && g.cover == "cover_mcg.png" && g.badge_sha256.size() == 64 &&
          g.original.empty() && g.program == "mcg" && g.tag_prefix == "mcg-v" && g.repo == "mechcommander-re");
   EXPECT(std::any_of(m.families.begin(), m.families.end(), [&](const u::CatalogFamily& o) { return o.key == g.family; }));
   EXPECT(u::catalog_asset_names(g, "mcg-v1.0.0", u::Platform::kWindows).front() == "MCG-Rebuild-v1.0.0-win64.zip" &&
@@ -783,7 +783,9 @@ TEST(games_catalog_featured_follows_its_dates) {
   for (const u::CatalogGame& g : c.games) {
     std::printf("  %s: %s, cover %s, banner %s, %zu screenshots\n", g.key.c_str(), g.name.c_str(), g.cover.c_str(), g.banner.c_str(), g.screenshots.size());
     if (g.state == u::CatalogGame::kComingSoon) continue;
-    EXPECT(g.cover == "cover_" + g.key + ".png" && g.banner == "banner_" + g.key + ".png" && g.badge == g.cover && g.badge_sha256 == g.cover_sha256);
+    EXPECT(g.cover == "cover_" + g.key + ".png" && g.banner == "banner_" + g.key + ".png");
+    // The badge kept for launchers before 2.5.0 (the owner, 2026-12-17): its own file and sum, never the cover.
+    EXPECT(g.badge.rfind("badge_", 0) == 0 && g.badge_sha256.size() == 64 && g.badge_sha256 != g.cover_sha256);
     EXPECT(g.cover_sha256.size() == 64 && g.banner_sha256.size() == 64 && !g.screenshots.empty());
     if (g.key == "pm") EXPECT(g.name == "MechWarrior 3: Pirate's Moon");
   }

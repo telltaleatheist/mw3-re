@@ -80,8 +80,10 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 #library .hint { flex: 1; min-width: 0; margin-left: 11dp; font-family: body; font-size: 9dp; color: #8f98a2; }
 
 /* a cover: a button (click: shown in the banner; double-click: its PLAY or DOWNLOAD), its shot, name and action */
-#covers { display: flex; flex-wrap: wrap; column-gap: 12dp; row-gap: 12dp; }
-btn.cover { width: 150dp; height: 208dp; flex: none; padding: 7dp; display: block; text-align: left; background: #141920;
+/* inline blocks, not a wrapping flex box: RmlUi's flex-wrap counts only the first row in the list's height (so it
+   could not scroll to the second); the negative margin takes the fifth tile's gap */
+#covers { display: block; margin-right: -12dp; }
+btn.cover { width: 150dp; height: 208dp; margin: 0 12dp 12dp 0; vertical-align: top; padding: 7dp; display: inline-block; text-align: left; background: #141920;
             border: 1dp #29313b; border-radius: 4dp; }
 btn.cover.hot { background: #1b222b; border-color: #8c6432; }
 btn.cover.sel { background: #1b222b; border-color: #f5b445; }

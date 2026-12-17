@@ -162,6 +162,8 @@ struct Renderer : Rml::RenderInterface {
   // "name.png", or "name.png?w": `w` dp across, shrunk by halves here so a big badge does not sparkle.
   Rml::TextureHandle LoadTexture(Rml::Vector2i& size, const Rml::String& source) override {
     const size_t q = source.find('?');
+    static const bool said = SDL_getenv("MW3_LAUNCHER_PICTURES") != nullptr;  // the checks: every picture asked for
+    if (said) std::printf("mw3: launcher: picture asked: %s\n", source.substr(0, q).c_str());
     SDL_Surface* s = picture(dir, source.substr(0, q));
     if (!s && !art.empty()) s = picture(art, source.substr(0, q));
     if (!s) return std::printf("mw3: launcher: picture %s not found\n", source.substr(0, q).c_str()), Rml::TextureHandle{};
@@ -561,6 +563,10 @@ void LauncherUi::mouse_button(bool down) {
   else p_->context->ProcessMouseButtonUp(0, 0);
 }
 void LauncherUi::mouse_wheel(float notches) {
+  // MW3_LAUNCHER_MOUSE (checks): the wheel scrolls at once, so a step finds the list where it stops (smooth scrolling
+  // goes by the clock, not the frames).
+  static const bool instant = SDL_getenv("MW3_LAUNCHER_MOUSE") != nullptr;
+  if (p_->context && instant) p_->context->SetDefaultScrollBehavior(Rml::ScrollBehavior::Instant, 1.0f);
   if (p_->context) p_->context->ProcessMouseWheel(-notches, 0);
 }
 void LauncherUi::mouse_leave() {

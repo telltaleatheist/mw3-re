@@ -1,6 +1,7 @@
 """The release gate for the built-in games catalog (DEPLOY.md, A launcher release, step 1): the launcher's built-in
 copy (src/upgrades/update/games.json) must be the live one (catalog/games.json, as published and signed), and every
-badge it names must ship with the launcher (assets/launcher/<name>, at its sha256). A launcher built with an older
+cover and banner it names must ship with the launcher (assets/launcher/<name>, at its sha256). Since 2.5.0 the launcher
+draws only those; the badges stay in the catalog and on the site for launchers before it, not in its package. A launcher built with an older
 built-in shows an older list of games on any start that has no signed cache yet (2026-11-27: 1.8.0 shipped
 revision 1, with no Revenge, while revision 4 was live).
 
@@ -11,7 +12,7 @@ import json
 import pathlib
 import sys
 
-ART = ('badge', 'heading_badge', 'card', 'cover', 'banner')
+ART = ('cover', 'banner')  # what 2.5.0 draws
 
 
 def main():
@@ -71,7 +72,7 @@ def main():
             print(f'check_catalog: {b}', file=sys.stderr)
         sys.exit(1)
     print(f'check_catalog: the built-in catalog is the live one (revision {built_in.get("revision")}), '
-          f'its badges shipped')
+          f'its covers and banners shipped')
 
 
 if __name__ == '__main__':

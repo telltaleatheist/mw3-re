@@ -3563,7 +3563,7 @@ void Launcher::layout() {
         const Panel& p = pn[rows[k].game];
         UiPanel c;
         c.buttons = "banner", c.title = rows[k].entry->title, c.on = !p.soon;
-        c.badge = rows[k].entry->badge + "?76";
+        c.badge = rows[k].entry->cover.empty() ? std::string() : rows[k].entry->cover + "?76";  // never the badge (2.5.0)
         c.banner = rows[k].entry->banner.empty() ? std::string() : rows[k].entry->banner + "?413";
         c.section = rows[k].entry->section, c.eyebrow = rows[k].entry->section, c.desc = rows[k].entry->description;
         c.tag = rows[k].entry->key == featured ? featured_tag : std::string();
@@ -3585,7 +3585,7 @@ void Launcher::layout() {
         const bool split = !pulling && p.upd >= 0 && can_update(p.upd), run = running(gi);
         const std::string label = pulling ? "CANCEL" : run ? "RUNNING" : p.label;
         if (!pulling)
-          if (const std::string said = label + (p.tip.empty() ? "" : " (" + p.tip + ")"); said != card_logged_[gi])
+          if (const std::string said = label + (split && !run ? ", UPDATE" : "") + (p.tip.empty() ? "" : " (" + p.tip + ")"); said != card_logged_[gi])
             card_logged_[gi] = said, std::printf("mw3: launcher: card %s: %s\n", p.name.c_str(), said.c_str());
         covers[k] = {gi, label, p.soon ? "dim" : label == "PLAY" ? "play" : ""};
         cover_names_.push_back({p.name, rows[k].entry->key});
@@ -3626,7 +3626,7 @@ void Launcher::layout() {
         Button& b = add(kCover + covers[k].game, "covers", e.title, e.section, true);
         b.kind = std::string("cover") + (k == sel ? " sel" : "") + (pn[covers[k].game].soon ? " soon" : "");
         b.name = pn[covers[k].game].name + " COVER";
-        b.img = (e.cover.empty() ? e.badge : e.cover) + "?134", b.tag = e.key == featured ? "FEATURED" : "";
+        b.img = e.cover.empty() ? std::string() : e.cover + "?134", b.tag = e.key == featured ? "FEATURED" : "";  // none: a plain cover
         b.right = covers[k].label, b.act = covers[k].act;
       }
       // UPDATES (docs/launcher.md, Updates); QUIT where a window has no X (Escape too). GAME FILES and INSTALL FROM A
@@ -3989,7 +3989,7 @@ UiModel Launcher::model() {
   m.heading = kLauncherTitle, m.head = screen_ == kMain ? "main" : "launcher";
   if (game >= 0 && (o_.setup_only || o_.pm)) {
     const upgrades::update::CatalogGame& e = upgrades::update::catalog_game(upgrades::update::game_at(game));
-    m.head = "game", m.heading = e.heading, m.badge = (e.heading_badge.empty() ? e.badge : e.heading_badge) + "?64";
+    m.head = "game", m.heading = e.heading, m.badge = e.cover.empty() ? std::string() : e.cover + "?64";
     m.heading_kind = text_.width(m.heading, 36) > 520 ? "own long" : "own";  // the longer titles kept off the hazard stripes
   } else if (game >= 0) {
     m.game = header_name(game), m.heading_kind = "with";
@@ -4956,11 +4956,13 @@ void Launcher::activate(int id) {
     const bool focused = focus_ >= 0, hot = hot_ >= 0;
     picked_ = upgrades::update::game_info(upgrades::update::game_at(id - kCover)).key;
     layout();
-    for (size_t b = 0; b < buttons_.size(); ++b)
-      if (buttons_[b].id == id) {
-        if (focused) focus_ = static_cast<int>(b);
-        if (hot) hot_ = static_cast<int>(b);
-      }
+    // The mouse stays on the cover; keys and a pad go to the banner's button (pressed again: PLAY, DOWNLOAD, ...).
+    bool moved = false;
+    for (size_t b = 0; b < buttons_.size(); ++b) {
+      if (hot && buttons_[b].id == id) hot_ = static_cast<int>(b);
+      if (focused && !moved && buttons_[b].group == "banner") focus_ = static_cast<int>(b), moved = true;
+    }
+    if (moved) std::printf("mw3: launcher: focus %s\n", buttons_[focus_].log_name().c_str());
     return;
   }
   if (id >= kFixGet && id < kFixGet + count) {  // GET <GAME>: the needs question of the card it blocks

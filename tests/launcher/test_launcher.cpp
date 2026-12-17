@@ -36,6 +36,7 @@ int unsetenv(const char* name) { return _putenv_s(name, ""); }
 }  // namespace
 #endif
 #include <set>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -489,8 +490,8 @@ TEST(sdl_program_launcher_screens) {
   setenv("MW3_GAMES_DIR", (dir + "/games").c_str(), 1);
   for (const char* other : {"MW3_MW1_BIN", "MW3_MW1R_BIN", "MW3_CHI_BIN", "MW3_CHIRM_BIN"}) setenv(other, "", 1);
   // The first entry hovered (the PC's fresh install): a square plate lights its edge (at edge_x, edge_y,
-  // the plate's top, the 640 block 107 in) in amber. The main screen's panels (2026-11-24): MW3's PLAY, at the
-  // right of the first, lights too, no ripple.
+  // the plate's top, the 640 block 107 in) in amber. The main screen (2.5.0, the covers): the banner's game (the first,
+  // with no featured one) has its PLAY and gear, every game its cover; PLAY, in the banner, lights.
   struct Shot {
     const char* screen;
     bool none;
@@ -498,7 +499,7 @@ TEST(sdl_program_launcher_screens) {
     const char* hover;
     int edge_x, edge_y;
   };
-  for (const Shot& s : {Shot{"main", false, "screen main: MECHWARRIOR 3, MECHWARRIOR 3 SETTINGS, PIRATE'S MOON, PIRATE'S MOON SETTINGS, MECHWARRIOR 1 ORIGINAL, MECHWARRIOR 1 ORIGINAL SETTINGS, MECHWARRIOR 1, MECHWARRIOR 1 SETTINGS, INCEPTION ORIGINAL, INCEPTION ORIGINAL SETTINGS, CHECK FOR UPDATES, QUIT\n", "hover MECHWARRIOR 3: edge\n", 712, 110},
+  for (const Shot& s : {Shot{"main", false, "screen main: MECHWARRIOR 3, MECHWARRIOR 3 SETTINGS, MECHWARRIOR 3 COVER, PIRATE'S MOON COVER, MECHWARRIOR 1 ORIGINAL COVER, MECHWARRIOR 1 COVER, INCEPTION ORIGINAL COVER, CHECK FOR UPDATES, QUIT\n", "hover MECHWARRIOR 3: edge\n", 440, 175},
                         Shot{"setup", true, "screen find: FIND THE GAME, PICK A FILE, PICK A FOLDER, BACK\n", "hover FIND THE GAME: edge\n", 427, 222},
                         Shot{"pick", true, "screen find: FIND THE GAME, PICK A FILE, PICK A FOLDER, BACK\n", "hover FIND THE GAME: edge\n", 427, 222},
                         Shot{"work", false, "launcher: Found MechWarrior 3", "hover CANCEL: edge\n", 427, 372},
@@ -542,28 +543,38 @@ TEST(sdl_program_launcher_screens) {
   for (const char* v : {"MW3_GAME_BIN", "MW3_GAMES_DIR", "MW3_MW1_BIN", "MW3_MW1R_BIN", "MW3_CHI_BIN", "MW3_CHIRM_BIN"}) unsetenv(v);
 }
 
-// The mouse on the launcher (2026-11-24): the panels scroll under it with the wheel and by the scrollbar, the button
-// it is over follows the list, a click opens a game's page and its BACK comes back to the list as it was scrolled, and
-// a scrollbar drag let go over PLAY starts nothing.
+// The mouse on the launcher (2026-11-24; the covers' layout, 2.5.0): the list scrolls under it with the wheel and by
+// the scrollbar, the button it is over follows the list, a click on the banner's gear opens the game's page and its BACK
+// comes back to the list as it was scrolled, and a scrollbar press let go over the banner's button starts nothing.
+// 854x480 points, the checks' catalog (one row of covers: the list scrolls 25 dp): (460,175) is on the banner's button
+// at the top and off it scrolled, the button then at (460,150) and the gear at (596,150); (460,160) is on it either way; the scrollbar dragged to its end as the wheel.
 TEST(sdl_program_launcher_follows_the_mouse) {
   const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_mouse";
   std::error_code ec;
   std::filesystem::remove_all(dir, ec);
   std::filesystem::create_directories(dir + "/wd", ec);
-  setenv("MW3_LAUNCHER_FRAMES", "400", 1);
-  // A step prints what it found under the mouse as it came; the moves by a pixel let the list settle (it scrolls smoothly).
-  const std::string settle = "move 712,130;move 712,131;move 712,132;move 712,133;";
+  std::filesystem::create_directories(dir + "/games", ec);
+  setenv("MW3_GAMES_DIR", (dir + "/games").c_str(), 1);  // none of this computer's games
+  setenv("MW3_LAUNCHER_FRAMES", "600", 1);
+  // A step prints what it found under the mouse as it came; the moves by a pixel let the list settle (the wheel scrolls
+  // at once under MW3_LAUNCHER_MOUSE).
+  auto settle = [](int x, int y) {
+    std::string s;
+    for (int i = 0; i < 4; ++i) s += "move " + std::to_string(x) + "," + std::to_string(y + i % 2) + ";";
+    return s;
+  };
   setenv("MW3_LAUNCHER_MOUSE",
-         ("click 427,395;" + settle + "move 1,1;"                     // BEFORE YOU PLAY's OK; over MW3's PLAY
-          "move 712,130;wheel -3;" + settle + "move 2,2;"                           // scrolled: another game's button
-          "move 712,130;wheel 20;" + settle + "move 3,3;"                           // back at the top
-          "down 808,130;move 808,131;up 712,130;" + settle + "move 4,4;"  // the scrollbar taken, let go over PLAY: no press
-          "down 808,130;move 808,260;up 808,260;" + settle + "move 5,5;"  // dragged down
-          "click 577,345;move 427,400;click 427,400;" + settle + "move 6,6")  // a gear, its page's BACK
+         (settle(460, 175) + "move 1,1;"                                                       // over MW3's button in the banner
+          "move 460,175;wheel -1;" + settle(460, 175) + "move 2,2;"                                         // scrolled: off it
+          "click 596,150;move 427,400;click 427,400;" + settle(460, 150) + "move 6,6;" +       // the gear, its page's BACK
+          settle(460, 175) + "move 7,7;"                                                       // the list as it was
+          "move 460,175;wheel 20;" + settle(460, 175) + "move 3,3;"                                         // back at the top
+          "down 851,100;move 851,101;up 460,160;" + settle(460, 160) + "move 4,4;"             // the scrollbar let go over PLAY: no press
+          "down 851,100;move 851,470;up 851,470;" + settle(460, 150) + "move 5,5")             // dragged to its end: as the wheel
              .c_str(),
          1);
   const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--window", "854x480", "--nosound", "--hidden"}, dir + "/launcher.log");
-  unsetenv("MW3_LAUNCHER_MOUSE"), unsetenv("MW3_LAUNCHER_FRAMES");
+  unsetenv("MW3_LAUNCHER_MOUSE"), unsetenv("MW3_LAUNCHER_FRAMES"), unsetenv("MW3_GAMES_DIR");
   int status = 0;
   EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
   std::ifstream f(dir + "/launcher.log");
@@ -578,9 +589,9 @@ TEST(sdl_program_launcher_follows_the_mouse) {
       if (o.rfind(std::string("move ") + step + ", ", 0) == 0) return o.substr(o.find("over ") + 5);
     return std::string("no step");
   };
-  EXPECT(at("1,1") == "MECHWARRIOR 3" && at("3,3") == "MECHWARRIOR 3" && at("4,4") == "MECHWARRIOR 3");
-  for (const char* scrolled : {"2,2", "5,5"}) EXPECT(at(scrolled) != "MECHWARRIOR 3" && at(scrolled) != "nothing" && at(scrolled) != "no step");
-  EXPECT(at("6,6") == at("5,5"));
+  EXPECT(at("1,1") == "MECHWARRIOR 3" && at("3,3") == "MECHWARRIOR 3" && at("4,4") == "MECHWARRIOR 3" && at("6,6") == "MECHWARRIOR 3");
+  EXPECT(at("2,2") != "MECHWARRIOR 3" && at("2,2") != "no step" && at("7,7") == at("2,2"));
+  EXPECT(at("5,5") == "MECHWARRIOR 3");
   EXPECT(std::count(over.begin(), over.end(), "screen game") == 1 && std::count(over.begin(), over.end(), "screen main") == 2);
   EXPECT(std::none_of(over.begin(), over.end(), [](const std::string& o) { return o.rfind("screen work", 0) == 0; }));
 }
@@ -726,6 +737,45 @@ TEST(sdl_program_launcher_covers_pick_the_banner) {
   const std::string d = run("2026-12-17", "", "PIRATE'S MOON SETTINGS", "press");
   EXPECT(d.find("picked pm for PIRATE'S MOON SETTINGS") != std::string::npos && d.find("banner pm\n") != std::string::npos &&
          d.find("pressed PIRATE'S MOON SETTINGS") != std::string::npos);
+}
+
+// The badges stay in the catalog for launchers before 2.5.0, which draw them (the owner, 2026-12-17); 2.5.0 draws only
+// covers and banners: on the live catalog (MechCommander's cover taken out: a plain cover, never its badge), its main
+// screen and a game's page (Pirate's Moon's, by its gear) ask for no badge_ picture, and none is fetched into its cache.
+TEST(sdl_program_launcher_never_asks_for_a_badge) {
+  namespace fs = std::filesystem;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_no_badge";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  fs::create_directories(dir + "/wd", ec), fs::create_directories(dir + "/games", ec);
+  setenv("MW3_TODAY", "2026-12-17", 1), setenv("MW3_GAMES_DIR", (dir + "/games").c_str(), 1), setenv("MW3_LAUNCHER_FRAMES", "300", 1);
+  setenv("MW3_LAUNCHER_PICTURES", "1", 1), setenv("MW3_LAUNCHER_PRESS", "PIRATE'S MOON SETTINGS", 1);
+  {
+    std::ifstream in(std::string(MW3_TEST_FIXTURES) + "/../../catalog/games.json");
+    std::string live((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const size_t at = live.find("\"cover\": \"cover_mcg.png\"");
+    EXPECT(at != std::string::npos);
+    if (at != std::string::npos) live.erase(at, live.find("\"banner\"", at) - at);  // its cover and cover_sha256
+    std::ofstream(dir + "/builtin.json") << live;
+  }
+  setenv("MW3_BUILTIN_CATALOG_FILE", (dir + "/builtin.json").c_str(), 1);
+  const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--window", "854x480", "--nosound", "--hidden"}, dir + "/launcher.log");
+  for (const char* v : {"MW3_TODAY", "MW3_GAMES_DIR", "MW3_LAUNCHER_FRAMES", "MW3_LAUNCHER_PICTURES", "MW3_LAUNCHER_PRESS"}) unsetenv(v);
+  setenv("MW3_BUILTIN_CATALOG_FILE", (std::string(MW3_TEST_FIXTURES) + "/builtin-catalog.json").c_str(), 1);
+  int status = 0;
+  EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+  std::ifstream f(dir + "/launcher.log");
+  const std::string log((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  std::string asked;
+  for (size_t a = 0; (a = log.find("picture asked: ", a)) != std::string::npos; ++a) asked += log.substr(a + 15, log.find('\n', a) - a - 15) + " ";
+  std::printf("  pictures asked: %s\n", asked.c_str());
+  EXPECT(has(log, "screen main: ") && has(log, "screen game: ") && has(log, "pressed PIRATE'S MOON SETTINGS"));
+  EXPECT(has(log, "catalog: the built-in one (revision 19)") && !has(asked, "cover_mcg.png "));
+  EXPECT(has(asked, "cover_mw3.png ") && has(asked, "banner_pm.png ") && has(asked, "cover_pm.png "));  // pm picked by its gear
+  EXPECT(!has(asked, "badge_") && !has(log, "not found\n"));
+  bool cached = false;
+  for (const auto& e : fs::recursive_directory_iterator(dir + "/wd", ec)) cached |= e.path().filename().string().rfind("badge_", 0) == 0;
+  EXPECT(!cached);
 }
 
 TEST(sdl_program_launcher_keeps_the_appimage_from_its_games) {
@@ -915,9 +965,15 @@ TEST(sdl_program_launcher_splits_play_with_its_update) {
   const size_t at = r.log.rfind("screen main: ");
   const std::string line = at == std::string::npos ? std::string() : r.log.substr(at, r.log.find('\n', at) - at);
   std::printf("split: %s\n", line.c_str());
-  EXPECT(line.find("PIRATE'S MOON, PIRATE'S MOON UPDATE, ") != std::string::npos);
-  EXPECT(line.find("PIRATE'S MOON UPDATE, PIRATE'S MOON SETTINGS, MECHWARRIOR 1 ORIGINAL, MECHWARRIOR 1 ORIGINAL SETTINGS, MECHWARRIOR 1, MECHWARRIOR 1 UPDATE, MECHWARRIOR 1 SETTINGS, ") != std::string::npos);
-  EXPECT(line.find("MECHWARRIOR 3 UPDATE") == std::string::npos);  // beside this program: no update of its own
+  // Since 2.5.0 only the game in the banner shows its buttons: each cover's own (logged as its card) says the split.
+  auto card = [&](const std::string& name) {
+    const size_t c = r.log.rfind("card " + name + ": ");
+    return c == std::string::npos ? std::string() : r.log.substr(c, r.log.find('\n', c) - c);
+  };
+  std::printf("  %s\n  %s\n  %s\n", card("PIRATE'S MOON").c_str(), card("MECHWARRIOR 1").c_str(), card("MECHWARRIOR 3").c_str());
+  EXPECT(card("PIRATE'S MOON") == "card PIRATE'S MOON: PLAY, UPDATE" && card("MECHWARRIOR 1") == "card MECHWARRIOR 1: PLAY, UPDATE");
+  EXPECT(!card("MECHWARRIOR 3").empty() && !has(card("MECHWARRIOR 3"), "UPDATE"));  // beside this program: no update of its own
+  EXPECT(line.find("MECHWARRIOR 3 UPDATE") == std::string::npos);
 }
 
 // RE_UPDATE_AVAILABLE (2026-11-29, re-setup-kit's game_menu.h): a game the launcher installed is started with the
@@ -1051,8 +1107,8 @@ TEST(sdl_program_launcher_rechecks_while_open) {
     const std::string before = r.log.substr(0, std::min(pressed, r.log.size())), after = r.log.substr(std::min(pressed, r.log.size()));
     const size_t at = r.log.find("launcher: updates: ");
     std::printf("  %s: %s\n", c.name, at == std::string::npos ? "(nothing said)" : r.log.substr(at + 19, r.log.find('\n', at) - at - 19).c_str());
-    EXPECT(r.exited && has(before, "launcher: ") && !has(before, "PIRATE'S MOON UPDATE") && has(after, "CHECK FOR UPDATES, QUIT\n"));
-    EXPECT(has(after, "PIRATE'S MOON UPDATE, ") == c.game && has(after, "UPDATE AVAILABLE 98.1.0") == c.launcher);
+    EXPECT(r.exited && has(before, "launcher: ") && !has(before, "card PIRATE'S MOON: PLAY, UPDATE") && has(after, "CHECK FOR UPDATES, QUIT\n"));
+    EXPECT(has(after, "card PIRATE'S MOON: PLAY, UPDATE\n") == c.game && has(after, "UPDATE AVAILABLE 98.1.0") == c.launcher);
     // Each found named on the status line, the launcher last; the button counts them (2026-11-30: UPDATE ALL (N)).
     EXPECT(has(after, c.launcher ? "launcher: updates: Ready to update: Pirate's Moon 1.2.5, the BattleTech launcher 98.1.0.\n"
                                  : "launcher: updates: Ready to update: Pirate's Moon 1.2.5.\n") == c.game);
@@ -1156,20 +1212,22 @@ TEST(sdl_program_launcher_family_cards) {
   EXPECT(entry("INCEPTION ORIGINAL") == "entry INCEPTION ORIGINAL: Ready \xc2\xb7 0.1.0: /games/chi");
   EXPECT(entry("INCEPTION REMAKE").rfind("entry INCEPTION REMAKE: Not installed: DOWNLOAD gets 0.1.0", 0) == 0);
   EXPECT(has(shot, "games: chi: status ready"));
-  EXPECT(has(shot, "INCEPTION ORIGINAL, INCEPTION ORIGINAL SETTINGS, INCEPTION REMAKE, INCEPTION REMAKE SETTINGS, CHECK FOR UPDATES"));  // the remake's panel, its release out
-  // Run: Inception's PLAY (MW3's PLAY, then it: the games with no release greyed and skipped) starts the stand-in
-  // plain. (The remake's own panel comes when its repo answers, on a thread: the shot above checks it.)
+  EXPECT(has(shot, "INCEPTION ORIGINAL COVER, INCEPTION REMAKE COVER, CHECK FOR UPDATES"));  // the remake's cover, its release out
+  // Run: Inception's PLAY starts the stand-in plain. By keys (2.5.0): to MW3's PLAY in the banner, past its gear and
+  // the covers before Inception's, pressed (Inception in the banner, the focus on its PLAY), pressed again. (The remake's own panel comes when its repo answers, on a thread: the shot above checks it.)
   const LauncherRun r = run_launcher_with("launcher_families_run", "exit 0", nullptr,
                                           {{"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"},
                                            {"MW3_CHI_BIN", dir + "/chi"}, {"MW3_LAUNCHER_FRAMES", "240"},
-                                           {"MW3_LAUNCHER_NAV", "next,next,next,press"}},  // MW3, its gear, Inception
+                                           {"MW3_LAUNCHER_NAV", "next,next,next,next,next,next,next,press,press"}},  // MW3, its gear, 5 covers
                                           [&](const std::string& d) { fs::create_directories(d + "/wd/music"), std::ofstream(d + "/wd/music/track02.wav") << "x"; },
                                           false);
   std::ifstream ran(dir + "/chi-ran");
   std::string args;
   std::getline(ran, args);
   std::printf("  started %d with %s arguments\n", fs::exists(dir + "/chi-ran"), args.c_str());
-  EXPECT(r.exited && has(r.log, "focus INCEPTION ORIGINAL\n") && has(r.log, "Inception Rebuild exited (0)"));
+  for (size_t at = 0; (at = r.log.find("focus ", at)) != std::string::npos; ++at) std::printf("  %s\n", r.log.substr(at, r.log.find('\n', at) - at).c_str());
+  EXPECT(r.exited && has(r.log, "focus INCEPTION ORIGINAL COVER\n") && has(r.log, "focus INCEPTION ORIGINAL\n") &&
+         has(r.log, "Inception Rebuild exited (0)"));
   EXPECT(args == "0");  // plain: its own setup opens when its game files are missing
 }
 
@@ -1194,7 +1252,8 @@ TEST(sdl_program_launcher_takes_a_fetched_catalog) {
       << "[{\"tag_name\": \"btech-v0.1.0\", \"draft\": false, \"prerelease\": false, \"body\": \"x\", \"assets\": [{\"name\": "
       << "\"BT-btech-v0.1.0" << tail << "\", \"size\": 1000, \"browser_download_url\": \"file://" << dir << "/x\"}, "
       << "{\"name\": \"SHA256SUMS\", \"size\": 10, \"browser_download_url\": \"file://" << dir << "/s\"}]}]";
-  fs::copy_file(std::string(MW3_ASSETS_FOR_TESTS) + "/launcher/badge_mw3.png", dir + "/cat/art/badge_bt.png", ec);
+  fs::copy_file(std::string(MW3_ASSETS_FOR_TESTS) + "/../catalog/art/badge_mw3.png", dir + "/cat/art/badge_bt.png", ec);
+  fs::copy_file(std::string(MW3_ASSETS_FOR_TESTS) + "/launcher/cover_mw3.png", dir + "/cat/art/cover_bt.png", ec);
   auto entry = [](const std::string& key, const std::string& family, int order, const std::string& state, const std::string& name,
                   const std::string& title, const std::string& button, const std::string& repo, const std::string& prefix,
                   const std::string& program, const std::string& stem, const std::string& badge, const std::string& min = "1.5.2") {
@@ -1215,12 +1274,13 @@ TEST(sdl_program_launcher_takes_a_fetched_catalog) {
       << ", " << entry("btech", "bt", 7, "released", "BattleTech Rebuild", "BATTLETECH", "BATTLETECH", "battletech-re", "btech-v", "btech", "BT", "badge_bt.png")
       << ", " << entry("evil", "bt", 8, "released", "E", "E", "EVIL", "someoneelse/evil-re", "e-v", "e", "E", "badge_bt.png")
       << ", " << entry("future", "bt", 9, "released", "F", "F", "FUTURE", "future-re", "f-v", "f", "F", "badge_bt.png", "99.0.0") << "]}";
-  {  // its badge vouched for by the catalog (badge_sha256): fetched only then
+  {  // its badge and cover vouched for by the catalog (their sha256s): the cover fetched only then, the badge never (2.5.0)
     std::ifstream in(dir + "/cat/games.json");
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     in.close();
     const std::string at = "\"badge\": \"badge_bt.png\"";
-    text.replace(text.find(at), at.size(), at + ", \"badge_sha256\": \"" + rekit::sha256_path_hex(dir + "/cat/art/badge_bt.png") + "\"");
+    text.replace(text.find(at), at.size(), at + ", \"badge_sha256\": \"" + rekit::sha256_path_hex(dir + "/cat/art/badge_bt.png") + "\", \"cover\": \"cover_bt.png\", " +
+                 "\"cover_sha256\": \"" + rekit::sha256_path_hex(dir + "/cat/art/cover_bt.png") + "\"");
     std::ofstream(dir + "/cat/games.json") << text;
   }
   {
@@ -1262,10 +1322,10 @@ TEST(sdl_program_launcher_takes_a_fetched_catalog) {
   EXPECT(line(fetched, "entry INCEPTION ORIGINAL") == "entry INCEPTION ORIGINAL: Ready \xc2\xb7 0.1.0: /games/chi");
   const std::string main_screen = line(fetched, "screen main: ");
   std::printf("  %s\n", main_screen.c_str());
-  EXPECT(has(main_screen, "INCEPTION ORIGINAL, INCEPTION ORIGINAL SETTINGS, INCEPTION REMAKE, BATTLETECH, BATTLETECH SETTINGS, CHECK FOR UPDATES"));
+  EXPECT(has(main_screen, "INCEPTION ORIGINAL COVER, INCEPTION REMAKE COVER, BATTLETECH COVER, CHECK FOR UPDATES"));
   EXPECT(!main_screen.empty() && !has(main_screen, "MECHWARRIOR 1 ORIGINAL"));  // removed, not installed: no panel
-  EXPECT(fs::exists(dir + "/wd/catalog/games.json") && fs::exists(dir + "/wd/catalog/badge_bt.png"));
-  EXPECT(!has(fetched, "not found\n"));  // its badge drawn from the cache
+  EXPECT(fs::exists(dir + "/wd/catalog/games.json") && fs::exists(dir + "/wd/catalog/cover_bt.png") && !fs::exists(dir + "/wd/catalog/badge_bt.png"));
+  EXPECT(!has(fetched, "not found\n"));  // its cover drawn from the cache, no badge asked for
   // Offline with that cache: the same.
   const std::string cached = shot(dir + "/wd", "file://" + dir + "/missing.json", "cached");
   EXPECT(has(cached, "missing.json: ") && has(cached, "catalog: revision 2, fetched (7 games)") && line(cached, "screen main: ") == main_screen);
@@ -1273,13 +1333,14 @@ TEST(sdl_program_launcher_takes_a_fetched_catalog) {
   const std::string none = shot(dir + "/wd2", "file://" + dir + "/missing.json", "builtin");
   std::printf("  offline, no cache: %s\n", line(none, "catalog: the built-in").c_str());
   std::printf("  %s\n", line(none, "screen main: ").c_str());
-  EXPECT(has(none, "catalog: the built-in one (revision 1)") && has(line(none, "screen main: "), "MECHWARRIOR 1 ORIGINAL, MECHWARRIOR 1, INCEPTION ORIGINAL, INCEPTION ORIGINAL SETTINGS, CHECK FOR UPDATES"));
+  EXPECT(has(none, "catalog: the built-in one (revision 1)") && has(line(none, "screen main: "), "MECHWARRIOR 1 ORIGINAL COVER, MECHWARRIOR 1 COVER, INCEPTION ORIGINAL COVER, CHECK FOR UPDATES"));
   EXPECT(!has(none, "BATTLETECH") && !has(line(none, "screen main: "), "INCEPTION REMAKE"));  // coming_soon, no release: no panel
-  // Inception, removed but installed, still plays: its PLAY (MW3's PLAY, its gear, then Inception: the others greyed).
+  // Inception, removed but installed, still plays: its PLAY, by keys (MW3's PLAY, its gear, the covers to Inception's,
+  // pressed: Inception in the banner, its PLAY pressed).
   const LauncherRun r = run_launcher_with("launcher_catalog_run", "exit 0", nullptr,
                                           {{"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"},
                                            {"MW3_CHI_BIN", dir + "/chi"}, {"MW3_CATALOG_URL", "file://" + dir + "/cat/games.json"},
-                                           {"MW3_LAUNCHER_FRAMES", "240"}, {"MW3_LAUNCHER_NAV", "next,next,next,press"}, {"MW3_PM_BIN", ""},
+                                           {"MW3_LAUNCHER_FRAMES", "240"}, {"MW3_LAUNCHER_NAV", "next,next,next,next,next,next,press,press"}, {"MW3_PM_BIN", ""},
                                            {"MW3_MW1_BIN", ""}, {"MW3_MW1R_BIN", ""}, {"MW3_CHIRM_BIN", ""}},
                                           [&](const std::string& d) { fs::create_directories(d + "/wd/music"), std::ofstream(d + "/wd/music/track02.wav") << "x"; },
                                           false);
@@ -1334,7 +1395,7 @@ TEST(sdl_program_launcher_sets_a_kit_game_up) {
   // PLAY, FIND THE GAME (the first button): its search's find on the plate, INSTALL, then the game, plain.
   const std::string a = std::string(MW3_TEST_TMP) + "/launcher_kit_a";
   stand_in(a, found.c_str(), look.c_str());
-  const LauncherRun r = run(a, "launcher_kit_a_run", "next,next,next,press,next,press", {{"MW3_LAUNCHER_GO", "1"}});
+  const LauncherRun r = run(a, "launcher_kit_a_run", "next,next,next,next,next,next,next,press,press,next,press", {{"MW3_LAUNCHER_GO", "1"}});
   const std::string asked = read(a + "/asked"), started = read(a + "/started");
   std::printf("kit setup: asked %d lines, started \"%s\"\n", static_cast<int>(std::count(asked.begin(), asked.end(), '\n')), started.c_str());
   EXPECT(r.exited && has(r.log, "screen find: FIND THE GAME, PICK A FILE, PICK A FOLDER, BACK") && has(r.log, "found plate: CHI.zip (A download of Inception.)"));
@@ -1346,7 +1407,7 @@ TEST(sdl_program_launcher_sets_a_kit_game_up) {
   stand_in(b, "", look.c_str());
   fs::create_directories(to);
   std::ofstream(b + "/BTECH.EXE") << "x";
-  const LauncherRun p = run(b, "launcher_kit_b_run", "next,next,next,press,next,press",
+  const LauncherRun p = run(b, "launcher_kit_b_run", "next,next,next,next,next,next,next,press,press,next,press",
                             {{"MW3_LAUNCHER_GO", "1"}, {"MW3_LAUNCHER_PICKER", "path:" + b + "/BTECH.EXE"}, {"MW3_LAUNCHER_FILES_TO", to}});
   const std::string asked_b = read(b + "/asked");
   EXPECT(p.exited && has(p.log, "picker asked for") && has(asked_b, ("--setup --look " + b + "/BTECH.EXE\n").c_str()));
@@ -1354,14 +1415,14 @@ TEST(sdl_program_launcher_sets_a_kit_game_up) {
   // Refused: why on the find screen; nothing installed or started.
   const std::string c = std::string(MW3_TEST_TMP) + "/launcher_kit_c";
   stand_in(c, found.c_str(), "\"ok\": false, \"summary\": \"No copy of it there.\"");
-  const LauncherRun n = run(c, "launcher_kit_c_run", "next,next,next,press,next,press", {{"MW3_LAUNCHER_GO", "1"}});
+  const LauncherRun n = run(c, "launcher_kit_c_run", "next,next,next,next,next,next,next,press,press,next,press", {{"MW3_LAUNCHER_GO", "1"}});
   EXPECT(n.exited && has(n.log, "No copy of it there.") && !has(read(c + "/asked"), "--install") && read(c + "/started").empty());
   // Its files in already (2026-11-24): the gear's GAME FILES opens a picker, never the search, which finds the copy in
   // use and goes home; the pick, a .zip, is copied in. The same .zip given to LINK A COPY is game files too.
   const std::string in_use = ", \"path\": \"/user/install\"";
   std::string gone[2];
   int which = 0;
-  for (const char* nav : {"next,next,next,next,press,next,press,next,press", "next,next,next,next,press,next,next,next,press"}) {
+  for (const char* nav : {"next,next,next,next,next,next,next,press,next,press,next,press,next,press", "next,next,next,next,next,next,next,press,next,press,next,next,next,press"}) {
     const std::string e = gone[which] = std::string(MW3_TEST_TMP) + "/launcher_kit_ready" + std::to_string(which);
     stand_in(e, in_use.c_str(), look.c_str());
     std::ofstream(e + "/done") << "x";
@@ -1385,7 +1446,7 @@ TEST(sdl_program_launcher_sets_a_kit_game_up) {
   const std::string s = std::string(MW3_TEST_TMP) + "/launcher_kit_searched";
   stand_in(s, found.c_str(), look.c_str(), "mw1r", "mech1");
   std::ofstream(s + "/searched") << "x";
-  const LauncherRun q = run(s, "launcher_kit_searched_run", "next,next,next,press,next,press", {{"MW3_LAUNCHER_GO", "1"}, {"MW3_CHI_BIN", ""}, {"MW3_MW1R_BIN", s + "/mw1r"}});
+  const LauncherRun q = run(s, "launcher_kit_searched_run", "next,next,next,next,next,press,press,next,press", {{"MW3_LAUNCHER_GO", "1"}, {"MW3_CHI_BIN", ""}, {"MW3_MW1R_BIN", s + "/mw1r"}});
   const std::string asked_s = read(s + "/asked"), started_s = read(s + "/started");
   std::printf("kit setup, found by its search: started \"%s\"\n%s", started_s.c_str(), asked_s.c_str());
   EXPECT(q.exited && has(q.log, "Game files found, not set up yet") && has(q.log, "screen find: FIND THE GAME, PICK A FILE, PICK A FOLDER, BACK"));
@@ -1446,7 +1507,7 @@ TEST(sdl_program_launcher_never_plays_an_unread_status) {
     if (once) std::ofstream(root + "/once") << "x";
     const LauncherRun r = run_launcher_with(("launcher_unread_run" + std::to_string(once)).c_str(), "exit 0", nullptr,
                                             {{"MW3_GAMES_API", "file://" + root + "/api/{repo}.json"}, {"MW3_GAMES_DIR", root + "/games"},
-                                             {"MW3_CHI_BIN", root + "/chi"}, {"MW3_LAUNCHER_FRAMES", "400"}, {"MW3_LAUNCHER_NAV", "next,next,next,press"}},
+                                             {"MW3_CHI_BIN", root + "/chi"}, {"MW3_LAUNCHER_FRAMES", "400"}, {"MW3_LAUNCHER_NAV", "next,next,next,next,next,next,next,press,press"}},
                                             [](const std::string& d) { fs::create_directories(d + "/wd/music"), std::ofstream(d + "/wd/music/track02.wav") << "x"; },
                                             false);
     const std::string started = read(root + "/started"), asked = read(root + "/asked");
@@ -1491,7 +1552,7 @@ TEST(sdl_program_launcher_says_why_a_game_failed_at_its_start) {
     fs::permissions(root + "/chi", fs::perms::owner_all);
     const LauncherRun r = run_launcher_with(("launcher_failed_run" + std::to_string(fails)).c_str(), "exit 0", nullptr,
                                             {{"MW3_GAMES_API", "file://" + root + "/api/{repo}.json"}, {"MW3_GAMES_DIR", root + "/games"},
-                                             {"MW3_CHI_BIN", root + "/chi"}, {"MW3_LAUNCHER_FRAMES", "400"}, {"MW3_LAUNCHER_NAV", "next,next,next,press"}},
+                                             {"MW3_CHI_BIN", root + "/chi"}, {"MW3_LAUNCHER_FRAMES", "400"}, {"MW3_LAUNCHER_NAV", "next,next,next,next,next,next,next,press,press"}},
                                             [](const std::string& d) { fs::create_directories(d + "/wd/music"), std::ofstream(d + "/wd/music/track02.wav") << "x"; },
                                             false);
     std::printf("failed at its start (%s): exited %d\n", fails ? "fails" : "closes well", r.exited);
@@ -1535,7 +1596,7 @@ TEST(sdl_program_launcher_sees_a_game_removed_while_open) {
   fs::permissions(root + "/copy/chi", fs::perms::owner_all);
   const LauncherRun r = run_launcher_with("launcher_removed_run", "exit 0", nullptr,
                                           {{"MW3_GAMES_API", "file://" + root + "/api/{repo}.json"}, {"MW3_GAMES_DIR", root + "/games"},
-                                           {"MW3_LAUNCHER_FRAMES", "400"}, {"MW3_LAUNCHER_NAV_LATE", "1"}, {"MW3_LAUNCHER_NAV", "next,next,next,press"}},
+                                           {"MW3_LAUNCHER_FRAMES", "400"}, {"MW3_LAUNCHER_NAV_LATE", "1"}, {"MW3_LAUNCHER_NAV", "next,next,next,next,next,next,next,press,press"}},
                                           [&root](const std::string& d) {
                                             fs::create_directories(d + "/wd/music"), std::ofstream(d + "/wd/music/track02.wav") << "x";
                                             std::ofstream(d + "/wd/mw3.cfg") << "link_chi=" << root << "/copy/chi\n";
@@ -1746,9 +1807,11 @@ TEST(sdl_program_launcher_keeps_an_installed_games_entry) {
   const std::string a = run("v2", "v2.json", "");  // installed under revision 2: its entry copied beside the cache
   EXPECT(has(a, "catalog: revision 2, fetched") && has(a, "catalog: btech's entry kept beside the cache") && fs::exists(kept, ec));
   EXPECT(has(a, "entry BATTLETECH: "));
-  const std::string b = run("v3", "v3.json", "next,press");  // left out under revision 3: kept, and its PLAY starts it
+  // Left out under revision 3: kept, and its PLAY starts it (its cover the sixth stop, MW3's PLAY grayed; pressed, then
+  // its PLAY in the banner).
+  const std::string b = run("v3", "v3.json", "next,next,next,next,next,next,press,press");
   EXPECT(has(b, "catalog: revision 3 cached") && has(b, "catalog: btech kept: installed here"));
-  EXPECT(has(b, "entry BATTLETECH: ") && has(b, "focus BATTLETECH\n") && has(b, "BattleTech Rebuild exited (0)") &&
+  EXPECT(has(b, "entry BATTLETECH: ") && has(b, "focus BATTLETECH COVER\n") && has(b, "focus BATTLETECH\n") && has(b, "BattleTech Rebuild exited (0)") &&
          fs::exists(dir + "/btech-ran", ec));
   fs::remove(dir + "/games/btech/rebuild-game.txt", ec);  // uninstalled: forgotten, no panel
   const std::string c = run("gone", "v3.json", "");
@@ -2017,9 +2080,10 @@ TEST(sdl_program_launcher_takes_only_a_signed_catalog) {
   put("a", 5, {3});
   log = run("revoke-6", rev);
   EXPECT(has(log, "catalog: revision 5 cached"));
-  // Art (2026-11-26): a badge the launcher does not carry is fetched from art/ beside the catalog only with the
-  // catalog's badge_sha256, and kept only when it is that; a wrong PNG not kept, one with no sum never asked for; art
-  // an older launcher cached unchecked removed at the start. The catalog and .sig asked with no-cache headers.
+  // Art (2026-11-26; a cover since 2.5.0, which never fetches a badge): a cover the launcher does not carry is fetched
+  // from art/ beside the catalog only with the catalog's cover_sha256, and kept only when it is that; a wrong PNG not
+  // kept, one with no sum never asked for; art an older launcher cached unchecked removed at the start. The catalog and
+  // .sig asked with no-cache headers.
   fs::remove(src("b"), ec), fs::remove(src("c"), ec), fs::remove(src("d"), ec);
   fs::create_directories(dir + "/src/art", ec);
   const std::string good_png = std::string(MW3_ASSETS_FOR_TESTS) + "/launcher/badge_mw3.png", other_png = std::string(MW3_ASSETS_FOR_TESTS) + "/launcher/badge_pm.png";
@@ -2028,18 +2092,18 @@ TEST(sdl_program_launcher_takes_only_a_signed_catalog) {
     put("a", revision, {});
     std::string text = read(src("a"));
     const std::string at = "\"badge\": \"badge_mw3.png\"";
-    text.replace(text.find(at), at.size(), "\"badge\": \"badge_new.png\"" + (sum.empty() ? std::string() : ", \"badge_sha256\": \"" + sum + "\""));
+    text.replace(text.find(at), at.size(), at + ", \"cover\": \"cover_new.png\"" + (sum.empty() ? std::string() : ", \"cover_sha256\": \"" + sum + "\""));
     std::ofstream(src("a"), std::ios::binary) << text;
     sign_fixture(src("a"), {1});
   };
-  fs::copy_file(good_png, dir + "/src/art/badge_new.png", fs::copy_options::overwrite_existing, ec);
+  fs::copy_file(good_png, dir + "/src/art/cover_new.png", fs::copy_options::overwrite_existing, ec);
   put_badge(2, good_sum);
   const std::string art = wd();
   const std::string args_file = dir + "/curl-args.txt";
   setenv("MW3_CURL_ARGS_TO", args_file.c_str(), 1);
   log = run("art-good", art);
   unsetenv("MW3_CURL_ARGS_TO");
-  EXPECT(rekit::sha256_path_hex(art + "/catalog/badge_new.png") == good_sum && !has(log, "art badge_new.png"));
+  EXPECT(rekit::sha256_path_hex(art + "/catalog/cover_new.png") == good_sum && !has(log, "art cover_new.png"));
   {
     const std::string a = read(args_file);
     const auto asked_fresh = [&](const std::string& u) {  // each request's arguments end with its address
@@ -2049,20 +2113,20 @@ TEST(sdl_program_launcher_takes_only_a_signed_catalog) {
       return at != std::string::npos && from != std::string::npos &&
              a.substr(from, at - from).find("\n--header\nCache-Control: no-cache\n--header\nPragma: no-cache\n") != std::string::npos;
     };
-    EXPECT(asked_fresh(url("a")) && asked_fresh(url("a") + ".sig") && !asked_fresh("file://" + dir + "/src/art/badge_new.png"));
+    EXPECT(asked_fresh(url("a")) && asked_fresh(url("a") + ".sig") && !asked_fresh("file://" + dir + "/src/art/cover_new.png"));
   }
-  fs::copy_file(other_png, dir + "/src/art/badge_new.png", fs::copy_options::overwrite_existing, ec);  // another PNG served
+  fs::copy_file(other_png, dir + "/src/art/cover_new.png", fs::copy_options::overwrite_existing, ec);  // another PNG served
   w = wd(), log = run("art-wrong", w);
-  EXPECT(has(log, "catalog: art badge_new.png not kept: not the catalog's sha256") && !fs::exists(w + "/catalog/badge_new.png") &&
+  EXPECT(has(log, "catalog: art cover_new.png not kept: not the catalog's sha256") && !fs::exists(w + "/catalog/cover_new.png") &&
          has(log, "catalog: revision 2 cached"));
   put_badge(2, "");
   w = wd(), log = run("art-no-sum", w);
-  EXPECT(has(log, "catalog: art badge_new.png not fetched: the catalog gives no sha256 for it") && !fs::exists(w + "/catalog/badge_new.png"));
+  EXPECT(has(log, "catalog: art cover_new.png not fetched: the catalog gives no sha256 for it") && !fs::exists(w + "/catalog/cover_new.png"));
   put_badge(3, good_sum);
-  fs::copy_file(other_png, art + "/catalog/badge_new.png", fs::copy_options::overwrite_existing, ec);  // an unchecked one in the cache
-  fs::remove(dir + "/src/art/badge_new.png", ec);
+  fs::copy_file(other_png, art + "/catalog/cover_new.png", fs::copy_options::overwrite_existing, ec);  // an unchecked one in the cache
+  fs::remove(dir + "/src/art/cover_new.png", ec);
   log = run("art-cached", art);
-  EXPECT(has(log, "catalog: art badge_new.png in the cache: not its sha256: removed") && !fs::exists(art + "/catalog/badge_new.png"));
+  EXPECT(has(log, "catalog: art cover_new.png in the cache: not its sha256: removed") && !fs::exists(art + "/catalog/cover_new.png"));
   // sources.json missing: the built-in copy (the release key; no test key), nothing taken, its real addresses not
   // asked.
   w = wd(), log = run("builtin", w, (dir + "/missing-sources.json").c_str());
@@ -2463,12 +2527,16 @@ TEST(sdl_program_launcher_fetches_missing_original_files_and_names_what_blocks_a
           {"MW3_LAUNCHER_FRAMES", "600"}, {"MW3_NO_IMPORT", "1"}, {"TMPDIR", dir + "/tmp"}, {"MW3_PM_BIN", ""}, {"MW3_MW1_BIN", ""},
           {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""}};
       env.insert(env.end(), more.begin(), more.end());
-      const char* tmp_was = std::getenv("TMPDIR");
-      const std::string tmp_keep = tmp_was ? tmp_was : "";
+      // Each put back as it was (TMPDIR, and MW3_BUILTIN_CATALOG_FILE, which tests/main.cpp sets for every test after).
+      std::vector<std::pair<std::string, std::optional<std::string>>> was;
+      for (const auto& [k, v] : env)
+        if (const char* old = std::getenv(k.c_str())) was.push_back({k, std::string(old)});
+        else was.push_back({k, std::nullopt});
       for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
       const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--window", "640x480", "--nosound", "--hidden"}, dir + "/" + log_name);
-      for (const auto& [k, v] : env) unsetenv(k.c_str());
-      if (tmp_was) setenv("TMPDIR", tmp_keep.c_str(), 1);
+      for (auto it = was.rbegin(); it != was.rend(); ++it)
+        if (it->second) setenv(it->first.c_str(), it->second->c_str(), 1);
+        else unsetenv(it->first.c_str());
       int status = 0;
       EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
       return read(dir + "/" + log_name);
@@ -2829,7 +2897,7 @@ TEST(sdl_program_launcher_takes_a_catalog_while_open) {
     const Run r = run("open", {{"MW3_CATALOG_START", "late"}}, 2, "600");
     EXPECT(r.exited && has(r.log, "catalog: the built-in one (revision 1)") && has(r.log, "catalog: fetched again (the start)"));
     EXPECT(has(r.log, "catalog: revision 2 in use (fetched while open"));
-    EXPECT(!has(line(r.log, "screen main: "), "BATTLETECH") && has(line(r.log, "screen main: ", true), "BATTLETECH, BATTLETECH SETTINGS, CHECK FOR UPDATES"));
+    EXPECT(!has(line(r.log, "screen main: "), "BATTLETECH") && has(line(r.log, "screen main: ", true), "BATTLETECH COVER, CHECK FOR UPDATES"));
     std::printf("    %s\n", line(r.log, "games: btech: ", true).c_str());
     EXPECT(has(r.log, "/api/battletech-re.json: answered") && has(r.log, "games: btech: "));  // its releases asked once it is known
   }
@@ -2839,14 +2907,14 @@ TEST(sdl_program_launcher_takes_a_catalog_while_open) {
     const size_t set_up = at(r.log, "BattleTech is set up."), used = at(r.log, "catalog: revision 3 in use (fetched while open");
     EXPECT(r.exited && has(r.log, "catalog: revision 2, fetched"));  // the start's (a check run's, before the window)
     EXPECT(waits != std::string::npos && set_up != std::string::npos && used != std::string::npos && waits < set_up && set_up < used);
-    EXPECT(has(line(r.log, "screen main: ", true), "BATTLETECH, BATTLETECH SETTINGS, BATTLETECH TWO, CHECK FOR UPDATES"));
+    EXPECT(has(line(r.log, "screen main: ", true), "BATTLETECH COVER, BATTLETECH TWO COVER, CHECK FOR UPDATES"));
   }
   {  // check: nothing at the start; CHECK FOR UPDATES fetches and adds the card
     const Run r = run("check", {{"MW3_CATALOG_START", "none"}, {"MW3_LAUNCHER_NAV", "next,prev,prev,press"}}, 2, "600");
     EXPECT(r.exited && has(r.log, "focus CHECK FOR UPDATES\n") && !has(r.log, "catalog: fetched again (the start)"));
     EXPECT(has(r.log, "catalog: fetched again (CHECK FOR UPDATES)") && has(r.log, "catalog: revision 2 in use (fetched while open"));
     EXPECT(at(r.log, "catalog: fetched again (CHECK FOR UPDATES)") < at(r.log, "catalog: revision 2 in use (fetched while open"));
-    EXPECT(!has(line(r.log, "screen main: "), "BATTLETECH") && has(line(r.log, "screen main: ", true), "BATTLETECH, BATTLETECH SETTINGS, CHECK FOR UPDATES"));
+    EXPECT(!has(line(r.log, "screen main: "), "BATTLETECH") && has(line(r.log, "screen main: ", true), "BATTLETECH COVER, CHECK FOR UPDATES"));
   }
 #if defined(__APPLE__) || defined(__linux__)
   {  // relaunch: the launcher's own update installed and started; the new one shows the catalog newer than at the update
@@ -2920,7 +2988,7 @@ TEST(sdl_program_launcher_takes_a_catalog_while_open) {
     // The update counted by the new launcher (2.1.0): the old one's note taken once; 98.1.0 is not this build, so dropped.
     EXPECT(has(log, "counts: an update note to 98.1.0, but this is ") && !fs::exists(dir + "/wd/launcher-updated.txt", ec));
     EXPECT(has(log, "catalog: revision 2 in use (fetched while open") && !has(line(log, "screen main: "), "BATTLETECH") &&
-           has(line(log, "screen main: ", true), "BATTLETECH, BATTLETECH SETTINGS, CHECK FOR UPDATES"));
+           has(line(log, "screen main: ", true), "BATTLETECH COVER, CHECK FOR UPDATES"));
   }
 #endif
   if (!check::failures) fs::remove_all(base, ec);
@@ -3941,21 +4009,21 @@ TEST(launcher_updates_button_by_state) {
   EXPECT(std::string(one.kind).find("amber") != std::string::npos && std::string(none.kind).find("updates") != std::string::npos);
   EXPECT(!busy.on && busy.opens_update && pulses(busy));  // something running: shown, not pressable
   EXPECT(found_checking.label == "CHECKING..." && !pulses(found_checking));
-  // One width for every state (176 dp, launcher.rcss: QUIT never moves), and "UPDATE ALL (12)" fits it at the amber
-  // label's own 18 dp, the title font (its padding 7 dp a side and its 1 dp border off): no smaller step needed.
+  // One width for every state (140 dp in the header since 2.5.0, launcher.rcss: QUIT never moves), and "UPDATE ALL (12)"
+  // fits it at the row's 13 dp labels, the title font (its padding 7 dp a side and its 1 dp border off: 124 dp).
   const std::string rcss = [] {
     std::ifstream f(std::string(MW3_ASSETS_FOR_TESTS) + "/launcher/ui/launcher.rcss");
     return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
   }();
-  EXPECT(has(rcss, "#row btn.updates { width: 176dp; }") && !has(rcss, "btn.updates.pulse { width"));
+  EXPECT(has(rcss, "#row btn.updates { width: 140dp; }") && has(rcss, "#row btn .label { font-size: 13dp; }") && !has(rcss, "btn.updates.pulse { width"));
   if (TTF_Init()) {
-    TTF_Font* f = TTF_OpenFont((std::string(MW3_ASSETS_FOR_TESTS) + "/launcher/font.ttf").c_str(), 72.0f);  // 4 px a dp
+    TTF_Font* f = TTF_OpenFont((std::string(MW3_ASSETS_FOR_TESTS) + "/launcher/font.ttf").c_str(), 52.0f);  // 13 dp, 4 px a dp
     EXPECT(f != nullptr);
     for (const char* label : {"CHECK FOR UPDATES", "UPDATE ALL (9)", "UPDATE ALL (12)"}) {
       int w = 0, h = 0;
       EXPECT(f && TTF_GetStringSize(f, label, 0, &w, &h));
-      std::printf("  %s: %.1f dp of 160 at 18 dp\n", label, w / 4.0);
-      EXPECT(w > 0 && w / 4.0 <= 160);
+      std::printf("  %s: %.1f dp of 124 at 13 dp\n", label, w / 4.0);
+      EXPECT(w > 0 && w / 4.0 <= 124);
     }
     if (f) TTF_CloseFont(f);
   }
@@ -3984,7 +4052,8 @@ TEST(launcher_updates_button_by_state) {
 
 #if !defined(_WIN32)  // posix_spawn
 // Drawn: shots of the home screen with a newer launcher known, at the pulse's low point and its top, and with none.
-// The bottom-left button alone takes the pulse's colours: found, it changes with the clock; none, it never has them.
+// The header's updates button (top right since 2.5.0) alone takes the pulse's colours: found, it changes with the
+// clock; none, it never has them.
 TEST(sdl_program_launcher_update_button_pulses) {
   namespace fs = std::filesystem;
   const std::string dir = std::string(MW3_TEST_TMP) + "/update_pulse";
@@ -4014,8 +4083,8 @@ TEST(sdl_program_launcher_update_button_pulses) {
     c.log.assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     SDL_Surface* img = SDL_LoadBMP(bmp.c_str());
     SDL_Surface* s = img ? SDL_ConvertSurface(img, SDL_PIXELFORMAT_ARGB8888) : nullptr;
-    for (int y = s ? s->h * 85 / 100 : 0; s && y < s->h; ++y)  // the bottom row's left: the button, nothing else of it
-      for (int x = 0; x < s->w * 45 / 100; ++x) {
+    for (int y = 0; s && y < s->h * 12 / 100; ++y)  // the header's right: the button and QUIT, nothing else of it
+      for (int x = s->w * 55 / 100; x < s->w; ++x) {
         const uint32_t p = static_cast<const uint32_t*>(s->pixels)[y * (s->pitch / 4) + x] & 0xffffff;
         c.low += p == 0xb07414, c.high += p == 0xffb84d;
       }

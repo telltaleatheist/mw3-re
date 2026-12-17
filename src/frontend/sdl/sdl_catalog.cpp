@@ -127,10 +127,10 @@ bool is_png(const std::string& s) { return s.size() > 8 && s.compare(0, 8, "\x89
 
 // The art a catalog names that the launcher does not carry, fetched beside it (the catalog's address
 // with games.json replaced by art/<name>), kept only when it is a PNG; none already carried or cached.
-// Each art a game names with its sum (the badge, the heading badge, the card; 2.5.0: the cover and the banner).
+// Each art 2.5.0 draws with its sum: the cover and the banner. The badge, the heading badge and the card stay in the
+// catalog for launchers before 2.5.0, which draw them; this one never fetches them (docs/launcher.md, The covers).
 std::vector<std::pair<std::string, std::string>> art_of(const u::CatalogGame& g) {
-  return {{g.badge, g.badge_sha256}, {g.heading_badge, g.heading_badge_sha256}, {g.card, g.card_sha256}, {g.cover, g.cover_sha256},
-          {g.banner, g.banner_sha256}};
+  return {{g.cover, g.cover_sha256}, {g.banner, g.banner_sha256}};
 }
 
 void fetch_art(const u::Catalog& c, const std::string& url, const fs::path& dir, const std::string& carried_dir, bool allow_file) {
