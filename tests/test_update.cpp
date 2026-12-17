@@ -735,6 +735,40 @@ std::string home(const char* key, const std::string& releases, int order) {
 }
 }  // namespace
 
+// Catalog revision 18 (BT-101) over the built-in of launcher 2.4.2 (revision 17, tests/fixtures/catalog-rev17.json), as
+// that launcher reads a fetched one (its version in `launcher_version`): MechCommander Gold is kept, listed first
+// (order 0, its own MECHCOMMANDER section), in a family of its own, its badge and its release files by their names
+// (the tag mcg-v1.0.0 publishes MCG-Rebuild-v1.0.0-*, so `files` carries {version}), no original files to fetch.
+TEST(games_catalog_rev18_over_the_old_built_in) {
+  auto read = [](const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  };
+  u::Catalog old, f;
+  std::string why;
+  std::vector<std::string> ignored;
+  EXPECT(u::parse_catalog(read(std::string(MW3_TEST_FIXTURES) + "/catalog-rev17.json"), &old, &why) && old.revision == 17 && old.games.size() == 7);
+  EXPECT(u::read_fetched_catalog(read(std::string(MW3_TEST_FIXTURES) + "/../../catalog/games.json"), "v2.4.2", &f, &ignored, &why));
+  std::vector<std::string> left;
+  const u::Catalog m = u::merged_catalog(old, f, &left);
+  std::string keys;
+  for (const u::CatalogGame& g : m.games) keys += g.key + " ";
+  std::printf("  merged: %s(revision %d, %zu families, ignored %zu, left out %zu)\n", keys.c_str(), m.revision, m.families.size(), ignored.size(), left.size());
+  EXPECT(ignored.empty() && left.empty() && m.revision == 18 && m.games.size() == 8 && m.games[0].key == "mcg" && m.games[1].key == "mw3");
+  // From 2.3.0 (the first to read `files`); an older launcher would ask for MCG-Rebuild-mcg-v1.0.0-*, which is not published.
+  u::Catalog f23, f22;
+  std::vector<std::string> ignored23, ignored22;
+  EXPECT(u::read_fetched_catalog(read(std::string(MW3_TEST_FIXTURES) + "/../../catalog/games.json"), "v2.3.0", &f23, &ignored23, &why) && ignored23.empty());
+  EXPECT(u::read_fetched_catalog(read(std::string(MW3_TEST_FIXTURES) + "/../../catalog/games.json"), "v2.2.9", &f22, &ignored22, &why) && ignored22.size() == 1);
+  const u::CatalogGame& g = m.games[0];
+  EXPECT(g.section == "MECHCOMMANDER" && g.state == u::CatalogGame::kReleased && g.badge == "badge_mcg.png" && g.badge_sha256.size() == 64 &&
+         g.original.empty() && g.program == "mcg" && g.tag_prefix == "mcg-v" && g.repo == "mechcommander-re");
+  EXPECT(std::any_of(m.families.begin(), m.families.end(), [&](const u::CatalogFamily& o) { return o.key == g.family; }));
+  EXPECT(u::catalog_asset_names(g, "mcg-v1.0.0", u::Platform::kWindows).front() == "MCG-Rebuild-v1.0.0-win64.zip" &&
+         u::catalog_asset_names(g, "mcg-v1.0.0", u::Platform::kMac).front() == "MCG-Rebuild-v1.0.0-mac.dmg" &&
+         u::catalog_asset_names(g, "mcg-v1.0.0", u::Platform::kLinux).front() == "MCG-Rebuild-v1.0.0-x86_64.AppImage");
+}
+
 TEST(games_catalog_homes_built_in_and_fetched) {
   const u::Catalog& builtin = u::builtin_catalog();
   EXPECT(builtin.has_homes && builtin.homes.size() == 2 && builtin.homes[0].key == "gh" && builtin.homes[1].key == "om");

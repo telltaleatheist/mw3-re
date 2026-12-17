@@ -1,6 +1,6 @@
 {
   "catalog": 1,
-  "revision": 17,
+  "revision": 18,
   "homes": [
     {"key": "gh", "releases": "https://api.github.com/repos/telltaleatheist/{repo}/releases?per_page={count}", "order": 1},
     {"key": "om", "releases": "https://git.owenmorgan.com/api/v1/repos/telltaleatheist/{repo}/releases?limit=40", "order": 2}
@@ -15,7 +15,8 @@
     {"key": "mw3", "name": "MechWarrior 3", "order": 1},
     {"key": "mw1", "name": "MechWarrior 1", "order": 2},
     {"key": "inception", "name": "The Crescent Hawk's Inception", "order": 3},
-    {"key": "revenge", "name": "The Crescent Hawks' Revenge", "order": 4}
+    {"key": "revenge", "name": "The Crescent Hawks' Revenge", "order": 4},
+    {"key": "mechcommander", "name": "MechCommander", "order": 5}
   ],
   "games": [
     {
@@ -29,7 +30,7 @@
     },
     {
       "key": "pm", "downloads": false, "family": "mw3", "section": "BUILT ON MECHWARRIOR 3", "order": 2, "state": "released",
-      "name": "Pirate's Moon", "title": "PIRATE'S MOON", "heading": "MECHWARRIOR 3: PIRATE'S MOON", "button": "PIRATE'S MOON",
+      "name": "Pirate's Moon", "title": "MECHWARRIOR 3: PIRATE'S MOON", "heading": "MECHWARRIOR 3: PIRATE'S MOON", "button": "PIRATE'S MOON",
       "description": "The 1999 expansion, rebuilt from its own exe. Plays without MW3.",
       "repo": "mech3-pm-re", "report": "https://github.com/telltaleatheist/mech3-pm-re/issues", "tag_prefix": "pm-v", "program": "mw3pm",
       "assets": {"windows": "mw3pm-{tag}-win64.zip", "mac": "PM-Rebuild-{tag}-mac.dmg", "linux": "PM-Rebuild-{tag}-x86_64.AppImage"},
@@ -100,6 +101,16 @@
          "sha256": "7194e781e819485844c2bfbf63f8c464bfa64452c78a89db576fb3c89e5111e3", "size": 1352026,
          "name": "BattleTech_-_The_Crescent_Hawks_Revenge_1990.zip", "note": "the Internet Archive"}
       ]
+    },
+    {
+      "key": "mcg", "downloads": false, "family": "mechcommander", "section": "MECHCOMMANDER", "order": 0, "state": "released",
+      "name": "MechCommander Gold Rebuild", "title": "MECHCOMMANDER GOLD: REVERSE ENGINEERED", "heading": "MECHCOMMANDER GOLD",
+      "button": "MECHCOMMANDER GOLD ORIGINAL",
+      "description": "MechCommander Gold (1998) with Desperate Measures, rebuilt from the original MCX.EXE. Bring your own copy.",
+      "repo": "mechcommander-re", "report": "https://github.com/telltaleatheist/mechcommander-re/issues", "tag_prefix": "mcg-v", "program": "mcg",
+      "assets": {"windows": "MCG-Rebuild-{tag}-win64.zip", "mac": "MCG-Rebuild-{tag}-mac.dmg", "linux": "MCG-Rebuild-{tag}-x86_64.AppImage"},
+      "files": {"windows": "MCG-Rebuild-v{version}-win64.zip", "mac": "MCG-Rebuild-v{version}-mac.dmg", "linux": "MCG-Rebuild-v{version}-x86_64.AppImage"},
+      "badge": "badge_mcg.png", "badge_sha256": "b22bbebac432383399b4f2cb4d7d7160578d9900186d79147375e77aeee62b97", "needs": [], "min_launcher": "2.3.0"
     }
   ]
 }

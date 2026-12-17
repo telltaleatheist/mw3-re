@@ -102,3 +102,9 @@ airy high tick of brushed metal, quiet, close mic, dry, no reverb.", peak
 `check.png` (2026-11-30): UPDATE ALL's tick, a white checkmark on a clear
 ground at 130x110, drawn with PIL (two thick rounded strokes), not generated.
 The stylesheet tints it amber in a ticked row.
+
+**MechCommander Gold's badge (2026-12-17):** `badge_mcg.png` is the program's own badge (mechcommander-re's
+`data/setup/badge.png`, 320x320 with alpha, no text): a light BattleMech with a gold command chevron beneath it on a
+slate-gray enamel field inside the family's riveted steel ring. It was made with Qwen-Image 2.1, 768x768, 40 steps,
+seed 75, 2026-12-14, then recolored and set in the ring; that project's `tools/package/ICONS.md` has the prompt and
+the steps.

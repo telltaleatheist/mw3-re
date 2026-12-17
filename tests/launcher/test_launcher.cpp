@@ -6067,6 +6067,34 @@ TEST(launcher_pick_start_places_in_order) {
   EXPECT(is(ps::find(mw3, lin), folder(lfam, '/'), "the family folder"));
   file(lfam / "MechWarrior 3" / "MW3-alone-v1.8.4-x86_64.AppImage");
   EXPECT(is(ps::find(mw3, lin), folder(lfam / "MechWarrior 3", '/'), "the family folder's game folder"));
+
+  // MechCommander Gold Rebuild (BT-101): its Setup's AppId and its app's bundle id. It is a fetched catalog's eighth
+  // game (the repo's own catalog), so in a child: a catalog put in use is never taken back.
+#if !defined(_WIN32)
+  const fs::path mcg_exe = file(w / "mcg setup" / "mcg.exe");
+  registry["{1E7506F5-407B-4D1C-BB84-5DD7E52AB2EB}_is1"] = (w / "mcg setup").u8string();
+  const fs::path mcg_app = m / "home" / "Applications" / "Mine" / "MechCommander Gold Rebuild.app";
+  file(mcg_app / "Contents" / "MacOS" / "mcg");
+  ps::Looks mcg_mac = mac;
+  mcg_mac.apps_by_id = [&](const std::string& id) { return id == "io.github.mechcommanderre.mcg" ? std::vector<std::string>{mcg_app.u8string()} : std::vector<std::string>{}; };
+  std::ifstream in(std::string(MW3_ASSETS_FOR_TESTS) + "/../catalog/games.json", std::ios::binary);
+  const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  std::fflush(stdout);
+  const pid_t kid = fork();
+  if (kid == 0) {
+    upgrades::update::Catalog c;
+    std::string why;
+    upgrades::update::Game mcg = {};
+    int code = upgrades::update::parse_catalog(text, &c, &why) && upgrades::update::replace_catalog(c) ? 0 : 2;
+    if (!code) code = upgrades::update::game_of_key("mcg", &mcg) ? 0 : 3;
+    if (!code) code = is(ps::find(mcg, win), mcg_exe.u8string(), "its Setup {1E7506F5") ? 0 : 4;
+    if (!code) code = is(ps::find(mcg, mcg_mac), mcg_app.u8string(), "its bundle id") ? 0 : 5;
+    std::fflush(stdout);
+    _exit(code);
+  }
+  int status = -1;
+  EXPECT(kid > 0 && waitpid(kid, &status, 0) == kid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+#endif
   fs::remove_all(root, ec);
 }
 

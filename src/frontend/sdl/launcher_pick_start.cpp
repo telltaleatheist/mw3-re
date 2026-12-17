@@ -47,6 +47,7 @@ const std::vector<Place>& places() {
       {"mw1r", {"{56BFB0C4-541E-42DD-909E-874C8EDA0D47}_is1"}, "MechWarrior 1 Rebuild", "io.github.mech1re.mechwarrior"},
       {"chi", {"{11AFD380-EF35-4002-81BC-7312A6971E0F}_is1"}, "Inception Rebuild", "io.github.inceptionre.chi"},
       {"chr", {"{332207BE-F98B-4055-A1AF-5DCD78F47FEB}_is1"}, "Revenge Rebuild", "io.github.revengere.chr"},
+      {"mcg", {"{1E7506F5-407B-4D1C-BB84-5DD7E52AB2EB}_is1"}, "MechCommander Gold Rebuild", "io.github.mechcommanderre.mcg"},
   };
   return p;
 }
