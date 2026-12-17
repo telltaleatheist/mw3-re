@@ -778,6 +778,84 @@ TEST(sdl_program_launcher_never_asks_for_a_badge) {
   EXPECT(!cached);
 }
 
+// The banner stays still (BT-107, the owner 2026-12-17): its series, name, version line and buttons only, each at the same
+// place for every game in the live catalog (the longest names included), drawn at 1.5x; the gear's cog in the middle
+// of its square by its pixels. Pirate's Moon installed at 1.2.3 with 1.2.5 out says "1.2.3 → 1.2.5" (its button split:
+// the gear stays where it is).
+TEST(sdl_program_launcher_banner_stays_still) {
+  namespace fs = std::filesystem;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_banner_still";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  fs::create_directories(dir + "/games/pm", ec), fs::create_directories(dir + "/api", ec);
+  std::ofstream(dir + "/games/pm/mw3pm") << "#!/bin/sh\nexit 0\n";
+  fs::permissions(dir + "/games/pm/mw3pm", fs::perms::owner_all, ec);
+  std::ofstream(dir + "/games/pm/rebuild-game.txt") << "# x\ngame=pm\ntag=pm-v1.2.3\nfile=x\nsha256=x\nfrom=github\n";
+#if defined(__APPLE__)
+  const std::string tail = "-mac.dmg";
+#else
+  const std::string tail = "-x86_64.AppImage";
+#endif
+  std::ofstream(dir + "/api/mech3-pm-re.json") << "[{\"tag_name\": \"pm-v1.2.5\", \"draft\": false, \"prerelease\": false, \"body\": \"x\", "
+                                              << "\"assets\": [{\"name\": \"PM-Rebuild-pm-v1.2.5" << tail << "\", \"size\": 1000, \"browser_download_url\": \"file://"
+                                              << dir << "/x\"}, {\"name\": \"SHA256SUMS\", \"size\": 10, \"browser_download_url\": \"file://" << dir << "/s\"}]}]";
+  struct Shot {
+    std::string line, title, ver, button, gear;
+    int cx = -1, cy = -1;  // the cog's middle less its square's, in pixels (twice, to keep halves)
+  };
+  auto shoot = [&](const std::string& key) {
+    Shot s;
+    fs::create_directories(dir + "/wd-" + key, ec);
+    setenv("MW3_TODAY", "2026-12-17", 1), setenv("MW3_GAMES_DIR", (dir + "/games").c_str(), 1);
+    setenv("MW3_GAMES_API", ("file://" + dir + "/api/{repo}.json").c_str(), 1);
+    setenv("MW3_LAUNCHER_SHOT_SIZE", "1280x720", 1), setenv("MW3_LAUNCHER_SHOT_GAME", key.c_str(), 1);
+    setenv("MW3_BUILTIN_CATALOG_FILE", (std::string(MW3_TEST_FIXTURES) + "/../../catalog/games.json").c_str(), 1);
+    const std::string bmp = dir + "/" + key + ".bmp", log = dir + "/" + key + ".log";
+    const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd-" + key, "--launcher-shot", bmp, "--launcher-screen", "main"}, log);
+    for (const char* v : {"MW3_TODAY", "MW3_GAMES_DIR", "MW3_GAMES_API", "MW3_LAUNCHER_SHOT_SIZE", "MW3_LAUNCHER_SHOT_GAME"}) unsetenv(v);
+    setenv("MW3_BUILTIN_CATALOG_FILE", (std::string(MW3_TEST_FIXTURES) + "/builtin-catalog.json").c_str(), 1);
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    std::ifstream f(log);
+    const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    auto after = [&](const std::string& what) {
+      const size_t a = text.find(what);
+      return a == std::string::npos ? std::string() : text.substr(a + what.size(), text.find('\n', a) - a - what.size());
+    };
+    EXPECT(has(text, ("banner " + key + "\n").c_str()));
+    s.line = after("banner line: "), s.title = after("box #banner fit.title: "), s.ver = after("box #banner .ver: ");
+    s.button = after("box #banner btn: amber"), s.gear = after("box #banner btn: gear ");
+    s.button = s.button.substr(s.button.rfind(' ') + 1);  // its place, whatever its state (off, split)
+    if (int bx, by, bw, bh; std::sscanf(s.button.c_str(), "%d,%d,%d,%d", &bx, &by, &bw, &bh) == 4)
+      s.button = std::to_string(bx) + "," + std::to_string(by) + ",h" + std::to_string(bh);  // split: narrower, UPDATE after it
+    int x = 0, y = 0, w = 0, h = 0;
+    SDL_Surface* img = SDL_LoadBMP(bmp.c_str());
+    SDL_Surface* px = img ? SDL_ConvertSurface(img, SDL_PIXELFORMAT_ARGB8888) : nullptr;
+    if (px && std::sscanf(s.gear.c_str(), "%d,%d,%d,%d", &x, &y, &w, &h) == 4) {
+      int x0 = 1 << 20, y0 = 1 << 20, x1 = -1, y1 = -1;
+      for (int j = y + 3; j < y + h - 3; ++j)  // inside its rim
+        for (int i = x + 3; i < x + w - 3; ++i) {
+          const Uint32 c = static_cast<const Uint32*>(px->pixels)[j * (px->pitch / 4) + i];
+          if (((c >> 16) & 255) > 128 && ((c >> 8) & 255) > 128 && (c & 255) > 128)
+            x0 = std::min(x0, i), y0 = std::min(y0, j), x1 = std::max(x1, i), y1 = std::max(y1, j);
+        }
+      if (x1 >= 0) s.cx = (x0 + x1 + 1) - (2 * x + w), s.cy = (y0 + y1 + 1) - (2 * y + h);
+    }
+    SDL_DestroySurface(px), SDL_DestroySurface(img);
+    std::printf("  %s: '%s' title %s, version %s, button %s, gear %s, cog off by %d,%d half px\n", key.c_str(), s.line.c_str(), s.title.c_str(),
+                s.ver.c_str(), s.button.c_str(), s.gear.c_str(), s.cx, s.cy);
+    return s;
+  };
+  const Shot first = shoot("mw3");
+  EXPECT(!first.title.empty() && !first.ver.empty() && !first.button.empty() && !first.gear.empty());
+  for (const char* key : {"mw3", "pm", "mw1r", "mw1", "chi", "chr", "mcg"}) {
+    const Shot s = key == std::string("mw3") ? first : shoot(key);
+    EXPECT(s.title == first.title && s.ver == first.ver && s.button == first.button && s.gear == first.gear);
+    EXPECT(s.cx >= -2 && s.cx <= 2 && s.cy >= -2 && s.cy <= 2);  // within a pixel of its square's middle
+    if (key == std::string("pm")) EXPECT(s.line == "Version 1.2.3 \xe2\x86\x92 1.2.5");
+  }
+}
+
 TEST(sdl_program_launcher_keeps_the_appimage_from_its_games) {
   const char* const kRuntime[] = {"APPIMAGE", "APPDIR", "ARGV0", "OWD"};
   for (const bool own : {false, true}) {

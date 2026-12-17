@@ -444,8 +444,13 @@ MY DATA FOLDER refuses such a name; the install has no such guard.
 
 The main screen since 2.5.0 (it replaces the panels below, whose words and buttons it keeps): a top bar (the emblem,
 BATTLETECH, the status, CHECK FOR UPDATES and QUIT), then one scrolling list. At its top, the banner shows one game: its
-wide screenshot fading into its tag, series, title, description, status lines, its button (PLAY, DOWNLOAD, ...; split
-with UPDATE when a newer release waits) and its gear. Under it, YOUR LIBRARY: every game's square cover, five to a row,
+wide screenshot fading into its tag, series, title, version line, its button (PLAY, DOWNLOAD, ...; split
+with UPDATE when a newer release waits) and its gear. Since 2.5.1 (BT-107) those four lines are fixed heights from a fixed
+top, so the title and the buttons sit at the same place for every game: the version line is the version here, the one
+DOWNLOAD gets, or `1.2.3 → 1.2.5` while an update waits; the description, the status and the folder are on the game's
+page only. A long title shrinks, then is cut. Checks: `MW3_LAUNCHER_SHOT_GAME=<key>` puts a game in a shot's banner and
+logs `banner line: ...` and each line's and button's `box <selector>: <class> x,y,w,h` (the tests'
+`banner_stays_still`, which also finds the gear's cog in the middle of its square by its pixels). Under it, YOUR LIBRARY: every game's square cover, five to a row,
 the second row peeking in at 16:9. A cover clicked shows its game in the banner; double-clicked, it presses that game's
 button as the banner shows it (nothing when that button is off). Only the banner's game has buttons; MW3_LAUNCHER_PRESS
 picks a game first when it names one not shown ("picked <key> for <name>" in the log). By keys or a pad, a cover pressed

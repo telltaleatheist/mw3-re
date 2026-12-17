@@ -49,12 +49,13 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 #banner.off .art img { image-color: #8a8a8a; }
 #banner .fade, #banner .fade img { position: absolute; left: 267dp; top: 0; width: 148dp; height: 153dp; }
 #banner .fade img { left: 0; image-color: #12161b; }
-#banner .about { position: absolute; left: 400dp; right: 22dp; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+/* BT-107: four fixed-height lines from a fixed top, so the name and the buttons sit at the same place for every game */
+#banner .about { position: absolute; left: 400dp; right: 22dp; top: 0; bottom: 0; padding-top: 25dp; }
 #banner .eyebrow { display: flex; align-items: center; height: 15dp; }
 #banner .tag { flex: none; background: #f5b445; color: #1a1206; font-effect: none; font-size: 9dp; line-height: 13dp; padding: 0 6dp; margin-right: 8dp; border-radius: 2dp; }
 #banner .series { flex: 1; min-width: 0; font-size: 10dp; line-height: 15dp; color: #a9b1ba; }
-#banner fit.title { font-size: 25dp; line-height: 29dp; margin-top: 3dp; }
-#banner .desc { font-family: body; font-size: 11dp; line-height: 14dp; max-height: 28dp; overflow: hidden; color: #c3c9cf; margin-bottom: 2dp; }
+#banner fit.title { font-size: 25dp; line-height: 29dp; height: 29dp; margin-top: 3dp; }
+#banner .ver { height: 13dp; margin-top: 2dp; overflow: hidden; }
 #banner fit { font-family: body; font-size: 10dp; line-height: 13dp; }
 #banner fit.title, #banner fit.series { font-family: title; }
 #banner fit.amber { color: #f0c46e; }
@@ -140,6 +141,7 @@ btn.amber, btn.seg { background: #f0a020; border: 1dp #f0a020; color: #14100a; f
 btn.amber.hot, btn.seg.hot { background: #ffb84d; border-color: #ffb040; }
 btn.amber .label { font-size: 18dp; }
 btn.flat, btn.gear { background: #1c2026; border: 1dp #454c55; padding: 0 7dp; }
+btn.gear { padding: 0; }  /* BT-107: 7dp a side left 16dp for the 21dp cog, so it hung 2.5dp right */
 btn.flat.hot, btn.gear.hot { background: #2a2e36; border-color: #ffb040; }
 btn.flat .label { font-size: 15dp; }
 btn.amber.off, btn.seg.off, btn.flat.off, btn.gear.off { background: #22252a; border-color: #3a3f46; color: #787c82; }

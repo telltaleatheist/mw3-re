@@ -3516,22 +3516,24 @@ void Launcher::layout() {
         c.banner = rows[k].entry->banner.empty() ? std::string() : rows[k].entry->banner + "?413";
         c.section = rows[k].entry->section, c.eyebrow = rows[k].entry->section, c.desc = rows[k].entry->description;
         c.tag = rows[k].entry->key == featured ? featured_tag : std::string();
-        // Its status under the name: the first line (with its second when both fit) in amber, then the rest.
-        size_t i = 0;
-        if (!p.lines.empty()) {
-          std::string first = p.lines[0];
-          if (p.lines.size() > 1 && body_.width(first + " \xc2\xb7 " + p.lines[1], 12) <= kAboutWidth) first += " \xc2\xb7 " + p.lines[1], i = 1;
-          c.lines.push_back({first, c.on ? "amber" : "soft", p.keep.empty() ? 0 : static_cast<int>(p.keep[0])});
-          for (++i; i < p.lines.size() && c.lines.size() < 2; ++i)
-            c.lines.push_back({p.lines[i], "dim", i < p.keep.size() ? static_cast<int>(p.keep[i]) : 0});
-        }
-        panels_.push_back(std::move(c));
         // Its button: `upd`, a game with a newer release, splits it: PLAY and, at its end, that game's UPDATE.
         // A game running (2026-11-26): RUNNING, grayed, until it exits; its UPDATE waits for that (pressed, it is
         // begun then).
         const int gi = rows[k].game;
         const bool pulling = original_auto_ && work_ && work_->kind == Work::kOriginal && work_game_ == gi;
         const bool split = !pulling && p.upd >= 0 && can_update(p.upd), run = running(gi);
+        // Its one line under the name (BT-107): the version here, or the one DOWNLOAD gets; a waiting update as
+        // "1.2.0 → 1.3.0". The status and where it is stay on the game's page.
+        auto newest = [&](int g) {
+          const auto kind = checks_[g].kind;
+          return kind == GC::kNewer || kind == GC::kUpToDate ? upgrades::update::game_version(checks_[g].release.tag) : std::string();
+        };
+        const std::string have = !tag_of(gi).empty() ? upgrades::update::game_version(tag_of(gi)) : kit_status_[gi].version;
+        std::string ver = p.soon ? "Coming soon" : p.id == kGameInstall + gi ? newest(gi) : have;
+        if (split && !have.empty() && !newest(p.upd).empty()) ver = have + " \xe2\x86\x92 " + newest(p.upd);
+        if (!ver.empty() && !p.soon) ver = "Version " + ver;
+        c.lines.push_back({ver, c.on ? "amber" : "soft", 0});
+        panels_.push_back(std::move(c));
         const std::string label = pulling ? "CANCEL" : run ? "RUNNING" : p.label;
         if (!pulling)
           if (const std::string said = label + (split && !run ? ", UPDATE" : "") + (p.tip.empty() ? "" : " (" + p.tip + ")"); said != card_logged_[gi])
@@ -5446,6 +5448,7 @@ LauncherChoice Launcher::run() {
     // Checks of the messages' room: MW3_LAUNCHER_SHOT_STATUS the screen's message, _WORDS its words (an ask's question)
     if (const char* t = SDL_getenv("MW3_LAUNCHER_SHOT_STATUS")) status_ = t, status_good_ = false;
     if (const char* t = SDL_getenv("MW3_LAUNCHER_SHOT_WORDS")) (screen_ == kConfirm ? confirm_text_ : shot_words_) = t;
+    if (const char* g = SDL_getenv("MW3_LAUNCHER_SHOT_GAME")) picked_ = g;  // checks: the banner's game (BT-107)
     layout();
     if (!buttons_.empty()) hot_ = 0;
     if (SDL_getenv("MW3_LAUNCHER_SHOT_STATUS")) hot_ = -1;  // its message, not a hovered card's tip
@@ -5460,6 +5463,11 @@ LauncherChoice Launcher::run() {
     if (const char* y = SDL_getenv("MW3_LAUNCHER_LIST_Y")) ui_.scroll_list(static_cast<float>(std::atof(y)));  // checks: a shot scrolled
     draw();
     SDL_RenderPresent(ren_);
+    if (SDL_getenv("MW3_LAUNCHER_SHOT_GAME") && sel_panel_ >= 0 && !panels_[sel_panel_].lines.empty())
+      std::printf("mw3: launcher: banner line: %s\n", panels_[sel_panel_].lines[0].text.c_str());
+    if (SDL_getenv("MW3_LAUNCHER_SHOT_GAME"))  // checks: where the banner's lines and buttons are drawn (BT-107)
+      for (const char* s : {"#banner fit.title", "#banner .ver", "#banner btn", "#banner btn.gear img"})
+        for (const std::string& b : ui_.boxes(s)) std::printf("mw3: launcher: box %s: %s\n", s, b.c_str());
     if (hot_ >= 0)
       std::printf("mw3: launcher: hover %s:%s\n", buttons_[hot_].log_name().c_str(), buttons_[hot_].enabled ? " edge" : "");
     std::printf("mw3: launcher: first frame drawn %.0f ms after the start (its draw %.1f ms)\n", ms(t0, SDL_GetTicksNS()),

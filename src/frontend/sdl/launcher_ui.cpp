@@ -593,6 +593,21 @@ void LauncherUi::scroll_notes(float lines) {
   }
   update();
 }
+std::vector<std::string> LauncherUi::boxes(const std::string& selector) {
+  std::vector<std::string> out;
+  if (!p_->doc) return out;
+  update();
+  Rml::ElementList all;
+  p_->doc->QuerySelectorAll(all, selector);
+  for (Rml::Element* e : all) {
+    const Rml::Vector2f at = e->GetAbsoluteOffset(Rml::BoxArea::Border), size = e->GetBox().GetSize(Rml::BoxArea::Border);
+    char b[96];
+    std::snprintf(b, sizeof b, " %.0f,%.0f,%.0f,%.0f", at.x, at.y, size.x, size.y);
+    out.push_back(e->GetAttribute<Rml::String>("class", "") + b);
+  }
+  return out;
+}
+
 void LauncherUi::scroll_list(float y) {
   update();
   if (Rml::Element* list = p_->doc ? p_->doc->GetElementById("list") : nullptr) list->SetScrollTop(y * p_->renderer.scale);
