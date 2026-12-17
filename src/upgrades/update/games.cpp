@@ -289,7 +289,7 @@ bool read_catalog(const std::string& json, Catalog* out, std::string* why, std::
           !f.text("description", &g.description) || !f.text("repo", &g.repo) || !f.text("tag_prefix", &g.tag_prefix) ||
           !f.text("program", &g.program) || !f.text("badge", &g.badge) || !f.text("heading_badge", &g.heading_badge, false) ||
           !f.text("card", &g.card, false) || !f.text("min_launcher", &g.min_launcher) || !f.text("badge_sha256", &g.badge_sha256, false) ||
-          !f.text("heading_badge_sha256", &g.heading_badge_sha256, false) || !f.text("card_sha256", &g.card_sha256, false) || !f.text("section", &g.section, false) ||
+          !f.text("heading_badge_sha256", &g.heading_badge_sha256, false) || !f.text("card_sha256", &g.card_sha256, false) || !f.text("section", &g.section, false) || !f.text("series", &g.series, false) ||
           !f.text("cover", &g.cover, false) || !f.text("cover_sha256", &g.cover_sha256, false) || !f.text("banner", &g.banner, false) ||
           !f.text("banner_sha256", &g.banner_sha256, false))
         return false;

@@ -444,14 +444,22 @@ MY DATA FOLDER refuses such a name; the install has no such guard.
 
 The main screen since 2.5.0 (it replaces the panels below, whose words and buttons it keeps): a top bar (the emblem,
 BATTLETECH, the status, CHECK FOR UPDATES and QUIT), then one scrolling list. At its top, the banner shows one game: its
-wide screenshot fading into its tag, series, title, version line, its button (PLAY, DOWNLOAD, ...; split
-with UPDATE when a newer release waits) and its gear. Since 2.5.1 (BT-107) those four lines are fixed heights from a fixed
-top, so the title and the buttons sit at the same place for every game: the version line is the version here, the one
-DOWNLOAD gets, or `1.2.3 → 1.2.5` while an update waits; the description, the status and the folder are on the game's
-page only. A long title shrinks, then is cut. Checks: `MW3_LAUNCHER_SHOT_GAME=<key>` puts a game in a shot's banner and
-logs `banner line: ...` and each line's and button's `box <selector>: <class> x,y,w,h` (the tests'
-`banner_stays_still`, which also finds the gear's cog in the middle of its square by its pixels). Under it, YOUR LIBRARY: every game's square cover, five to a row,
-the second row peeking in at 16:9. A cover clicked shows its game in the banner; double-clicked, it presses that game's
+wide screenshot fading into its tag, series, title, description, its button and its gear. Since 2.5.1 (BT-107) those
+rows are fixed heights from a fixed top, so the title and the buttons sit at the same place for every game. Since 2.5.2
+(BT-110) the third row is the catalog's one-sentence `description` (two lines; while a game's files download, that
+line instead), and the button is one word: PLAY, DOWNLOAD, SET UP when something it needs is missing (any of the
+blocked card's three below: what is missing is in its tip and on the status line), split with UPDATE when a newer
+release waits. The versions, the status and the folder are on the game's page only. A long title shrinks, then is
+cut. Checks: `MW3_LAUNCHER_SHOT_GAME=<key>` puts a game in a shot's banner and logs `banner line: ...` (that line,
+else the description) and each line's, cover's and button's `box <selector>: <class> x,y,w,h`, after ` | ` the words
+a `<fit>` drew (the tests' `banner_stays_still`, which also finds the gear's cog in the middle of its square by its
+pixels, and `covers_hold_their_names`). Under it, YOUR LIBRARY: every game's square cover, five to a row,
+the second row peeking in at 16:9. A cover (2.5.2, BT-110) is its picture, its name right under it, and its series on
+the bottom edge under a thin rule, with no action word. The series is the catalog's `"series"` (revision 20; read
+since 2.5.2, older launchers skip it; MECHWARRIOR, BATTLETECH POWERHITS, MECHCOMMANDER), else its `"section"`; the
+banner's series line is the same. Every cover is as tall as the tallest name needs: the names are laid out at the
+window's real scale, then every cover takes the tallest one's height (`launcher_ui.cpp` `even_covers`), so a long
+name grows them all and never leaves its card. A cover clicked shows its game in the banner; double-clicked, it presses that game's
 button as the banner shows it (nothing when that button is off). Only the banner's game has buttons; MW3_LAUNCHER_PRESS
 picks a game first when it names one not shown ("picked <key> for <name>" in the log). By keys or a pad, a cover pressed
 shows its game and moves the focus to the banner's button, so pressing again plays it. The log's `card <name>: <label>`
@@ -2594,7 +2602,9 @@ shared copy, own copy, download. Checked by the "own_copy" case.
 
 What stops a card's PLAY is its button (`blocked`), the first missing thing
 naming it; the status line lists all of them while the button is under the
-mouse or focused ("Missing: Pirate's Moon, its game files"):
+mouse or focused ("Missing: Pirate's Moon, its game files"). Since 2.5.2 the
+banner's button says SET UP for each of the three; the log's `card` line and
+the press keep the names below:
 
 - **GET <GAME>** (`kFixGet` + the need): a game it needs (the catalog's
   `needs`, in the catalog's order) is not installed. The press asks the

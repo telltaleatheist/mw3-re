@@ -1,6 +1,6 @@
 {
   "catalog": 1,
-  "revision": 19,
+  "revision": 20,
   "homes": [
     {"key": "gh", "releases": "https://api.github.com/repos/telltaleatheist/{repo}/releases?per_page={count}", "order": 1},
     {"key": "om", "releases": "https://git.owenmorgan.com/api/v1/repos/telltaleatheist/{repo}/releases?limit=40", "order": 2}
@@ -21,9 +21,9 @@
   ],
   "games": [
     {
-      "key": "mw3", "downloads": false, "family": "mw3", "section": "BUILT ON MECHWARRIOR 3", "order": 1, "state": "released",
+      "key": "mw3", "downloads": false, "family": "mw3", "section": "BUILT ON MECHWARRIOR 3", "series": "MECHWARRIOR", "order": 1, "state": "released",
       "name": "MechWarrior 3", "title": "MECHWARRIOR 3", "heading": "MECHWARRIOR 3", "button": "MECHWARRIOR 3",
-      "description": "Zipper and MicroProse, 1999, rebuilt from the original Mech3.exe.",
+      "description": "Lead a lance of BattleMechs behind enemy lines in Operation Bird Dog, the Inner Sphere's strike on Clan Smoke Jaguar.",
       "repo": "mech3-re", "report": "https://github.com/telltaleatheist/mech3-re/issues", "tag_prefix": "v", "program": "mw3",
       "assets": {"windows": "MW3-alone-{tag}-win64.zip", "mac": "MW3-alone-{tag}-mac.dmg", "linux": "MW3-alone-{tag}-x86_64.AppImage"},
       "files": {"windows": "Mech3-v{version}-win64.zip", "windows_setup": "Mech3-Setup-v{version}.exe", "mac": "MW3-alone-{tag}-mac.dmg", "linux": "Mech3-v{version}-x86_64.AppImage"},
@@ -32,9 +32,9 @@
       "screenshots": [{"file": "shot_mw3_dusk.jpg", "sha256": "ebdacaf97275e241458c2cc167f227dd880ee2e33078c89db9d4f312b8d45ba0"}], "needs": [], "min_launcher": "1.5.2"
     },
     {
-      "key": "pm", "downloads": false, "family": "mw3", "section": "BUILT ON MECHWARRIOR 3", "order": 2, "state": "released",
+      "key": "pm", "downloads": false, "family": "mw3", "section": "BUILT ON MECHWARRIOR 3", "series": "MECHWARRIOR", "order": 2, "state": "released",
       "name": "MechWarrior 3: Pirate's Moon", "title": "MECHWARRIOR 3: PIRATE'S MOON", "heading": "MECHWARRIOR 3: PIRATE'S MOON", "button": "PIRATE'S MOON",
-      "description": "The 1999 expansion, rebuilt from its own exe. Plays without MW3.",
+      "description": "MechWarrior 3's expansion: a new campaign against pirates on a remote moon.",
       "repo": "mech3-pm-re", "report": "https://github.com/telltaleatheist/mech3-pm-re/issues", "tag_prefix": "pm-v", "program": "mw3pm",
       "assets": {"windows": "mw3pm-{tag}-win64.zip", "mac": "PM-Rebuild-{tag}-mac.dmg", "linux": "PM-Rebuild-{tag}-x86_64.AppImage"},
       "files": {"windows": "Mech3-PM-v{version}-win64.zip", "windows_setup": "Mech3-PM-Setup-v{version}.exe", "mac": "PM-Rebuild-{tag}-mac.dmg", "linux": "Mech3-PM-v{version}-x86_64.AppImage"},
@@ -43,10 +43,10 @@
       "screenshots": [{"file": "shot_pm_red-sky.jpg", "sha256": "b7280dacb94c546e43074a2c26f908ec14e2b1188e9fa7cfd933ec13c611af06"}], "needs": [], "min_launcher": "1.5.2"
     },
     {
-      "key": "mw1r", "downloads": true, "family": "mw1", "section": "POWERHITS: BATTLETECH", "order": 4, "state": "released",
+      "key": "mw1r", "downloads": true, "family": "mw1", "section": "POWERHITS: BATTLETECH", "series": "BATTLETECH POWERHITS", "order": 4, "state": "released",
       "name": "MechWarrior 1 Rebuild", "title": "MECHWARRIOR 1: REVERSE ENGINEERED", "heading": "MECHWARRIOR 1",
       "button": "MECHWARRIOR 1 ORIGINAL",
-      "description": "MechWarrior (1989), reverse engineered and rebuilt. Built on Elthial's SDL port. Bring your own DOS copy.",
+      "description": "As Gideon Braver Vandenburg, take mercenary contracts across the Inner Sphere while hunting the lance that killed your family.",
       "repo": "mech1-re", "report": "https://github.com/telltaleatheist/mech1-re/issues", "tag_prefix": "mw1r-v", "program": "mw1r",
       "assets": {"windows": "MW1-Rebuild-{tag}-win64.zip", "mac": "MW1-Rebuild-{tag}-mac.dmg", "linux": "MW1-Rebuild-{tag}-x86_64.AppImage"},
       "files": {"windows": "Mech1-v{version}-win64.zip", "windows_setup": "Mech1-Setup-v{version}.exe", "mac": "MW1-Rebuild-{tag}-mac.dmg", "linux": "Mech1-v{version}-x86_64.AppImage"},
@@ -60,7 +60,7 @@
       ]
     },
     {
-      "key": "mw1", "downloads": true, "family": "mw1", "section": "BUILT ON MECHWARRIOR 3", "order": 3, "state": "released",
+      "key": "mw1", "downloads": true, "family": "mw1", "section": "BUILT ON MECHWARRIOR 3", "series": "MECHWARRIOR", "order": 3, "state": "released",
       "name": "MechWarrior 1 Remake", "title": "MECHWARRIOR 1 REMAKE", "heading": "MECHWARRIOR 1 REMAKE", "button": "MECHWARRIOR 1",
       "description": "MechWarrior (1989)'s campaign, fought with MechWarrior 3's combat.",
       "repo": "mech1-remake-re", "report": "https://github.com/telltaleatheist/mech1-remake-re/issues", "tag_prefix": "mw1-v", "program": "mw1",
@@ -76,10 +76,10 @@
       ]
     },
     {
-      "key": "chi", "downloads": true, "family": "inception", "section": "POWERHITS: BATTLETECH", "order": 5, "state": "released",
+      "key": "chi", "downloads": true, "family": "inception", "section": "POWERHITS: BATTLETECH", "series": "BATTLETECH POWERHITS", "order": 5, "state": "released",
       "name": "Inception Rebuild", "title": "THE CRESCENT HAWK'S INCEPTION", "heading": "THE CRESCENT HAWK'S INCEPTION",
       "button": "INCEPTION ORIGINAL",
-      "description": "The 1988 game, rebuilt. Bring your own copy: DOS 1.03 or Amiga 2.3.",
+      "description": "As Jason Youngblood, a cadet on Pacifica, survive the Kurita invasion and find your missing father.",
       "repo": "inception-re", "report": "https://github.com/telltaleatheist/inception-re/issues", "tag_prefix": "chi-v", "program": "chi",
       "assets": {"windows": "CHI-Rebuild-{tag}-win64.zip", "mac": "CHI-Rebuild-{tag}-mac.dmg", "linux": "CHI-Rebuild-{tag}-x86_64.AppImage"},
       "badge": "badge_inception.png", "badge_sha256": "14ee9f96db1d36a6a2be7b730ba1741a50af65c2f517eacc04bfccb3c136a582",
@@ -92,7 +92,7 @@
       ]
     },
     {
-      "key": "chirm", "family": "inception", "section": "POWERHITS: BATTLETECH", "order": 6, "state": "coming_soon", "panel_before_release": false,
+      "key": "chirm", "family": "inception", "section": "POWERHITS: BATTLETECH", "series": "BATTLETECH POWERHITS", "order": 6, "state": "coming_soon", "panel_before_release": false,
       "name": "Inception Remake", "title": "INCEPTION REMAKE", "heading": "INCEPTION REMAKE", "button": "INCEPTION REMAKE",
       "description": "The Crescent Hawk's Inception (1988), remade.",
       "repo": "inception-remake-re", "report": "https://github.com/telltaleatheist/inception-remake-re/issues", "tag_prefix": "chirm-v", "program": "chirm",
@@ -100,10 +100,10 @@
       "badge": "badge_inception.png", "badge_sha256": "14ee9f96db1d36a6a2be7b730ba1741a50af65c2f517eacc04bfccb3c136a582", "needs": [], "min_launcher": "1.5.2"
     },
     {
-      "key": "chr", "downloads": true, "family": "revenge", "section": "POWERHITS: BATTLETECH", "order": 7, "state": "released",
+      "key": "chr", "downloads": true, "family": "revenge", "section": "POWERHITS: BATTLETECH", "series": "BATTLETECH POWERHITS", "order": 7, "state": "released",
       "name": "Revenge Rebuild", "title": "THE CRESCENT HAWKS' REVENGE", "heading": "THE CRESCENT HAWKS' REVENGE",
       "button": "REVENGE ORIGINAL",
-      "description": "The 1990 game, rebuilt. Built on Elthial's SDL port. Bring your own DOS copy.",
+      "description": "Lead Jason Youngblood's Crescent Hawks in real-time 'Mech battles.",
       "repo": "revenge-re", "report": "https://github.com/telltaleatheist/revenge-re/issues", "tag_prefix": "chr-v", "program": "chr",
       "assets": {"windows": "CHR-Rebuild-{tag}-win64.zip", "mac": "CHR-Rebuild-{tag}-mac.dmg", "linux": "CHR-Rebuild-{tag}-x86_64.AppImage"},
       "badge": "badge_revenge.png", "badge_sha256": "90ba6785c31bbc4fd7075011ad23b311c9309cbaf6db8117cfbd805ff56a90ca",
@@ -116,10 +116,10 @@
       ]
     },
     {
-      "key": "mcg", "downloads": false, "family": "mechcommander", "section": "MECHCOMMANDER", "order": 0, "state": "released",
+      "key": "mcg", "downloads": false, "family": "mechcommander", "section": "MECHCOMMANDER", "series": "MECHCOMMANDER", "order": 0, "state": "released",
       "name": "MechCommander Gold Rebuild", "title": "MECHCOMMANDER GOLD: REVERSE ENGINEERED", "heading": "MECHCOMMANDER GOLD",
       "button": "MECHCOMMANDER GOLD ORIGINAL",
-      "description": "MechCommander Gold (1998) with Desperate Measures, rebuilt from the original MCX.EXE. Bring your own copy.",
+      "description": "Command a company of BattleMechs in real-time battles to free Port Arthur from the Clans, plus the Desperate Measures campaign.",
       "repo": "mechcommander-re", "report": "https://github.com/telltaleatheist/mechcommander-re/issues", "tag_prefix": "mcg-v", "program": "mcg",
       "assets": {"windows": "MCG-Rebuild-{tag}-win64.zip", "mac": "MCG-Rebuild-{tag}-mac.dmg", "linux": "MCG-Rebuild-{tag}-x86_64.AppImage"},
       "files": {"windows": "MCG-Rebuild-v{version}-win64.zip", "mac": "MCG-Rebuild-v{version}-mac.dmg", "linux": "MCG-Rebuild-v{version}-x86_64.AppImage"},

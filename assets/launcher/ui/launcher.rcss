@@ -49,13 +49,14 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 #banner.off .art img { image-color: #8a8a8a; }
 #banner .fade, #banner .fade img { position: absolute; left: 267dp; top: 0; width: 148dp; height: 153dp; }
 #banner .fade img { left: 0; image-color: #12161b; }
-/* BT-107: four fixed-height lines from a fixed top, so the name and the buttons sit at the same place for every game */
+/* BT-107: four fixed-height rows from a fixed top (BT-110: the third its description, two lines), so the name and the buttons sit at the same place for every game */
 #banner .about { position: absolute; left: 400dp; right: 22dp; top: 0; bottom: 0; padding-top: 25dp; }
 #banner .eyebrow { display: flex; align-items: center; height: 15dp; }
 #banner .tag { flex: none; background: #f5b445; color: #1a1206; font-effect: none; font-size: 9dp; line-height: 13dp; padding: 0 6dp; margin-right: 8dp; border-radius: 2dp; }
 #banner .series { flex: 1; min-width: 0; font-size: 10dp; line-height: 15dp; color: #a9b1ba; }
 #banner fit.title { font-size: 25dp; line-height: 29dp; height: 29dp; margin-top: 3dp; }
-#banner .ver { height: 13dp; margin-top: 2dp; overflow: hidden; }
+#banner .ver { height: 26dp; margin-top: 2dp; overflow: hidden; }
+#banner .desc { height: 26dp; margin-top: 2dp; overflow: hidden; font-family: body; font-size: 10dp; line-height: 13dp; color: #e4e6e8; }  /* BT-110: two lines */
 #banner fit { font-family: body; font-size: 10dp; line-height: 13dp; }
 #banner fit.title, #banner fit.series { font-family: title; }
 #banner fit.amber { color: #f0c46e; }
@@ -73,7 +74,7 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 #library .head { flex: none; font-size: 11dp; color: #a9b1ba; }
 #library .hint { flex: 1; min-width: 0; margin-left: 11dp; font-family: body; font-size: 9dp; color: #8f98a2; }
 
-/* a cover: a button (click: shown in the banner; double-click: its PLAY or DOWNLOAD), its shot, name and action */
+/* a cover: a button (click: shown in the banner; double-click: its PLAY or DOWNLOAD), its shot, name and series */
 /* inline blocks, not a wrapping flex box: RmlUi's flex-wrap counts only the first row in the list's height (so it
    could not scroll to the second); the negative margin takes the fifth tile's gap */
 #covers { display: block; margin-right: -12dp; }
@@ -85,12 +86,9 @@ btn.cover .pic { position: relative; width: 134dp; height: 134dp; background: #0
 btn.cover .pic img { width: 134dp; height: 134dp; }
 btn.cover.off .pic img { image-color: #8a8a8a; }
 btn.cover .ftag { position: absolute; left: 0; top: 8dp; background: #f5b445; color: #1a1206; font-effect: none; font-size: 9dp; line-height: 13dp; padding: 0 6dp; }
-btn.cover .name { margin-top: 7dp; height: 26dp; font-size: 11dp; line-height: 13dp; overflow: hidden; }
-btn.cover .foot { position: absolute; left: 7dp; right: 7dp; bottom: 6dp; height: 17dp; display: flex; align-items: center; padding-top: 5dp; border-top: 1dp #29313b; }
-btn.cover fit.series { width: auto; flex: 1; min-width: 0; font-family: body; font-size: 8dp; line-height: 11dp; color: #8f98a2; }
-btn.cover .act { flex: none; font-size: 9dp; line-height: 11dp; color: #a9b1ba; }
-btn.cover .act.play { color: #f5b445; }
-btn.cover .act.dim { color: #6e757d; }
+btn.cover .name { margin-top: 7dp; font-size: 11dp; line-height: 13dp; word-break: break-word; }  /* BT-110: its height grows every cover (launcher_ui.cpp even_covers) */
+btn.cover .foot { position: absolute; left: 7dp; right: 7dp; bottom: 6dp; height: 17dp; padding-top: 5dp; border-top: 1dp #29313b; }  /* the bottom edge */
+btn.cover fit.series { width: 100%; font-family: body; font-size: 8dp; line-height: 11dp; color: #8f98a2; }
 
 #legal { margin: 14dp 0 10dp 0; text-align: right; }
 #legal .package { font-size: 10dp; line-height: 13dp; color: #bebeb4; }

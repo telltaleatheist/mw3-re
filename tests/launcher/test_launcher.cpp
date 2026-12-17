@@ -6,6 +6,8 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
+#include <tuple>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -770,7 +772,7 @@ TEST(sdl_program_launcher_never_asks_for_a_badge) {
   for (size_t a = 0; (a = log.find("picture asked: ", a)) != std::string::npos; ++a) asked += log.substr(a + 15, log.find('\n', a) - a - 15) + " ";
   std::printf("  pictures asked: %s\n", asked.c_str());
   EXPECT(has(log, "screen main: ") && has(log, "screen game: ") && has(log, "pressed PIRATE'S MOON SETTINGS"));
-  EXPECT(has(log, "catalog: the built-in one (revision 19)") && !has(asked, "cover_mcg.png "));
+  EXPECT(has(log, "catalog: the built-in one (revision 20)") && !has(asked, "cover_mcg.png "));
   EXPECT(has(asked, "cover_mw3.png ") && has(asked, "banner_pm.png ") && has(asked, "cover_pm.png "));  // pm picked by its gear
   EXPECT(!has(asked, "badge_") && !has(log, "not found\n"));
   bool cached = false;
@@ -778,10 +780,10 @@ TEST(sdl_program_launcher_never_asks_for_a_badge) {
   EXPECT(!cached);
 }
 
-// The banner stays still (BT-107, the owner 2026-12-17): its series, name, version line and buttons only, each at the same
-// place for every game in the live catalog (the longest names included), drawn at 1.5x; the gear's cog in the middle
-// of its square by its pixels. Pirate's Moon installed at 1.2.3 with 1.2.5 out says "1.2.3 → 1.2.5" (its button split:
-// the gear stays where it is).
+// The banner stays still (BT-107, the owner 2026-12-17): its series, name, description (BT-110: in place of the version
+// line) and buttons only, each at the same place for every game in the live catalog (the longest names and
+// descriptions included), drawn at 1.5x; the gear's cog in the middle of its square by its pixels. Pirate's Moon
+// installed at 1.2.3 with 1.2.5 out shows its description, not its versions (its button split: the gear stays where it is).
 TEST(sdl_program_launcher_banner_stays_still) {
   namespace fs = std::filesystem;
   const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_banner_still";
@@ -823,7 +825,8 @@ TEST(sdl_program_launcher_banner_stays_still) {
       return a == std::string::npos ? std::string() : text.substr(a + what.size(), text.find('\n', a) - a - what.size());
     };
     EXPECT(has(text, ("banner " + key + "\n").c_str()));
-    s.line = after("banner line: "), s.title = after("box #banner fit.title: "), s.ver = after("box #banner .ver: ");
+    s.line = after("banner line: "), s.title = after("box #banner fit.title: "), s.ver = after("box #banner .desc: ");
+    s.title = s.title.substr(0, s.title.find(" | "));  // its place, not its words (BT-110)
     s.button = after("box #banner btn: amber"), s.gear = after("box #banner btn: gear ");
     s.button = s.button.substr(s.button.rfind(' ') + 1);  // its place, whatever its state (off, split)
     if (int bx, by, bw, bh; std::sscanf(s.button.c_str(), "%d,%d,%d,%d", &bx, &by, &bw, &bh) == 4)
@@ -852,8 +855,147 @@ TEST(sdl_program_launcher_banner_stays_still) {
     const Shot s = key == std::string("mw3") ? first : shoot(key);
     EXPECT(s.title == first.title && s.ver == first.ver && s.button == first.button && s.gear == first.gear);
     EXPECT(s.cx >= -2 && s.cx <= 2 && s.cy >= -2 && s.cy <= 2);  // within a pixel of its square's middle
-    if (key == std::string("pm")) EXPECT(s.line == "Version 1.2.3 \xe2\x86\x92 1.2.5");
+    if (key == std::string("pm")) EXPECT(s.line == "MechWarrior 3's expansion: a new campaign against pirates on a remote moon.");
   }
+}
+
+// The covers and the banner's button (BT-110, the owner 2026-12-17: the MW1 Remake's cover read "GET MECHWARRIOR 3:
+// PIRATE'S MOON" past its card; his redesign). On the live catalog at three window sizes, in each state (nothing
+// installed; every game installed; the MW1 Remake alone, with MW3 not set up, with MW3 set up): every cover the same
+// height, its name the same distance under its top (right under the picture), its series on its bottom edge, both
+// inside it, no action word on it; the banner's button one word (PLAY, DOWNLOAD, SET UP for a need) inside its
+// button, never cut. Then the Remake's name made long and "series" taken out: every cover grows to it, the name
+// still inside its card, and each series line is its section.
+TEST(sdl_program_launcher_covers_hold_their_names) {
+  namespace fs = std::filesystem;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_covers_names";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  fs::create_directories(dir, ec);
+  const std::string live = std::string(MW3_TEST_FIXTURES) + "/../../catalog/games.json";
+  {  // the live catalog, the Remake's name long enough for four lines or more, and no "series" (before revision 20)
+    std::ifstream in(live);
+    std::string cat((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string was = "\"title\": \"MECHWARRIOR 1 REMAKE\"";
+    const size_t at = cat.find(was);
+    EXPECT(at != std::string::npos);
+    if (at != std::string::npos)
+      cat.replace(at, was.size(), "\"title\": \"MECHWARRIOR 1 REMAKE: THE LONGEST NAME A GAME COULD EVER HAVE IN THIS LAUNCHER, AND MORE\"");
+    for (size_t s; (s = cat.find(" \"series\": \"")) != std::string::npos;) cat.erase(s, cat.find("\",", s + 12) + 2 - s);
+    std::ofstream(dir + "/long.json") << cat;
+  }
+  const std::vector<std::tuple<std::string, std::string, std::string>> games = {
+      {"mw3", "mw3", "v1.12.0"}, {"pm", "mw3pm", "pm-v1.8.0"}, {"mw1r", "mw1r", "mw1r-v1.3.0"}, {"mw1", "mw1", "mw1-v1.6.0"},
+      {"chi", "chi", "chi-v1.3.1"}, {"chr", "chr", "chr-v1.2.0"}, {"mcg", "mcg", "mcg-v1.0.0"}};
+  auto install = [&](const std::string& games_dir, const std::string& key, const std::string& prog, const std::string& tag) {
+    fs::create_directories(games_dir + "/" + key, ec);
+    std::ofstream(games_dir + "/" + key + "/" + prog) << "#!/bin/sh\nexit 0\n";
+    fs::permissions(games_dir + "/" + key + "/" + prog, fs::perms::owner_all, ec);
+    std::ofstream(games_dir + "/" + key + "/rebuild-game.txt") << "# x\ngame=" << key << "\ntag=" << tag << "\nfile=x\nsha256=x\nfrom=github\n";
+  };
+  struct State {
+    const char* name;
+    std::vector<std::string> keys;  // installed
+    bool mw3_set_up;
+    const char* banner;  // the MW1 Remake's button
+  };
+  const State states[] = {{"none", {}, false, "DOWNLOAD"}, {"all", {"mw3", "pm", "mw1r", "mw1", "chi", "chr", "mcg"}, true, "PLAY"},
+                          {"mw1", {"mw1"}, false, "SET UP"}, {"mw1-mw3", {"mw1", "mw3"}, false, "SET UP"},
+                          {"mw1-mw3-set-up", {"mw1", "mw3"}, true, "SET UP"}};
+  using Box = std::pair<std::array<int, 4>, std::string>;
+  auto boxes = [](const std::string& log, const std::string& what) {
+    std::vector<Box> out;
+    const std::string head = "box " + what + ": ";
+    for (size_t a = 0; (a = log.find(head, a)) != std::string::npos; ++a) {
+      const std::string l = log.substr(a + head.size(), log.find('\n', a) - a - head.size());
+      std::array<int, 4> r{};
+      const size_t at = l.rfind(' ', l.find(','));  // after its class
+      std::sscanf(l.c_str() + at + 1, "%d,%d,%d,%d", &r[0], &r[1], &r[2], &r[3]);
+      const size_t bar = l.find(" | ");
+      out.push_back({r, bar == std::string::npos ? std::string() : l.substr(bar + 3)});
+    }
+    return out;
+  };
+  auto plain = [](const std::string& s) {  // the drawn words, their widened spaces (narrow ones added) back to one space
+    std::string out;
+    for (char ch : s)
+      if (static_cast<unsigned char>(ch) >= 0x80 || ch == ' ') {
+        if (!out.empty() && out.back() != ' ') out += ' ';
+      } else {
+        out += ch;
+      }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out;
+  };
+  // One shot: its covers checked; their height returned (-1: not all the same).
+  auto shoot = [&](const std::string& name, const State& s, const char* size, const std::string& key, const std::string& catalog) {
+    const std::string d = dir + "/" + name;
+    fs::create_directories(d + "/wd", ec), fs::create_directories(d + "/games", ec);
+    for (const auto& [k, prog, tag] : games)
+      if (std::find(s.keys.begin(), s.keys.end(), k) != s.keys.end()) install(d + "/games", k, prog, tag);
+    if (s.mw3_set_up) fs::create_directories(d + "/wd/install", ec), std::ofstream(d + "/wd/mw3.cfg") << "install=" << d << "/wd/install\n";
+    setenv("MW3_TODAY", "2026-12-17", 1), setenv("MW3_GAMES_DIR", (d + "/games").c_str(), 1);
+    setenv("MW3_LAUNCHER_SHOT_SIZE", size, 1), setenv("MW3_LAUNCHER_SHOT_GAME", key.c_str(), 1);
+    setenv("MW3_BUILTIN_CATALOG_FILE", catalog.c_str(), 1);
+    const pid_t pid = spawn_launcher({"--write-dir", d + "/wd", "--launcher-shot", d + "/shot.bmp", "--launcher-screen", "main"}, d + "/shot.log");
+    for (const char* v : {"MW3_TODAY", "MW3_GAMES_DIR", "MW3_LAUNCHER_SHOT_SIZE", "MW3_LAUNCHER_SHOT_GAME"}) unsetenv(v);
+    setenv("MW3_BUILTIN_CATALOG_FILE", (std::string(MW3_TEST_FIXTURES) + "/builtin-catalog.json").c_str(), 1);
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    std::ifstream f(d + "/shot.log");
+    const std::string log((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    const auto cards = boxes(log, "btn.cover"), names = boxes(log, "btn.cover .name"), feet = boxes(log, "btn.cover .foot");
+    const auto series = boxes(log, "btn.cover fit.series"), button = boxes(log, "#banner btn"), label = boxes(log, "#banner btn fit.label");
+    EXPECT(cards.size() == 7 && names.size() == cards.size() && feet.size() == cards.size() && series.size() == cards.size());
+    EXPECT(!has(log, "fit.act") && !button.empty() && !label.empty());
+    int height = cards.empty() ? -1 : cards[0].first[3];
+    std::string said;
+    for (size_t c = 0; c < cards.size() && c < names.size() && c < feet.size() && c < series.size(); ++c) {
+      const auto& C = cards[c].first;
+      const auto& N = names[c].first;
+      const auto& F = feet[c].first;
+      const auto& S = series[c].first;
+      const auto& N0 = names[0].first;
+      const auto& C0 = cards[0].first;
+      const auto& F0 = feet[0].first;
+      said += plain(series[c].second) + "; ";
+      const bool same = C[3] == C0[3] && N[1] - C[1] == N0[1] - C0[1] && (C[1] + C[3]) - (F[1] + F[3]) == (C0[1] + C0[3]) - (F0[1] + F0[3]);
+      const bool inside = N[0] >= C[0] && N[0] + N[2] <= C[0] + C[2] && N[1] + N[3] <= F[1] && F[0] >= C[0] && F[0] + F[2] <= C[0] + C[2] &&
+                          F[1] + F[3] <= C[1] + C[3] && S[0] >= F[0] && S[0] + S[2] <= F[0] + F[2] && S[1] >= F[1];
+      if (!same || !inside || has(series[c].second, "...") || series[c].second.empty())
+        std::printf("  %s cover %zu: card %d,%d+%dx%d, name %d,%d+%dx%d, foot %d,%d+%dx%d, series '%s'\n", name.c_str(), c, C[0], C[1], C[2], C[3],
+                    N[0], N[1], N[2], N[3], F[0], F[1], F[2], F[3], series[c].second.c_str());
+      EXPECT(same && inside && !has(series[c].second, "...") && !series[c].second.empty());
+      if (C[3] != C0[3]) height = -1;
+    }
+    const std::string shown = label.empty() ? std::string() : plain(label[0].second);
+    const auto& B = button.empty() ? std::array<int, 4>{} : button[0].first;
+    const auto& L = label.empty() ? std::array<int, 4>{} : label[0].first;
+    std::printf("  %s: covers %d high, series %sbanner '%s'\n", name.c_str(), height, said.c_str(), shown.c_str());
+    EXPECT(has(said, catalog == live ? "MECHCOMMANDER; MECHWARRIOR; MECHWARRIOR; MECHWARRIOR; BATTLETECH POWERHITS;"
+                                     : "MECHCOMMANDER; BUILT ON MECHWARRIOR 3; BUILT ON MECHWARRIOR 3;"));  // the catalog's series, else its section
+    EXPECT(!shown.empty() && !has(shown, "...") && shown.find(' ') == (shown == "SET UP" || shown == "COMING SOON" ? 3u : std::string::npos) &&
+           L[0] >= B[0] && L[0] + L[2] <= B[0] + B[2]);
+    if (key == "mw1") EXPECT(shown == s.banner);
+    return height;
+  };
+  int shots = 0, tall = 0;
+  for (const char* size : {"854x480", "1280x720", "1708x960"})
+    for (const State& s : states) {
+      std::vector<std::string> banners = {"mw1"};
+      if (std::string(size) == "1280x720" && (s.name == std::string("none") || s.name == std::string("all")))
+        banners = {"mw3", "pm", "mw1r", "mw1", "chi", "chr", "mcg"};
+      for (const std::string& key : banners) {
+        const int h = shoot(std::string(s.name) + "-" + size + "-" + key, s, size, key, live);
+        EXPECT(h > 0);
+        if (std::string(size) == "1280x720") tall = std::max(tall, h);
+        ++shots;
+      }
+    }
+  EXPECT(shots == 3 * 5 + 2 * 6);
+  const int grown = shoot("long-1280x720-mw1", states[0], "1280x720", "mw1", dir + "/long.json");
+  std::printf("  covers %d high, %d with the long name\n", tall, grown);
+  EXPECT(grown > tall + 20);  // two lines more at least
 }
 
 TEST(sdl_program_launcher_keeps_the_appimage_from_its_games) {

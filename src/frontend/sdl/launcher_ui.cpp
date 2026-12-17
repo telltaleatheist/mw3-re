@@ -18,6 +18,7 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr float kW = 854.0f, kH = 480.0f;  // the layout's canvas: dp's size is the window's share of it
+constexpr float kCoverBaseDp = 134.0f + 7.0f + 41.0f;  // a cover's height less its name's (launcher.rcss btn.cover: shot, gap, foot)
 
 // ---- pictures ----
 
@@ -241,12 +242,11 @@ Rml::String markup(const UiButton& b) {
     return "<btn i=\"" + std::to_string(b.i) + "\" class=\"" + b.kind + (b.on ? "" : " off") + "\"><div class=\"mark\"><img src=\"check.png?13\"/></div>" +
            "<fit class=\"label\" least=\"11\" keep=\"3\" text=\"" + enc(b.label) + "\"/><fit class=\"ver\" least=\"11\" text=\"" + enc(b.sub) +
            "\"/><fit class=\"state\" least=\"10\" text=\"" + enc(b.right) + "\"/></btn>";
-  if (b.kind.rfind("cover", 0) == 0)  // a game's cover (2.5.0): its shot (its tag over it), its name, its series and action word
+  if (b.kind.rfind("cover", 0) == 0)  // a game's cover (2.5.0): its shot (its tag over it), its name, its series (BT-110: no action word)
     return "<btn i=\"" + std::to_string(b.i) + "\" class=\"" + b.kind + (b.on ? "" : " off") + "\"><div class=\"pic\">" +
            (b.img.empty() ? std::string() : "<img src=\"" + enc(b.img) + "\"/>") +
            (b.tag.empty() ? std::string() : "<div class=\"ftag\">" + enc(b.tag) + "</div>") + "</div><div class=\"name\">" + enc(b.label) +
-           "</div><div class=\"foot\"><fit class=\"series\" least=\"7\" text=\"" + enc(b.sub) + "\"/><div class=\"act " + b.act + "\">" +
-           enc(b.right) + "</div></div></btn>";
+           "</div><div class=\"foot\"><fit class=\"series\" least=\"7\" text=\"" + enc(b.sub) + "\"/></div></btn>";
   std::string s = "<btn i=\"" + std::to_string(b.i) + "\" class=\"" + b.kind + (b.on ? "" : " off") + (b.sub.empty() ? "" : " two") + "\">";
   if (b.kind == "gear") return s + "<img src=\"cog.png?21\"/></btn>";
   if (b.kind == "seg") return s + "<div class=\"divider\"/><img src=\"download.png?17\"/><div class=\"word\">UPDATE</div></btn>";
@@ -349,10 +349,27 @@ struct LauncherUi::Impl {
       e->SetClass("empty", rml.empty());
     }
   }
+  // Every cover as tall as the tallest name needs (BT-110): each name's wrapped height as laid out, the covers' height
+  // from the largest, so a long name grows them all and the series keeps the bottom edge.
+  bool even_covers() {
+    Rml::ElementList names;
+    doc->QuerySelectorAll(names, "btn.cover .name");
+    float most = 0.0f;
+    for (Rml::Element* n : names) most = std::max(most, n->GetBox().GetSize().y);
+    const float dp = context->GetDensityIndependentPixelRatio(), h = std::ceil(kCoverBaseDp * dp + most);
+    bool changed = false;
+    for (Rml::Element* n : names)
+      if (Rml::Element* c = n->GetParentNode(); c && std::fabs(c->GetAttribute<float>("h", -1.0f) - h) > 0.5f) {
+        c->SetProperty(Rml::PropertyId::Height, Rml::Property(h, Rml::Unit::PX));
+        c->SetAttribute("h", h);
+        changed = true;
+      }
+    return changed;
+  }
   // Every <fit>'s words inside its width, at its parent's size or smaller down to `least` (dp), then cut in the
   // middle, its first `keep` characters and its end kept.
   bool fit() {
-    bool changed = false;
+    bool changed = even_covers();
     Rml::ElementList all;
     doc->QuerySelectorAll(all, "fit");
     const float dp = context->GetDensityIndependentPixelRatio();
@@ -603,7 +620,7 @@ std::vector<std::string> LauncherUi::boxes(const std::string& selector) {
     const Rml::Vector2f at = e->GetAbsoluteOffset(Rml::BoxArea::Border), size = e->GetBox().GetSize(Rml::BoxArea::Border);
     char b[96];
     std::snprintf(b, sizeof b, " %.0f,%.0f,%.0f,%.0f", at.x, at.y, size.x, size.y);
-    out.push_back(e->GetAttribute<Rml::String>("class", "") + b);
+    out.push_back(e->GetAttribute<Rml::String>("class", "") + b + (e->GetTagName() == "fit" ? " | " + e->GetInnerRML() : std::string()));
   }
   return out;
 }

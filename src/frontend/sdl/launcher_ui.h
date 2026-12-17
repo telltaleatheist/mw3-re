@@ -114,7 +114,8 @@ class LauncherUi {
   int over() const;              // the button under the mouse, -1 none
   void into_view(int button);    // its panel scrolled into the list
   void scroll_list(float y);     // the panels' list, in dp (checks)
-  // Checks: each element `selector` matches, as "<its class> x,y,w,h" in the renderer's pixels (BT-107).
+  // Checks: each element `selector` matches, as "<its class> x,y,w,h" in the renderer's pixels (BT-107), a <fit>'s
+  // words as drawn after " | " (BT-110).
   std::vector<std::string> boxes(const std::string& selector);
   void scroll_notes(float lines);  // a game page's WHAT'S NEW, by lines (2.2.0: the keys and the d-pad)
   bool reload();                 // the document and its styles read again

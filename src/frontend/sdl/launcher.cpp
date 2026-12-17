@@ -40,6 +40,9 @@
 namespace sdlfe {
 
 namespace {
+// A game's series line (BT-110): the catalog's "series", else its section (a catalog before revision 20).
+std::string series_of(const upgrades::update::CatalogGame& e) { return e.series.empty() ? e.section : e.series; }
+
 // How long the launcher waits for the game's first frame before it says so
 // on its status line: the settings' (20 s), MW3_LAUNCHER_READY_MS for the checks.
 double ready_wait_ms() {
@@ -2272,13 +2275,13 @@ Launcher::Blocked Launcher::blocked(int i) {
   std::sort(needs.begin(), needs.end());
   std::vector<std::string> missing;
   for (int n : needs) {
-    const std::string name = catalog_game(game_at(n)).name;
+    const std::string name = catalog_game(game_at(n)).name, label = upper(name);
     if (game_bin(n).empty() && !beside_[n]) {
       missing.push_back(name);
-      if (!b.id) b.id = kFixGet + n, b.label = "GET " + upper(name);
+      if (!b.id) b.id = kFixGet + n, b.label = "GET " + label;
     } else if (need_where(n).empty()) {
       missing.push_back(name + "'s game files");
-      if (!b.id) b.id = kFixSetUp + n, b.label = "SET UP " + upper(name);
+      if (!b.id) b.id = kFixSetUp + n, b.label = "SET UP " + label;
     }
   }
   if (kit_known_[i] && kit_status_[i].state == rekit::Status::kMissing && (can_fetch_original(i) || !original_failed_[i].empty())) {
@@ -3505,7 +3508,6 @@ void Launcher::layout() {
       cover_names_.clear();
       struct Cover {
         int game;
-        std::string label, act;
       };
       std::vector<Cover> covers(rows.size());
       for (size_t k = 0; k < rows.size(); ++k) {
@@ -3514,7 +3516,7 @@ void Launcher::layout() {
         c.buttons = "banner", c.title = rows[k].entry->title, c.on = !p.soon;
         c.badge = rows[k].entry->cover.empty() ? std::string() : rows[k].entry->cover + "?76";  // never the badge (2.5.0)
         c.banner = rows[k].entry->banner.empty() ? std::string() : rows[k].entry->banner + "?413";
-        c.section = rows[k].entry->section, c.eyebrow = rows[k].entry->section, c.desc = rows[k].entry->description;
+        c.section = rows[k].entry->section, c.eyebrow = series_of(*rows[k].entry), c.desc = rows[k].entry->description;
         c.tag = rows[k].entry->key == featured ? featured_tag : std::string();
         // Its button: `upd`, a game with a newer release, splits it: PLAY and, at its end, that game's UPDATE.
         // A game running (2026-11-26): RUNNING, grayed, until it exits; its UPDATE waits for that (pressed, it is
@@ -3522,23 +3524,14 @@ void Launcher::layout() {
         const int gi = rows[k].game;
         const bool pulling = original_auto_ && work_ && work_->kind == Work::kOriginal && work_game_ == gi;
         const bool split = !pulling && p.upd >= 0 && can_update(p.upd), run = running(gi);
-        // Its one line under the name (BT-107): the version here, or the one DOWNLOAD gets; a waiting update as
-        // "1.2.0 → 1.3.0". The status and where it is stay on the game's page.
-        auto newest = [&](int g) {
-          const auto kind = checks_[g].kind;
-          return kind == GC::kNewer || kind == GC::kUpToDate ? upgrades::update::game_version(checks_[g].release.tag) : std::string();
-        };
-        const std::string have = !tag_of(gi).empty() ? upgrades::update::game_version(tag_of(gi)) : kit_status_[gi].version;
-        std::string ver = p.soon ? "Coming soon" : p.id == kGameInstall + gi ? newest(gi) : have;
-        if (split && !have.empty() && !newest(p.upd).empty()) ver = have + " \xe2\x86\x92 " + newest(p.upd);
-        if (!ver.empty() && !p.soon) ver = "Version " + ver;
-        c.lines.push_back({ver, c.on ? "amber" : "soft", 0});
+        // Under the name (BT-110): its description; `lines` only while its game files come (then in their place).
+        // Its version, status and where it is are on the game's page.
         panels_.push_back(std::move(c));
         const std::string label = pulling ? "CANCEL" : run ? "RUNNING" : p.label;
         if (!pulling)
           if (const std::string said = label + (split && !run ? ", UPDATE" : "") + (p.tip.empty() ? "" : " (" + p.tip + ")"); said != card_logged_[gi])
             card_logged_[gi] = said, std::printf("mw3: launcher: card %s: %s\n", p.name.c_str(), said.c_str());
-        covers[k] = {gi, label, p.soon ? "dim" : label == "PLAY" ? "play" : ""};
+        covers[k] = {gi};
         cover_names_.push_back({p.name, rows[k].entry->key});
         if (pulling && k == sel) original_panel_ = static_cast<int>(panels_.size()) - 1;
         if (pulling) {  // its original files on their way (auto_original): the line follows them (model)
@@ -3550,7 +3543,9 @@ void Launcher::layout() {
           Button& b = add(kCancel, "banner", "CANCEL");
           b.kind = "amber", b.name = p.name + " CANCEL";
         } else {
-          Button& b = add(p.id, "banner", label, "", p.on && !run);
+          // One word (BT-110): what blocks it (GET <GAME>, SET UP <GAME>, GET GAME FILES) is SET UP; its tip says what.
+          const bool fix = !run && p.id >= kFixGet && p.id < kFixFiles + upgrades::update::kMaxGames;
+          Button& b = add(p.id, "banner", fix ? std::string("SET UP") : label, "", p.on && !run);
           b.kind = split ? "amber split" : "amber", b.name = p.name, b.tip = p.tip;
         }
         if (split) {
@@ -3574,11 +3569,10 @@ void Launcher::layout() {
         if (rows[k].entry->key != featured) order.push_back(k);
       for (size_t k : order) {
         const upgrades::update::CatalogGame& e = *rows[k].entry;
-        Button& b = add(kCover + covers[k].game, "covers", e.title, e.section, true);
+        Button& b = add(kCover + covers[k].game, "covers", e.title, series_of(e), true);
         b.kind = std::string("cover") + (k == sel ? " sel" : "") + (pn[covers[k].game].soon ? " soon" : "");
         b.name = pn[covers[k].game].name + " COVER";
         b.img = e.cover.empty() ? std::string() : e.cover + "?134", b.tag = e.key == featured ? "FEATURED" : "";  // none: a plain cover
-        b.right = covers[k].label, b.act = covers[k].act;
       }
       // UPDATES (docs/launcher.md, Updates); QUIT where a window has no X (Escape too). GAME FILES and INSTALL FROM A
       // DOWNLOADED FILE are on a game's page (2026-11-24).
@@ -5463,10 +5457,11 @@ LauncherChoice Launcher::run() {
     if (const char* y = SDL_getenv("MW3_LAUNCHER_LIST_Y")) ui_.scroll_list(static_cast<float>(std::atof(y)));  // checks: a shot scrolled
     draw();
     SDL_RenderPresent(ren_);
-    if (SDL_getenv("MW3_LAUNCHER_SHOT_GAME") && sel_panel_ >= 0 && !panels_[sel_panel_].lines.empty())
-      std::printf("mw3: launcher: banner line: %s\n", panels_[sel_panel_].lines[0].text.c_str());
+    if (SDL_getenv("MW3_LAUNCHER_SHOT_GAME") && sel_panel_ >= 0)  // its line, else its description (BT-110)
+      std::printf("mw3: launcher: banner line: %s\n", (panels_[sel_panel_].lines.empty() ? panels_[sel_panel_].desc : panels_[sel_panel_].lines[0].text).c_str());
     if (SDL_getenv("MW3_LAUNCHER_SHOT_GAME"))  // checks: where the banner's lines and buttons are drawn (BT-107)
-      for (const char* s : {"#banner fit.title", "#banner .ver", "#banner btn", "#banner btn.gear img"})
+      for (const char* s : {"#banner fit.title", "#banner .ver", "#banner btn", "#banner btn.gear img", "#banner btn fit.label", "btn.cover",
+                            "btn.cover .name", "btn.cover .foot", "btn.cover fit.series", "#banner .desc"})
         for (const std::string& b : ui_.boxes(s)) std::printf("mw3: launcher: box %s: %s\n", s, b.c_str());
     if (hot_ >= 0)
       std::printf("mw3: launcher: hover %s:%s\n", buttons_[hot_].log_name().c_str(), buttons_[hot_].enabled ? " edge" : "");

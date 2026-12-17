@@ -29,7 +29,8 @@
               <fit class="series" data-attr-text="banner.eyebrow"/>
             </div>
             <fit class="title" least="16" data-attr-text="banner.title"/>
-            <div class="ver"><div data-for="l : banner.lines"><fit data-attr-class="l.kind" data-attr-keep="l.keep" data-attr-text="l.text"/></div></div>
+            <div class="desc" data-if="banner.lines.size == 0">{{banner.desc}}</div>
+            <div class="ver" data-if="banner.lines.size > 0"><div data-for="l : banner.lines"><fit data-attr-class="l.kind" data-attr-keep="l.keep" data-attr-text="l.text"/></div></div>
             <div class="buttons" buttons="banner"/>
           </div>
         </div>
