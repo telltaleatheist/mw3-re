@@ -1,0 +1,71 @@
+{
+  "about": "The screenshots the launcher's covers and banners are cut from (tools/package/launcher_art.py): each from a rebuild, named by its repo and commit. Real screenshots only.",
+  "games": {
+    "mw3": {
+      "shots": [
+        {"name": "dusk", "repo": "mech3-re", "commit": "d4d5ff251812b6ceba83f7b433721ac4b3ef7f2b", "path": "docs/screenshots/mw3-dusk.jpg",
+         "sha256": "ebdacaf97275e241458c2cc167f227dd880ee2e33078c89db9d4f312b8d45ba0", "what": "The cockpit under a red evening sky, a wreck burning ahead"}
+      ],
+      "cover": {"shot": "dusk", "x": 280},
+      "banner": {"shot": "dusk", "box": [0, 120, 1280, 474]}
+    },
+    "pm": {
+      "shots": [
+        {"name": "red-sky", "repo": "mech3-pm-re", "commit": "449d92407552a9e6703e93c59a5a2e85c5e00dec", "path": "docs/screenshots/pm-red-sky.jpg",
+         "sha256": "b7280dacb94c546e43074a2c26f908ec14e2b1188e9fa7cfd933ec13c611af06", "what": "The cockpit, a laser across a red sky"}
+      ],
+      "cover": {"shot": "red-sky", "x": 280},
+      "banner": {"shot": "red-sky", "box": [0, 120, 1280, 474]}
+    },
+    "mw1": {
+      "shots": [
+        {"name": "battle", "repo": "mech1-remake-re", "commit": "2f138c9b102d2151afc6ceee7ea72068d784155f", "path": "docs/screenshots/battle.jpg",
+         "sha256": "e08bb04ab96ffac5b4958c41d85a99c5ac22e201a5a3150492a5d3143805e13f", "what": "The cockpit, a 'Mech ahead"}
+      ],
+      "cover": {"shot": "battle", "x": 240},
+      "banner": {"shot": "battle", "box": [0, 120, 1280, 474]}
+    },
+    "mw1r": {
+      "shots": [
+        {"name": "bar", "repo": "mech1-re", "commit": "e9d4a9aaed92c27bcfdcc6bdbc825787e1dd0fb2", "path": "docs/screenshots/bar.jpg",
+         "sha256": "c05b6f3e64aa792b6ed991934dd73f91f01a3b2e0ac3c90517ad343d596d3537", "what": "The bar and its bartender (the 1989 game's own art)"}
+      ],
+      "cover": {"shot": "bar", "x": 300},
+      "banner": {"shot": "bar", "box": [0, 40, 960, 356]}
+    },
+    "chi": {
+      "shots": [
+        {"name": "mech-status", "repo": "inception-re", "commit": "bf2c219544348303be5423bb73abb43f53a324a4", "path": "docs/screenshots/mech-status.png",
+         "sha256": "e1f23a9e7714f59af4cb81c624e3fdad405b4ca4c515bb2c58a4f7a029b69885", "what": "The Locust's status screen"},
+        {"name": "town", "repo": "inception-re", "commit": "bf2c219544348303be5423bb73abb43f53a324a4", "path": "docs/screenshots/town.png",
+         "sha256": "ad339b22bb42a0f853cd1e2068387e339408570b8d278c09bc3a0fad63163116", "what": "A street in Pacifica's town"}
+      ],
+      "cover": {"shot": "mech-status", "x": 320},
+      "banner": {"shot": "town", "box": [0, 120, 960, 356]}
+    },
+    "chr": {
+      "shots": [
+        {"name": "title", "repo": "revenge-re", "commit": "cb47bc0ee87ee8ef15a06f3201eae2e5f4d0de5b", "path": "docs/screenshots/title.png",
+         "sha256": "577f599a43ea35bf6b724799f729c0666c0e907d902a7ab1a0e02d79b46996fd", "what": "The title screen"},
+        {"name": "battle", "repo": "revenge-re", "commit": "cb47bc0ee87ee8ef15a06f3201eae2e5f4d0de5b", "path": "docs/screenshots/battle.png",
+         "sha256": "81670ba09fb42b102eec6f24fb3760623cac1dc35c8dcac27d70610d8461ca2b", "what": "A battle in the streets"}
+      ],
+      "cover": {"shot": "title", "x": 180},
+      "banner": {"shot": "battle", "box": [0, 120, 960, 356]}
+    },
+    "mcg": {
+      "shots": [
+        {"name": "menu", "shot": true, "repo": "mechcommander-re", "tag": "mcg-v1.0.0", "commit": "a1d028a92efd7f3c9b44e4457a2497ee3ec33f79",
+         "path": "scrn0001.tga (the game's own 640x480 frame), saved as PNG",
+         "how": "mcg --game <game files> --write-dir <scratch> --output-size 1920x1080 --script '600 shot / 601 quit', SDL dummy video and audio, hardware_cursor = 1 (no arrow drawn)",
+         "sha256": "08f77ae75d000c08076371abbf4db93ed4a594699a3f06a86fd1e884c2bb1c63", "what": "The main menu"},
+        {"name": "mission", "shot": true, "repo": "mechcommander-re", "tag": "mcg-v1.0.0", "commit": "a1d028a92efd7f3c9b44e4457a2497ee3ec33f79",
+         "path": "out0003.bmp (the 1920x1080 output frame), saved as PNG",
+         "how": "mcg --game <game files> --write-dir <scratch> --resolution 1920x1080 --output-size 1920x1080 --mission mis0104 --script '300 shot / 900 shot / 1500 shot / 1501 quit' (the third), SDL dummy video and audio, hardware_cursor = 1",
+         "sha256": "2e0f3189fcd90b65e0c652126c6f63979f21b472ffc8748252056f166ec57cbc", "what": "A lance at a base in mission 4 of the first operation"}
+      ],
+      "cover": {"shot": "mission", "x": 590},
+      "banner": {"shot": "menu", "box": [0, 0, 640, 237]}
+    }
+  }
+}

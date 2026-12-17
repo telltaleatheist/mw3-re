@@ -49,6 +49,15 @@ struct CatalogGame {
   // Each art's SHA-256 (64 hex, lower case; 2026-11-26): fetched art is kept only when it matches, and art with no
   // sum is never fetched (the carried file or none). The signed catalog vouches for the art this way.
   std::string badge_sha256, heading_badge_sha256, card_sha256;
+  // The covers (2.5.0, 2026-12-17, docs/launcher.md, The covers): "cover", a square cut from a screenshot's full
+  // height, and "banner", a wide one, each with its sum as the badge's; "" none (the badge drawn). Launchers before
+  // 2.5.0 never read them. "screenshots": the real screenshots they were cut from (catalog/art/PROVENANCE.json),
+  // read and checked, never fetched.
+  std::string cover, cover_sha256, banner, banner_sha256;
+  struct Shot {
+    std::string file, sha256;
+  };
+  std::vector<Shot> screenshots;
   std::vector<std::string> needs;  // other games' keys it needs to play
   std::string min_launcher;  // the oldest launcher version that reads the entry ("1.5.2")
   // The launcher's list heading this game's panel is under ("": none); a heading is drawn above a panel whose section
@@ -97,7 +106,20 @@ struct Catalog {
   // from and to which version, the launcher's version, which home it came from); "" sends nothing. A newer fetched
   // catalog's own wins over the built-in's, none included, so the site can switch it off.
   std::string counts;
+  // "featured" (2.5.0, 2026-12-17): the game the main screen's banner opens on, [{"key": "mcg", "until": "2027-01-17"},
+  // {"key": "mw3"}]: the first entry whose until (a YYYY-MM-DD, the last day it is featured; none, always) has not
+  // passed and whose game is shown (featured_key). A newer fetched catalog's list wins over the built-in's, none
+  // included. A bad list: refused (strict) or left out.
+  struct Featured {
+    std::string key, until;
+  };
+  std::vector<Featured> featured;
 };
+// The key `featured` names on `today` (YYYY-MM-DD) among the games `shown`; "" none.
+std::string featured_key(const std::vector<Catalog::Featured>& featured, const std::string& today,
+                         const std::vector<std::string>& shown);
+// Today's date where the launcher runs, YYYY-MM-DD (MW3_TODAY in checks).
+std::string today_date();
 // A catalog's JSON read and checked: every key once, each game's family listed, a known state, the fields the
 // launcher needs present. False and `why` (the entry and what is wrong) when not.
 bool parse_catalog(const std::string& json, Catalog* out, std::string* why);

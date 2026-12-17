@@ -25,7 +25,7 @@ import catalog_switch  # noqa: E402
 import sign  # noqa: E402
 
 
-ART = ('badge', 'heading_badge', 'card')
+ART = ('badge', 'heading_badge', 'card', 'cover', 'banner')
 
 
 def art_sums(cat, art_dir):
@@ -49,6 +49,12 @@ def art_sums(cat, art_dir):
                 changed.append(f'{field} {name}: ' + ('added' if m.group(2) is None else f'was {m.group(3)}'))
             return f'{m.group(1)}, "{field}_sha256": "{s}"'
         text = pat.sub(put, text)
+    for g in games:  # the screenshots (2.5.0): each in catalog/art at its listed sum (launcher_art.py writes both)
+        for s in g.get('screenshots', []):
+            f = art_dir / str(s.get('file'))
+            if not f.is_file() or hashlib.sha256(f.read_bytes()).hexdigest() != s.get('sha256'):
+                sys.exit(f'{cat}: games ({g.get("key")}): screenshot {s.get("file")} is not in {art_dir} at its sha256: '
+                         f'run launcher_art.py')
     for g in json.loads(text).get('games', []):  # what will be signed says exactly that
         for field in ART:
             if g.get(field) and g.get(field + '_sha256') != sums[(field, g[field])]:

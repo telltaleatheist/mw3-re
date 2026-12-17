@@ -1,0 +1,206 @@
+{
+  "images": [
+    {
+      "file": "shot_chi_mech-status.png",
+      "sha256": "e1f23a9e7714f59af4cb81c624e3fdad405b4ca4c515bb2c58a4f7a029b69885",
+      "game": "chi",
+      "what": "The Locust's status screen",
+      "repo": "inception-re",
+      "commit": "bf2c219544348303be5423bb73abb43f53a324a4",
+      "path": "docs/screenshots/mech-status.png",
+      "processing": "none: the file as committed"
+    },
+    {
+      "file": "shot_chi_town.png",
+      "sha256": "ad339b22bb42a0f853cd1e2068387e339408570b8d278c09bc3a0fad63163116",
+      "game": "chi",
+      "what": "A street in Pacifica's town",
+      "repo": "inception-re",
+      "commit": "bf2c219544348303be5423bb73abb43f53a324a4",
+      "path": "docs/screenshots/town.png",
+      "processing": "none: the file as committed"
+    },
+    {
+      "file": "cover_chi.png",
+      "sha256": "9150b3c3d9f105990a84781a313a9313551779fb83a5b0662548de8a7bee6e1c",
+      "game": "chi",
+      "from": "shot_chi_mech-status.png",
+      "processing": "cropped to [320, 0, 920, 600] of 960x600 (x0, y0, x1, y1), scaled to 384x384 (Lanczos), PNG; no retouching"
+    },
+    {
+      "file": "banner_chi.png",
+      "sha256": "15fa5b6158208ef50758adbe3bf24b13855fafce9862ca44a4cd23f7e23c42c7",
+      "game": "chi",
+      "from": "shot_chi_town.png",
+      "processing": "cropped to [0, 120, 960, 476] of 960x600 (x0, y0, x1, y1), scaled to 960x356 (Lanczos), PNG; no retouching"
+    },
+    {
+      "file": "shot_chr_title.png",
+      "sha256": "577f599a43ea35bf6b724799f729c0666c0e907d902a7ab1a0e02d79b46996fd",
+      "game": "chr",
+      "what": "The title screen",
+      "repo": "revenge-re",
+      "commit": "cb47bc0ee87ee8ef15a06f3201eae2e5f4d0de5b",
+      "path": "docs/screenshots/title.png",
+      "processing": "none: the file as committed"
+    },
+    {
+      "file": "shot_chr_battle.png",
+      "sha256": "81670ba09fb42b102eec6f24fb3760623cac1dc35c8dcac27d70610d8461ca2b",
+      "game": "chr",
+      "what": "A battle in the streets",
+      "repo": "revenge-re",
+      "commit": "cb47bc0ee87ee8ef15a06f3201eae2e5f4d0de5b",
+      "path": "docs/screenshots/battle.png",
+      "processing": "none: the file as committed"
+    },
+    {
+      "file": "cover_chr.png",
+      "sha256": "67107b491c0baff4bacfdd69833995ed5920a34437180a5c5089c9e271a5199e",
+      "game": "chr",
+      "from": "shot_chr_title.png",
+      "processing": "cropped to [180, 0, 780, 600] of 960x600 (x0, y0, x1, y1), scaled to 384x384 (Lanczos), PNG; no retouching"
+    },
+    {
+      "file": "banner_chr.png",
+      "sha256": "188de5f0fe236f55bb99975d6909a4bea7ed259a7a4cd684b2c3bf042572b809",
+      "game": "chr",
+      "from": "shot_chr_battle.png",
+      "processing": "cropped to [0, 120, 960, 476] of 960x600 (x0, y0, x1, y1), scaled to 960x356 (Lanczos), PNG; no retouching"
+    },
+    {
+      "file": "shot_mcg_menu.png",
+      "sha256": "08f77ae75d000c08076371abbf4db93ed4a594699a3f06a86fd1e884c2bb1c63",
+      "game": "mcg",
+      "what": "The main menu",
+      "repo": "mechcommander-re",
+      "commit": "a1d028a92efd7f3c9b44e4457a2497ee3ec33f79",
+      "tag": "mcg-v1.0.0",
+      "path": "scrn0001.tga (the game's own 640x480 frame), saved as PNG",
+      "how": "mcg --game <game files> --write-dir <scratch> --output-size 1920x1080 --script '600 shot / 601 quit', SDL dummy video and audio, hardware_cursor = 1 (no arrow drawn)",
+      "processing": "none: the file as committed"
+    },
+    {
+      "file": "shot_mcg_mission.png",
+      "sha256": "2e0f3189fcd90b65e0c652126c6f63979f21b472ffc8748252056f166ec57cbc",
+      "game": "mcg",
+      "what": "A lance at a base in mission 4 of the first operation",
+      "repo": "mechcommander-re",
+      "commit": "a1d028a92efd7f3c9b44e4457a2497ee3ec33f79",
+      "tag": "mcg-v1.0.0",
+      "path": "out0003.bmp (the 1920x1080 output frame), saved as PNG",
+      "how": "mcg --game <game files> --write-dir <scratch> --resolution 1920x1080 --output-size 1920x1080 --mission mis0104 --script '300 shot / 900 shot / 1500 shot / 1501 quit' (the third), SDL dummy video and audio, hardware_cursor = 1",
+      "processing": "none: the file as committed"
+    },
+    {
+      "file": "cover_mcg.png",
+      "sha256": "187cf9fbbb43f88dc3afdab07ef7c4e6e735c9e1a813ab73a8615ca74c049e52",
+      "game": "mcg",
+      "from": "shot_mcg_mission.png",
+      "processing": "cropped to [590, 0, 1670, 1080] of 1920x1080 (x0, y0, x1, y1), scaled to 384x384 (Lanczos), PNG; no retouching"
+    },
+    {
+      "file": "banner_mcg.png",
+      "sha256": "671fce03c08e8ee1591f5ccc7ecec15be9e8a2753f24d07f592f988ba150dfae",
+      "game": "mcg",
+      "from": "shot_mcg_menu.png",
+      "processing": "cropped to [0, 0, 640, 237] of 640x480 (x0, y0, x1, y1), scaled to 960x356 (Lanczos), PNG; no retouching"
+    },
+    {
+      "file": "shot_mw1_battle.jpg",
+      "sha256": "e08bb04ab96ffac5b4958c41d85a99c5ac22e201a5a3150492a5d3143805e13f",
+      "game": "mw1",
+      "what": "The cockpit, a 'Mech ahead",
+      "repo": "mech1-remake-re",
+      "commit": "2f138c9b102d2151afc6ceee7ea72068d784155f",
+      "path": "docs/screenshots/battle.jpg",
+      "processing": "none: the file as committed"
+    },
+    {
+      "file": "cover_mw1.png",
+      "sha256": "d98608c47bc0b7f5935dd14f4f0e2ebe7ef533b148ca065e3d7732b19710f0e9",
+      "game": "mw1",
+      "from": "shot_mw1_battle.jpg",
+      "processing": "cropped to [240, 0, 960, 720] of 1280x720 (x0, y0, x1, y1), scaled to 384x384 (Lanczos), PNG; no retouching"
+    },
+    {
+      "file": "banner_mw1.png",
+      "sha256": "59281fcdb11403c6bcd294f15b51b53902dc0150c67266f3089902ed92d9ced9",
+      "game": "mw1",
+      "from": "shot_mw1_battle.jpg",
+      "processing": "cropped to [0, 120, 1280, 594] of 1280x720 (x0, y0, x1, y1), scaled to 960x356 (Lanczos), PNG; no retouching"
+    },
+    {
+      "file": "shot_mw1r_bar.jpg",
+      "sha256": "c05b6f3e64aa792b6ed991934dd73f91f01a3b2e0ac3c90517ad343d596d3537",
+      "game": "mw1r",
+      "what": "The bar and its bartender (the 1989 game's own art)",
+      "repo": "mech1-re",
+      "commit": "e9d4a9aaed92c27bcfdcc6bdbc825787e1dd0fb2",
+      "path": "docs/screenshots/bar.jpg",
+      "processing": "none: the file as committed"
+    },
+    {
+      "file": "cover_mw1r.png",
+      "sha256": "681d9d8dfd9cb2089097217e7192a1efc43f3e50b4d0dd637ee7fdcd6e3034df",
+      "game": "mw1r",
+      "from": "shot_mw1r_bar.jpg",
+      "processing": "cropped to [300, 0, 900, 600] of 960x600 (x0, y0, x1, y1), scaled to 384x384 (Lanczos), PNG; no retouching"
+    },
+    {
+      "file": "banner_mw1r.png",
+      "sha256": "63f02522e56013ff96aa708eb756d11691664c086e4d8df7957cb90e2b5e2512",
+      "game": "mw1r",
+      "from": "shot_mw1r_bar.jpg",
+      "processing": "cropped to [0, 40, 960, 396] of 960x600 (x0, y0, x1, y1), scaled to 960x356 (Lanczos), PNG; no retouching"
+    },
+    {
+      "file": "shot_mw3_dusk.jpg",
+      "sha256": "ebdacaf97275e241458c2cc167f227dd880ee2e33078c89db9d4f312b8d45ba0",
+      "game": "mw3",
+      "what": "The cockpit under a red evening sky, a wreck burning ahead",
+      "repo": "mech3-re",
+      "commit": "d4d5ff251812b6ceba83f7b433721ac4b3ef7f2b",
+      "path": "docs/screenshots/mw3-dusk.jpg",
+      "processing": "none: the file as committed"
+    },
+    {
+      "file": "cover_mw3.png",
+      "sha256": "cc9c7cb0b8d17f4527acea7954606a05dd90ee5255e829db8921894d2295a553",
+      "game": "mw3",
+      "from": "shot_mw3_dusk.jpg",
+      "processing": "cropped to [280, 0, 1000, 720] of 1280x720 (x0, y0, x1, y1), scaled to 384x384 (Lanczos), PNG; no retouching"
+    },
+    {
+      "file": "banner_mw3.png",
+      "sha256": "b78331efb03d353c9094956ba8c10e896614cfc712ce23569866b110ca4c1e48",
+      "game": "mw3",
+      "from": "shot_mw3_dusk.jpg",
+      "processing": "cropped to [0, 120, 1280, 594] of 1280x720 (x0, y0, x1, y1), scaled to 960x356 (Lanczos), PNG; no retouching"
+    },
+    {
+      "file": "shot_pm_red-sky.jpg",
+      "sha256": "b7280dacb94c546e43074a2c26f908ec14e2b1188e9fa7cfd933ec13c611af06",
+      "game": "pm",
+      "what": "The cockpit, a laser across a red sky",
+      "repo": "mech3-pm-re",
+      "commit": "449d92407552a9e6703e93c59a5a2e85c5e00dec",
+      "path": "docs/screenshots/pm-red-sky.jpg",
+      "processing": "none: the file as committed"
+    },
+    {
+      "file": "cover_pm.png",
+      "sha256": "a2254f4fc516661726e87edcc28f287f0c83df538d6e413f20e51c87ede25fd8",
+      "game": "pm",
+      "from": "shot_pm_red-sky.jpg",
+      "processing": "cropped to [280, 0, 1000, 720] of 1280x720 (x0, y0, x1, y1), scaled to 384x384 (Lanczos), PNG; no retouching"
+    },
+    {
+      "file": "banner_pm.png",
+      "sha256": "820c00367ed3b9630480907e7b4c1a61f8dcc3b8fd55a980b1ee3e6b8e158b8a",
+      "game": "pm",
+      "from": "shot_pm_red-sky.jpg",
+      "processing": "cropped to [0, 120, 1280, 594] of 1280x720 (x0, y0, x1, y1), scaled to 960x356 (Lanczos), PNG; no retouching"
+    }
+  ]
+}

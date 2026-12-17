@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 
 #include "upgrades/update/json_reader.h"
 #include "upgrades/update/sources.h"
@@ -122,6 +123,51 @@ void read_original(const Json& o, const std::string& key, std::vector<CatalogGam
   *out = std::move(list);
 }
 
+// A date as the catalog writes one: YYYY-MM-DD.
+bool ymd(const std::string& d) {
+  if (d.size() != 10 || d[4] != '-' || d[7] != '-') return false;
+  for (size_t i : {0, 1, 2, 3, 5, 6, 8, 9})
+    if (!std::isdigit(static_cast<unsigned char>(d[i]))) return false;
+  const int m = std::atoi(d.c_str() + 5), day = std::atoi(d.c_str() + 8);
+  return m >= 1 && m <= 12 && day >= 1 && day <= 31;
+}
+
+// The catalog's "featured" into `out`; the first thing wrong in `why` (and `out` left empty).
+void read_featured(const Json& v, std::vector<Catalog::Featured>* out, std::string* why) {
+  constexpr size_t kMost = 8;
+  if (v.type != Json::kArray || v.items.size() > kMost) return void(*why = "featured is not a list of at most " + std::to_string(kMost));
+  std::vector<Catalog::Featured> list;
+  for (size_t i = 0; i < v.items.size(); ++i) {
+    Fields f{v.items[i], "featured[" + std::to_string(i) + "]", why};
+    Catalog::Featured e;
+    if (v.items[i].type != Json::kObject) return void(f.fail("not an entry"));
+    if (!f.text("key", &e.key) || !f.text("until", &e.until, false)) return;
+    if (v.items[i].at("until") && !ymd(e.until)) return void(f.fail("its until " + e.until + " is not a YYYY-MM-DD date"));
+    list.push_back(std::move(e));
+  }
+  *out = std::move(list);
+}
+
+// A game's "screenshots" into `out`: each a plain .png or .jpg name and its sha256; the first thing wrong in `why`.
+void read_screenshots(const Json& v, std::vector<CatalogGame::Shot>* out, std::string* why) {
+  constexpr size_t kMost = 16;
+  if (v.type != Json::kArray || v.items.size() > kMost) return void(*why = "screenshots is not a list of at most " + std::to_string(kMost));
+  std::vector<CatalogGame::Shot> list;
+  for (size_t i = 0; i < v.items.size(); ++i) {
+    Fields f{v.items[i], "screenshots[" + std::to_string(i) + "]", why};
+    CatalogGame::Shot s;
+    if (v.items[i].type != Json::kObject) return void(f.fail("not an entry"));
+    if (!f.text("file", &s.file) || !f.text("sha256", &s.sha256)) return;
+    const bool ext = s.file.size() > 4 && (s.file.compare(s.file.size() - 4, 4, ".png") == 0 || s.file.compare(s.file.size() - 4, 4, ".jpg") == 0);
+    bool plain = ext && s.file.size() <= 64 && s.file.find("..") == std::string::npos;
+    for (char c : s.file) plain = plain && (std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-' || c == '.');
+    if (!plain) return void(f.fail("its file " + s.file + " is not a plain .png or .jpg name"));
+    if (!is_key_hex(&s.sha256)) return void(f.fail("its sha256 is not 64 hex digits"));
+    list.push_back(std::move(s));
+  }
+  *out = std::move(list);
+}
+
 }  // namespace
 
 namespace {
@@ -205,6 +251,14 @@ bool read_catalog(const std::string& json, Catalog* out, std::string* why, std::
     else if (!ignored) return *why = "counts: " + v->s + " is not an https:// address", false;
     else ignored->push_back("counts: " + v->s + " is not an https:// address (left out)");
   }
+  if (const Json* v = root.at("featured")) {  // 2.5.0: bad, refused (strict) or left out
+    std::string bad_featured;
+    read_featured(*v, &out->featured, &bad_featured);
+    if (!bad_featured.empty()) {
+      if (!ignored) return *why = bad_featured, false;
+      ignored->push_back(bad_featured + " (left out)");
+    }
+  }
   // A bad entry: the whole refused (strict) or the entry left out.
   auto bad = [&]() {
     if (!ignored) return false;
@@ -235,7 +289,9 @@ bool read_catalog(const std::string& json, Catalog* out, std::string* why, std::
           !f.text("description", &g.description) || !f.text("repo", &g.repo) || !f.text("tag_prefix", &g.tag_prefix) ||
           !f.text("program", &g.program) || !f.text("badge", &g.badge) || !f.text("heading_badge", &g.heading_badge, false) ||
           !f.text("card", &g.card, false) || !f.text("min_launcher", &g.min_launcher) || !f.text("badge_sha256", &g.badge_sha256, false) ||
-          !f.text("heading_badge_sha256", &g.heading_badge_sha256, false) || !f.text("card_sha256", &g.card_sha256, false) || !f.text("section", &g.section, false))
+          !f.text("heading_badge_sha256", &g.heading_badge_sha256, false) || !f.text("card_sha256", &g.card_sha256, false) || !f.text("section", &g.section, false) ||
+          !f.text("cover", &g.cover, false) || !f.text("cover_sha256", &g.cover_sha256, false) || !f.text("banner", &g.banner, false) ||
+          !f.text("banner_sha256", &g.banner_sha256, false))
         return false;
       if (state == "coming_soon") g.state = CatalogGame::kComingSoon;
       else if (state == "released") g.state = CatalogGame::kReleased;
@@ -267,6 +323,14 @@ bool read_catalog(const std::string& json, Catalog* out, std::string* why, std::
         for (const Json& n : needs->items) {
           if (n.type != Json::kString || n.s.empty()) return f.fail("needs holds a non-key");
           g.needs.push_back(n.s);
+        }
+      }
+      if (const Json* s = j.at("screenshots")) {  // 2.5.0: bad, refused (strict) or the list left out, the game kept
+        std::string bad_shots;
+        read_screenshots(*s, &g.screenshots, &bad_shots);
+        if (!bad_shots.empty()) {
+          if (!ignored) return f.fail(bad_shots);
+          ignored->push_back(f.where + ": " + bad_shots + " (left out, the game kept)");
         }
       }
       if (const Json* b = j.at("panel_before_release")) {
@@ -402,13 +466,14 @@ bool read_fetched_catalog(const std::string& json, const std::string& launcher_v
       ignored->push_back(where + "it needs launcher " + g.min_launcher + " or newer (this is " + launcher_version + ")");
       continue;
     }
-    if (!plain_png(g.badge) || (!g.heading_badge.empty() && !plain_png(g.heading_badge)) || (!g.card.empty() && !plain_png(g.card))) {
+    if (!plain_png(g.badge) || (!g.heading_badge.empty() && !plain_png(g.heading_badge)) || (!g.card.empty() && !plain_png(g.card)) ||
+        (!g.cover.empty() && !plain_png(g.cover)) || (!g.banner.empty() && !plain_png(g.banner))) {
       ignored->push_back(where + "its art is not a plain .png name");
       continue;
     }
     bool sums = true;
     for (const auto& [art, sum] : {std::pair<const std::string*, std::string*>{&g.badge, &g.badge_sha256}, {&g.heading_badge, &g.heading_badge_sha256},
-                                   {&g.card, &g.card_sha256}})
+                                   {&g.card, &g.card_sha256}, {&g.cover, &g.cover_sha256}, {&g.banner, &g.banner_sha256}})
       if (!sum->empty() && (art->empty() || !is_key_hex(sum))) sums = false;  // 64 hex digits, lower-cased
     if (!sums) {
       ignored->push_back(where + "an art's sha256 is not 64 hex digits, or names no art");
@@ -418,6 +483,27 @@ bool read_fetched_catalog(const std::string& json, const std::string& launcher_v
   }
   out->games = std::move(kept);
   return true;
+}
+
+std::string featured_key(const std::vector<Catalog::Featured>& featured, const std::string& today,
+                         const std::vector<std::string>& shown) {
+  for (const Catalog::Featured& f : featured)
+    if ((f.until.empty() || today <= f.until) && std::find(shown.begin(), shown.end(), f.key) != shown.end()) return f.key;
+  return {};
+}
+
+std::string today_date() {
+  if (const char* t = std::getenv("MW3_TODAY"); t && ymd(t)) return t;
+  const std::time_t now = std::time(nullptr);
+  std::tm tm{};
+#ifdef _WIN32
+  localtime_s(&tm, &now);
+#else
+  localtime_r(&now, &tm);
+#endif
+  char d[16];
+  std::strftime(d, sizeof d, "%Y-%m-%d", &tm);
+  return d;
 }
 
 std::string catalog_owner() {
@@ -434,6 +520,7 @@ Catalog merged_catalog(const Catalog& builtin, const Catalog& fetched, std::vect
   if (fetched.has_homes) out.has_homes = true, out.homes = fetched.homes;
   out.catalog_sources = fetched.catalog_sources, out.next_keys = fetched.next_keys, out.revoked_keys = fetched.revoked_keys;
   out.counts = fetched.counts;
+  out.featured = fetched.featured;
   for (const CatalogFamily& f : fetched.families) {
     auto at = std::find_if(out.families.begin(), out.families.end(), [&](const CatalogFamily& o) { return o.key == f.key; });
     if (at != out.families.end()) *at = f;

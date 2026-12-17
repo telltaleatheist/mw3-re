@@ -38,8 +38,11 @@ struct UiButton {
   std::string kind = "plate";  // plate, amber, flat, seg (a split button's UPDATE), gear, tick (UPDATE ALL's rows): its class
   bool on = true;
   int keep = 0;  // the sub's start kept whole when it is cut in the middle to fit
-  std::string right;  // a tick row's words at its right end ("running: close it to update")
-  bool operator==(const UiButton& o) const { return std::tie(i, label, sub, kind, on, keep, right) == std::tie(o.i, o.label, o.sub, o.kind, o.on, o.keep, o.right); }
+  std::string right;  // a tick row's words at its right end ("running: close it to update"); a cover's action word
+  std::string img, tag, act;  // a cover's (2.5.0): its picture, its tag ("FEATURED" or ""), its action word's class
+  bool operator==(const UiButton& o) const {
+    return std::tie(i, label, sub, kind, on, keep, right, img, tag, act) == std::tie(o.i, o.label, o.sub, o.kind, o.on, o.keep, o.right, o.img, o.tag, o.act);
+  }
 };
 struct UiLine {
   std::string text, kind;  // kind: its class (amber, dim, soft, ...)
@@ -55,7 +58,13 @@ struct UiPanel {
   std::string section;                // a heading above it ("": none)
   bool on = true;                     // false: not out yet
   std::vector<UiLine> lines;
-  bool operator==(const UiPanel& o) const { return std::tie(badge, title, buttons, section, on, lines) == std::tie(o.badge, o.title, o.buttons, o.section, o.on, o.lines); }
+  // The main screen's banner (2.5.0, BT-102): the picked game's wide shot, its tag (NEW RELEASE, FEATURED or ""), the
+  // line over its name (its series) and its description.
+  std::string banner, tag, eyebrow, desc;
+  bool operator==(const UiPanel& o) const {
+    return std::tie(badge, title, buttons, section, on, lines, banner, tag, eyebrow, desc) ==
+           std::tie(o.badge, o.title, o.buttons, o.section, o.on, o.lines, o.banner, o.tag, o.eyebrow, o.desc);
+  }
 };
 // What the document shows. Every string is a data variable of its name (launcher.rml).
 struct UiModel {
@@ -71,11 +80,12 @@ struct UiModel {
   std::vector<UiItem> items;              // UPDATE ALL's box at work and after: each update and how it went
   std::vector<std::string> notes;         // paragraphs
   std::vector<UiPanel> panels;
+  UiPanel banner;     // the main screen's picked game (2.5.0): its buttons are the group "banner", every cover the group "covers"
   std::string empty;  // said in the list's place when there is no panel ("": nothing)
   std::vector<UiPanel> rows;              // a game's page: its game files, its copies
   std::vector<UiLine> page_notes;         // its WHAT'S NEW (2.2.0): kind version, heading, item, text or blank
   std::map<std::string, std::vector<UiButton>> buttons;  // by group: <x buttons="group"> in the document
-  bool operator==(const UiModel& o) const { return std::tie(screen, head, heading, heading_kind, game, badge, title, words, text, path, status, status_kind, package, stage, message, percent, picker, variant, fraction, notes_size, notes_width, notes_gap, notes_line, lines, items, notes, panels, rows, page_notes, buttons) == std::tie(o.screen, o.head, o.heading, o.heading_kind, o.game, o.badge, o.title, o.words, o.text, o.path, o.status, o.status_kind, o.package, o.stage, o.message, o.percent, o.picker, o.variant, o.fraction, o.notes_size, o.notes_width, o.notes_gap, o.notes_line, o.lines, o.items, o.notes, o.panels, o.rows, o.page_notes, o.buttons); }
+  bool operator==(const UiModel& o) const { return std::tie(screen, head, heading, heading_kind, game, badge, title, words, text, path, status, status_kind, package, stage, message, percent, picker, variant, fraction, notes_size, notes_width, notes_gap, notes_line, lines, items, notes, panels, banner, rows, page_notes, buttons) == std::tie(o.screen, o.head, o.heading, o.heading_kind, o.game, o.badge, o.title, o.words, o.text, o.path, o.status, o.status_kind, o.package, o.stage, o.message, o.percent, o.picker, o.variant, o.fraction, o.notes_size, o.notes_width, o.notes_gap, o.notes_line, o.lines, o.items, o.notes, o.panels, o.banner, o.rows, o.page_notes, o.buttons); }
 };
 
 class LauncherUi {

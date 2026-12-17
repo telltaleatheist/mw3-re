@@ -680,6 +680,54 @@ bool has(const std::string& text, const char* what) { return text.find(what) != 
 // trusted APPIMAGE took itself for the launcher's AppImage), its --status as well as its start; an entry of a list
 // that points into the mount goes, the rest of the list stays. A program inside the launcher's own mount (MechWarrior
 // 3 alone's AppImage) is that AppImage: it gets them as they were.
+// The covers (2.5.0, BT-102, docs/launcher.md The covers): the catalog's featured game in the banner while its end date
+// lasts (its last day included), the next one after; a cover clicked shows its game in the banner, one double-clicked
+// presses that game's button as the banner shows it; MW3_LAUNCHER_PRESS picks a game not shown before pressing.
+TEST(sdl_program_launcher_covers_pick_the_banner) {
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_covers";
+  std::error_code ec;
+  std::filesystem::remove_all(dir, ec);
+  auto run = [&](const char* today, const std::string& mouse, const char* press, const std::string& name) {
+    std::filesystem::create_directories(dir + "/" + name + "/wd", ec);
+    std::filesystem::create_directories(dir + "/" + name + "/games", ec);
+    setenv("MW3_TODAY", today, 1), setenv("MW3_GAMES_DIR", (dir + "/" + name + "/games").c_str(), 1);
+    setenv("MW3_LAUNCHER_FRAMES", "300", 1);
+    // The live catalog built in (the checks' own, revision 1, has no featured list), put back after.
+    setenv("MW3_BUILTIN_CATALOG_FILE", (std::string(MW3_TEST_FIXTURES) + "/../../catalog/games.json").c_str(), 1);
+    if (!mouse.empty()) setenv("MW3_LAUNCHER_MOUSE", mouse.c_str(), 1);
+    if (press) setenv("MW3_LAUNCHER_PRESS", press, 1);
+    const std::string log = dir + "/" + name + "/launcher.log";
+    const pid_t pid = spawn_launcher({"--write-dir", dir + "/" + name + "/wd", "--window", "854x480", "--nosound", "--hidden"}, log);
+    for (const char* v : {"MW3_TODAY", "MW3_GAMES_DIR", "MW3_LAUNCHER_FRAMES", "MW3_LAUNCHER_MOUSE", "MW3_LAUNCHER_PRESS"}) unsetenv(v);
+    setenv("MW3_BUILTIN_CATALOG_FILE", (std::string(MW3_TEST_FIXTURES) + "/builtin-catalog.json").c_str(), 1);
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    std::ifstream f(log);
+    std::string said;
+    for (std::string line; std::getline(f, line);)
+      if (line.find("launcher: featured ") != std::string::npos || line.find("launcher: banner ") != std::string::npos ||
+          line.find("launcher: cover ") != std::string::npos || line.find("launcher: picked ") != std::string::npos ||
+          line.find("launcher: pressed ") != std::string::npos || line.find("mouse: ") != std::string::npos)
+        said += line.substr(line.find("launcher: ") + 10) + "\n";
+    std::printf("%s:\n%s", name.c_str(), said.c_str());
+    return said;
+  };
+  // The second cover (MechWarrior 3, the featured MechCommander's first): clicked, then double-clicked.
+  const std::string settle = "move 269,300;move 269,301;move 269,302;";
+  const std::string a = run("2026-12-17", settle + "click 269,300;" + settle + "dclick 269,300;" + settle + "move 1,1", nullptr, "featured");
+  EXPECT(a.find("featured mcg\nbanner mcg\n") != std::string::npos);
+  EXPECT(a.find("mouse: move 269,302, over MECHWARRIOR 3 COVER") != std::string::npos);
+  EXPECT(a.find("banner mw3\n") != std::string::npos && a.find("banner mw3\n") > a.find("banner mcg\n"));
+  EXPECT(a.find("cover double-clicked: MECHWARRIOR 3") != std::string::npos);
+  const std::string b = run("2027-01-17", "", nullptr, "last-day");
+  EXPECT(b.find("featured mcg\nbanner mcg\n") != std::string::npos);
+  const std::string c = run("2027-01-18", "", nullptr, "after");
+  EXPECT(c.find("featured mw3\nbanner mw3\n") != std::string::npos);
+  const std::string d = run("2026-12-17", "", "PIRATE'S MOON SETTINGS", "press");
+  EXPECT(d.find("picked pm for PIRATE'S MOON SETTINGS") != std::string::npos && d.find("banner pm\n") != std::string::npos &&
+         d.find("pressed PIRATE'S MOON SETTINGS") != std::string::npos);
+}
+
 TEST(sdl_program_launcher_keeps_the_appimage_from_its_games) {
   const char* const kRuntime[] = {"APPIMAGE", "APPDIR", "ARGV0", "OWD"};
   for (const bool own : {false, true}) {

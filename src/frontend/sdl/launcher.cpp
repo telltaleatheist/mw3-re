@@ -241,11 +241,12 @@ struct Button {
   std::string label, sub;
   bool enabled = true;
   size_t sub_keep = 0;  // the sub's start kept whole when it is shortened to fit
-  const char* kind = "plate";  // plate (the other screens' steel), amber, flat (the bottom row), gear (a panel's, a
+  std::string kind = "plate";  // plate (the other screens' steel), amber, flat (the bottom row), gear (a panel's, a
                                // cog), seg (a split button's end, 2026-11-22: a game's UPDATE joined to its PLAY)
   std::string name;  // what the log and the checks call it ("" the label): a panel's PLAY by its game
   std::string tip;   // said on the status line while it is under the mouse or focused (a blocked card's list of what is missing)
-  std::string right;  // a tick row's words at its right end (UPDATE ALL's box)
+  std::string right;  // a tick row's words at its right end (UPDATE ALL's box); a cover's action word
+  std::string img, tag, act;  // a cover's (2.5.0): its picture, its tag, its action word's class
   const std::string& log_name() const { return name.empty() ? label : name; }
 };
 
@@ -281,6 +282,7 @@ enum Id {
   kFixFiles = 230,   // + the game: GET GAME FILES, its catalog's original files fetched now (after a failure: its files screen)
   kGetOriginal = 240,  // the files screen's DOWNLOAD THE GAME FILES (RETRY THE DOWNLOAD after a failure)
   kUninstallGo, kUninstallAll, kUninstallBack,
+  kCover = 260,  // + the game: its cover on the main screen (2.5.0, BT-102): shown in the banner; double-clicked, its button
   kUpdateTick = 250,  // + the row: UPDATE ALL's box, a row ticked or unticked (up to kMaxGames + 1 rows)  // UNINSTALL's confirm: the program, the program and its game files, KEEP IT  // its PICK A FILE: the one picker (1.3.4 had it at kCopy + 1, the second row's id: that row opened the picker)
 };
 
@@ -887,6 +889,11 @@ class Launcher {
   std::string mw1_exe_, mw1_game_;
   bool quit_after_mw1_ = false;  // --launcher-mw1 (checks): ended once its pick, copy and game are done
   std::vector<UiPanel> panels_;     // the main screen's (layout)
+  // The covers (2.5.0, BT-102): the game a cover picked (its key; "" none yet: the featured one), its panel in panels_,
+  // each cover's game by its log name (MW3_LAUNCHER_PRESS picks a game whose buttons are not shown yet), the logged.
+  std::string picked_, featured_logged_ = "-", picked_logged_;
+  int sel_panel_ = -1;
+  std::vector<std::pair<std::string, std::string>> cover_names_;
   std::string status_;
   bool status_good_ = true;
   Vulkan vulkan_ = Vulkan::kOk;  // ours (docs/linux.md, Vulkan): what the start found
@@ -3524,62 +3531,103 @@ void Launcher::layout() {
           continue;
         rows.push_back({i, &e});
       }
+      // The covers (2.5.0, BT-102, docs/launcher.md, The covers): every game a cover, the featured one first; the picked
+      // game (a cover pressed, else the catalog's featured one, else the first) in the banner above them with its
+      // button, its UPDATE and its gear. The other games' buttons wait until they are picked.
+      std::vector<std::string> shown;
+      for (const Row& r : rows) shown.push_back(r.entry->key);
+      const std::string featured = upgrades::update::featured_key(upgrades::update::active_catalog().featured, upgrades::update::today_date(), shown);
+      if (featured != featured_logged_) featured_logged_ = featured, std::printf("mw3: launcher: featured %s\n", featured.empty() ? "none" : featured.c_str());
+      size_t sel = 0;
+      for (size_t k = 0; k < rows.size(); ++k)
+        if (rows[k].entry->key == featured) sel = k;
+      for (size_t k = 0; k < rows.size(); ++k)
+        if (!picked_.empty() && rows[k].entry->key == picked_) sel = k;
+      if (picked_logged_ != (rows.empty() ? std::string() : rows[sel].entry->key))
+        picked_logged_ = rows.empty() ? std::string() : rows[sel].entry->key, std::printf("mw3: launcher: banner %s\n", picked_logged_.c_str());
+      sel_panel_ = rows.empty() ? -1 : static_cast<int>(sel);
+      // A featured game with an end date is a new one (NEW RELEASE); one without, FEATURED.
+      std::string featured_tag = "FEATURED";
+      for (const auto& f : upgrades::update::active_catalog().featured)
+        if (f.key == featured) {
+          if (!f.until.empty()) featured_tag = "NEW RELEASE";
+          break;
+        }
+      cover_names_.clear();
+      struct Cover {
+        int game;
+        std::string label, act;
+      };
+      std::vector<Cover> covers(rows.size());
       for (size_t k = 0; k < rows.size(); ++k) {
         const Panel& p = pn[rows[k].game];
         UiPanel c;
-        const std::string group = "panel" + std::to_string(k);
-        c.buttons = group, c.title = rows[k].entry->title, c.on = !p.soon;
+        c.buttons = "banner", c.title = rows[k].entry->title, c.on = !p.soon;
         c.badge = rows[k].entry->badge + "?76";
-        // The catalog's sections (2026-11-27): a heading where a panel's differs from the one above it.
-        if (k == 0 ? !rows[k].entry->section.empty() : rows[k].entry->section != rows[k - 1].entry->section) {
-          c.section = rows[k].entry->section;
-          if (!c.section.empty()) std::printf("mw3: launcher: section %s\n", c.section.c_str());
-        }
-        // Three small lines under the name: the status's first line (with its second when both fit) in amber, the rest
-        // of it, then the game's line only when it fits whole (2026-11-24: a cut one could not be read anywhere).
+        c.banner = rows[k].entry->banner.empty() ? std::string() : rows[k].entry->banner + "?413";
+        c.section = rows[k].entry->section, c.eyebrow = rows[k].entry->section, c.desc = rows[k].entry->description;
+        c.tag = rows[k].entry->key == featured ? featured_tag : std::string();
+        // Its status under the name: the first line (with its second when both fit) in amber, then the rest.
         size_t i = 0;
         if (!p.lines.empty()) {
           std::string first = p.lines[0];
           if (p.lines.size() > 1 && body_.width(first + " \xc2\xb7 " + p.lines[1], 12) <= kAboutWidth) first += " \xc2\xb7 " + p.lines[1], i = 1;
           c.lines.push_back({first, c.on ? "amber" : "soft", p.keep.empty() ? 0 : static_cast<int>(p.keep[0])});
-          for (++i; i < p.lines.size() && c.lines.size() < 3; ++i)
+          for (++i; i < p.lines.size() && c.lines.size() < 2; ++i)
             c.lines.push_back({p.lines[i], "dim", i < p.keep.size() ? static_cast<int>(p.keep[i]) : 0});
         }
-        const std::vector<std::string> words = body_.wrap(rows[k].entry->description, 12, kAboutWidth);
-        if (c.lines.size() + words.size() <= 3)
-          for (const std::string& w : words) c.lines.push_back({w, "soft"});
         panels_.push_back(std::move(c));
-        // Its button at the right; `upd`, a game with a newer release, splits it: PLAY and, at its end, that game's
-        // UPDATE.
+        // Its button: `upd`, a game with a newer release, splits it: PLAY and, at its end, that game's UPDATE.
         // A game running (2026-11-26): RUNNING, grayed, until it exits; its UPDATE waits for that (pressed, it is
         // begun then).
         const int gi = rows[k].game;
         const bool pulling = original_auto_ && work_ && work_->kind == Work::kOriginal && work_game_ == gi;
         const bool split = !pulling && p.upd >= 0 && can_update(p.upd), run = running(gi);
-        if (pulling) {  // its original files on their way, on its card (auto_original): the line follows them (model)
-          original_panel_ = static_cast<int>(panels_.size()) - 1;
+        const std::string label = pulling ? "CANCEL" : run ? "RUNNING" : p.label;
+        if (!pulling)
+          if (const std::string said = label + (p.tip.empty() ? "" : " (" + p.tip + ")"); said != card_logged_[gi])
+            card_logged_[gi] = said, std::printf("mw3: launcher: card %s: %s\n", p.name.c_str(), said.c_str());
+        covers[k] = {gi, label, p.soon ? "dim" : label == "PLAY" ? "play" : ""};
+        cover_names_.push_back({p.name, rows[k].entry->key});
+        if (pulling && k == sel) original_panel_ = static_cast<int>(panels_.size()) - 1;
+        if (pulling) {  // its original files on their way (auto_original): the line follows them (model)
           if (panels_.back().lines.empty()) panels_.back().lines.push_back({"", "amber"});
           panels_.back().lines[0] = {"Getting its game files...", "amber"};
-          Button& b = add(kCancel, group.c_str(), "CANCEL");
+        }
+        if (k != sel) continue;
+        if (pulling) {
+          Button& b = add(kCancel, "banner", "CANCEL");
           b.kind = "amber", b.name = p.name + " CANCEL";
         } else {
-          Button& b = add(p.id, group.c_str(), run ? "RUNNING" : p.label, "", p.on && !run);
+          Button& b = add(p.id, "banner", label, "", p.on && !run);
           b.kind = split ? "amber split" : "amber", b.name = p.name, b.tip = p.tip;
-          if (const std::string said = b.label + (p.tip.empty() ? "" : " (" + p.tip + ")"); said != card_logged_[gi])
-            card_logged_[gi] = said, std::printf("mw3: launcher: card %s: %s\n", p.name.c_str(), said.c_str());
         }
         if (split) {
-          Button& b = add(kGameUpdate + p.upd, group.c_str(), "UPDATE TO " + upgrades::update::game_version(checks_[p.upd].release.tag), "",
+          Button& b = add(kGameUpdate + p.upd, "banner", "UPDATE TO " + upgrades::update::game_version(checks_[p.upd].release.tag), "",
                           !work_ && !update_after_[p.upd]);
           b.kind = "seg", b.name = p.name + " UPDATE";
         }
-        // Its gear (2026-11-24): the game's page (where it is, link an install, uninstall), a square left of the
-        // button; after it in the focus order, so a pad's first press is still PLAY.
+        // Its gear (2026-11-24): the game's page (where it is, link an install, uninstall), right of the button.
         // Not while its repo is still being asked about a game not here (it may turn out COMING SOON).
         if (games_on_ && !p.soon && (!game_bin(gi).empty() || checks_[gi].kind != GC::kAsking)) {
-          Button& b = add(kGear + gi, group.c_str(), "", "", !work_);
+          Button& b = add(kGear + gi, "banner", "", "", !work_);
           b.kind = "gear", b.name = p.name + " SETTINGS";
         }
+      }
+      if (original_panel_ >= 0 && sel_panel_ != original_panel_) original_panel_ = -1;
+      // The covers, the featured one first, then the catalog's order.
+      std::vector<size_t> order;
+      for (size_t k = 0; k < rows.size(); ++k)
+        if (rows[k].entry->key == featured) order.push_back(k);
+      for (size_t k = 0; k < rows.size(); ++k)
+        if (rows[k].entry->key != featured) order.push_back(k);
+      for (size_t k : order) {
+        const upgrades::update::CatalogGame& e = *rows[k].entry;
+        Button& b = add(kCover + covers[k].game, "covers", e.title, e.section, true);
+        b.kind = std::string("cover") + (k == sel ? " sel" : "") + (pn[covers[k].game].soon ? " soon" : "");
+        b.name = pn[covers[k].game].name + " COVER";
+        b.img = (e.cover.empty() ? e.badge : e.cover) + "?134", b.tag = e.key == featured ? "FEATURED" : "";
+        b.right = covers[k].label, b.act = covers[k].act;
       }
       // UPDATES (docs/launcher.md, Updates); QUIT where a window has no X (Escape too). GAME FILES and INSTALL FROM A
       // DOWNLOADED FILE are on a game's page (2026-11-24).
@@ -3915,17 +3963,20 @@ UiModel Launcher::model() {
   };
   for (size_t i = 0; i < buttons_.size(); ++i) {
     const Button& b = buttons_[i];
-    m.buttons[b.group].push_back({static_cast<int>(i), b.label, b.sub, b.kind, b.enabled, static_cast<int>(b.sub_keep), b.right});
+    m.buttons[b.group].push_back({static_cast<int>(i), b.label, b.sub, b.kind, b.enabled, static_cast<int>(b.sub_keep), b.right, b.img, b.tag, b.act});
   }
   m.rows = rows_;
   for (UiPanel& p : m.rows)
     for (UiLine& l : p.lines) l.text = body_.fit(l.text, 12, kRowWidth, l.keep);
   m.panels = panels_;  // kept on the other screens: the list stays as it was scrolled
   m.empty = panels_.empty() ? empty_words_ : std::string();
+  if (screen_ == kMain && sel_panel_ >= 0 && sel_panel_ < static_cast<int>(m.panels.size())) m.banner = m.panels[sel_panel_];
   m.status = status_, m.status_kind = status_good_ ? "good" : "bad";
   if (screen_ == kMain && original_auto_ && work_ && original_panel_ >= 0 && original_panel_ < static_cast<int>(m.panels.size()) &&
       !m.panels[original_panel_].lines.empty())
     m.panels[original_panel_].lines[0].text = body_.fit(original_line(), 12, kAboutWidth);
+  if (screen_ == kMain && original_panel_ >= 0 && original_panel_ == sel_panel_ && original_panel_ < static_cast<int>(m.panels.size()))
+    m.banner = m.panels[original_panel_];
   if (screen_ == kMain) {  // a blocked card's button under the mouse or focused: what is missing
     const int at = focus_ >= 0 ? focus_ : hot_;
     if (at >= 0 && at < static_cast<int>(buttons_.size()) && !buttons_[at].tip.empty())
@@ -4148,20 +4199,23 @@ void Launcher::mouse_steps() {
   int w = W, h = H;
   SDL_GetWindowSize(win_, &w, &h);
   const float k = std::min(static_cast<float>(w) / W, static_cast<float>(h) / H);
+  const std::string_view v = what;
+  const Uint8 v_clicks = v == "dclick" ? 2 : 1;  // dclick: a double-click's second (2.5.0, a cover)
   auto push = [&](Uint32 type) {
     SDL_Event e{};
     e.type = type;
     if (type == SDL_EVENT_MOUSE_WHEEL) e.wheel.windowID = SDL_GetWindowID(win_), e.wheel.y = x;
     else if (type == SDL_EVENT_MOUSE_MOTION) e.motion.windowID = SDL_GetWindowID(win_), e.motion.x = x * k, e.motion.y = y * k;
-    else e.button.windowID = SDL_GetWindowID(win_), e.button.button = SDL_BUTTON_LEFT, e.button.x = x * k, e.button.y = y * k;
+    else
+      e.button.windowID = SDL_GetWindowID(win_), e.button.button = SDL_BUTTON_LEFT, e.button.x = x * k, e.button.y = y * k,
+      e.button.clicks = v_clicks;
     SDL_PushEvent(&e);
   };
-  const std::string_view v = what;
   std::printf("mw3: launcher: mouse: %s, over %s\n", step.c_str(), hot_ >= 0 ? buttons_[hot_].log_name().c_str() : "nothing");
   if (v == "wheel") return push(SDL_EVENT_MOUSE_WHEEL);
   push(SDL_EVENT_MOUSE_MOTION);
-  if (v == "down" || v == "click") push(SDL_EVENT_MOUSE_BUTTON_DOWN);
-  if (v == "up" || v == "click") push(SDL_EVENT_MOUSE_BUTTON_UP);
+  if (v == "down" || v == "click" || v == "dclick") push(SDL_EVENT_MOUSE_BUTTON_DOWN);
+  if (v == "up" || v == "click" || v == "dclick") push(SDL_EVENT_MOUSE_BUTTON_UP);
 }
 
 void Launcher::ask_file(int what, const SDL_DialogFileFilter* filters, int n) {
@@ -4897,6 +4951,18 @@ void Launcher::found_plate(const std::string& path, const std::string& words) {
 
 void Launcher::activate(int id) {
   const int count = upgrades::update::game_count();
+  if (id >= kCover && id < kCover + count) {  // a cover (2.5.0, BT-102): its game shown in the banner, the focus kept on it
+    sounds_.play(Sounds::kSelect);
+    const bool focused = focus_ >= 0, hot = hot_ >= 0;
+    picked_ = upgrades::update::game_info(upgrades::update::game_at(id - kCover)).key;
+    layout();
+    for (size_t b = 0; b < buttons_.size(); ++b)
+      if (buttons_[b].id == id) {
+        if (focused) focus_ = static_cast<int>(b);
+        if (hot) hot_ = static_cast<int>(b);
+      }
+    return;
+  }
   if (id >= kFixGet && id < kFixGet + count) {  // GET <GAME>: the needs question of the card it blocks
     sounds_.play(Sounds::kSelect);
     for (int g = 0; g < count; ++g)
@@ -5574,7 +5640,19 @@ LauncherChoice Launcher::run() {
         if (ui_stale_) sync_ui();
         ui_.mouse_button(false);
         // A press, never a scrollbar drag's end over a button.
-        if (!follow_ && hot_ >= 0 && buttons_[hot_].enabled) activate(buttons_[hot_].id);
+        if (!follow_ && hot_ >= 0 && buttons_[hot_].enabled) {
+          const int id = buttons_[hot_].id;
+          activate(id);
+          // A cover double-clicked (2.5.0): its game's button, as the banner shows it (PLAY, DOWNLOAD, ...).
+          if (id >= kCover && id < kCover + upgrades::update::game_count() && e.button.clicks >= 2 && screen_ == kMain)
+            for (const Button& b : buttons_)
+              if (b.group == "banner") {
+                const bool on = b.enabled && b.kind != "gear" && b.kind != "seg";
+                std::printf("mw3: launcher: cover double-clicked: %s%s\n", b.log_name().c_str(), on ? "" : " (off: nothing done)");
+                if (on) activate(b.id);
+                break;
+              }
+        }
       } else if (e.type == SDL_EVENT_MOUSE_WHEEL) {  // the panels, the notes
         ui_.mouse_wheel(e.wheel.y);
         follow_ = screen_ == kMain;
@@ -5645,6 +5723,10 @@ LauncherChoice Launcher::run() {
       int id = -1;
       for (const Button& b : buttons_)
         if (b.enabled && b.log_name() == name) id = b.id;
+      if (id < 0)  // a game not in the banner (2.5.0): its cover picked first, so its buttons are there next time
+        for (const auto& [n, key] : cover_names_)
+          if (picked_ != key && (name == n || name == n + " UPDATE" || name == n + " SETTINGS" || name == n + " CANCEL"))
+            picked_ = key, std::printf("mw3: launcher: picked %s for %s\n", key.c_str(), name), layout();
       if (id >= 0 && (!when || fs::exists(when, ec))) {
         press_done_ = true;
         if (original_auto_ && work_) std::printf("mw3: launcher: pressed %s (its card: %s)\n", name, original_line().c_str());

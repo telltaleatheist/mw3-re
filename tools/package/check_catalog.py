@@ -11,7 +11,7 @@ import json
 import pathlib
 import sys
 
-ART = ('badge', 'heading_badge', 'card')
+ART = ('badge', 'heading_badge', 'card', 'cover', 'banner')
 
 
 def main():

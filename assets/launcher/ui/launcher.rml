@@ -9,40 +9,45 @@
   <link type="text/rcss" href="launcher.rcss"/>
 </head>
 <body data-model="launcher">
-  <div class="stars" data-class-near="screen == 'main'"><img src="bg_stars.png"/><img src="bg_stars.png"/></div>
+  <div class="stars" data-if="screen != 'main'"><img src="bg_stars.png"/><img src="bg_stars.png"/></div>
 
-  <!-- The games -->
+  <!-- The games (2.5.0, BT-102): the picked game's banner, then every game's cover, five to a row, scrolling -->
   <div id="main" data-if="screen == 'main'">
     <div id="top">
-      <img class="emblem" src="emblem.png?46"/>
+      <img class="emblem" src="emblem.png?25"/>
       <div class="name">{{heading}}</div>
       <div class="status {{status_kind}}" data-attr-class="'status ' + status_kind">{{status}}</div>
+      <div id="row" buttons="row"/>
     </div>
     <div id="view">
       <div id="list">
-        <div class="entry" data-for="p : panels">
-        <div class="section" data-if="p.section != ''"><fit data-attr-text="p.section"/></div>
-        <div class="panel" data-class-off="!p.on">
-          <div class="rim"/>
-          <div class="badge"><img data-if="p.badge != ''" data-attr-src="p.badge"/><div class="disc" data-if="p.badge == ''"/></div>
+        <div id="banner" data-if="banner.title != ''" data-class-off="!banner.on">
+          <div class="art"><img data-if="banner.banner != ''" data-attr-src="banner.banner"/></div>
+          <div class="fade"><img src="fade.png"/></div>
           <div class="about">
-            <fit class="title" data-attr-text="p.title"/>
-            <div data-for="l : p.lines"><fit data-attr-class="l.kind" data-attr-keep="l.keep" data-attr-text="l.text"/></div>
+            <div class="eyebrow">
+              <div class="tag" data-if="banner.tag != ''">{{banner.tag}}</div>
+              <fit class="series" data-attr-text="banner.eyebrow"/>
+            </div>
+            <fit class="title" least="16" data-attr-text="banner.title"/>
+            <div class="desc">{{banner.desc}}</div>
+            <div data-for="l : banner.lines"><fit data-attr-class="l.kind" data-attr-keep="l.keep" data-attr-text="l.text"/></div>
+            <div class="buttons" buttons="banner"/>
           </div>
-          <div class="buttons" data-attr-buttons="p.buttons"/>
         </div>
+        <div id="library" data-if="banner.title != ''">
+          <div class="head">YOUR  LIBRARY</div>
+          <div class="hint">Click  a  cover  to  show  it  above.  Double-click  to  play  or  download.</div>
+        </div>
+        <div id="covers" buttons="covers"/>
+        <div id="legal">
+          <div class="package">{{package}}</div>
+          <div class="fan">Unofficial  fan  rebuilds.  MechWarrior  and  MechCommander  are  trademarks  of  Microsoft.</div>
         </div>
       </div>
       <div id="empty" data-if="empty != ''">{{empty}}</div>
       <div id="more_up"/>
       <div id="more_down"/>
-    </div>
-    <div id="bottom">
-      <div id="row" buttons="row"/>
-      <div class="legal">
-        <div class="package">{{package}}</div>
-        <div class="fan">Unofficial  fan  rebuild.  MechWarrior  is  a  trademark  of  Microsoft.</div>
-      </div>
     </div>
   </div>
 

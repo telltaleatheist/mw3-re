@@ -440,6 +440,31 @@ folder): the code is UTF-8 throughout, but on Windows `fs::path` and `fopen` rea
 narrow strings in the ANSI code page and `fs::path::string()` writes them in it.
 MY DATA FOLDER refuses such a name; the install has no such guard.
 
+## The covers (2.5.0, 2026-12-17)
+
+The main screen since 2.5.0 (it replaces the panels below, whose words and buttons it keeps): a top bar (the emblem,
+BATTLETECH, the status, CHECK FOR UPDATES and QUIT), then one scrolling list. At its top, the banner shows one game: its
+wide screenshot fading into its tag, series, title, description, status lines, its button (PLAY, DOWNLOAD, ...; split
+with UPDATE when a newer release waits) and its gear. Under it, YOUR LIBRARY: every game's square cover, five to a row,
+the second row peeking in at 16:9. A cover clicked shows its game in the banner; double-clicked, it presses that game's
+button as the banner shows it (nothing when that button is off). Only the banner's game has buttons; MW3_LAUNCHER_PRESS
+picks a game first when it names one not shown ("picked <key> for <name>" in the log).
+
+**The featured game.** The catalog's `"featured"` (read since 2.5.0; older launchers skip it): a list of
+`{"key", "until"}`, the website's shape. The first entry whose game is shown and whose `until` (YYYY-MM-DD, its last
+day included, the computer's own date) has not passed is featured: shown in the banner at start, its cover first with
+a FEATURED tag, its banner tagged NEW RELEASE (an entry with an end date) or FEATURED (one without). None: the first game.
+A bad list refuses the built-in catalog and is left out of a fetched one. Logs: `featured <key>`, `banner <key>`.
+MW3_TODAY (checks) sets the date.
+
+**The art.** Covers (384x384) and banners (960x356) are cut from real screenshots of the rebuilds, never generated:
+`tools/package/launcher_art.py` reads `catalog/art-sources.json` (each screenshot's repo, commit, path and SHA-256; a
+shot taken for the launcher also its release tag and how), refuses any screenshot without them, copies each unchanged
+to `catalog/art/shot_<game>_<name>`, crops and scales the cover and banner, and writes `catalog/art/PROVENANCE.json`.
+A game's `cover`, `banner` and `screenshots` (with their sums) are in the catalog; its `badge` names its cover, so
+launchers before 2.5.0 show the cover in their badge slot (checked with 2.4.3 on revision 19). The banner's fade is
+`fade.png`, a drawn alpha ramp the stylesheet tints.
+
 ## The panels (2026-11-24)
 
 The main screen as a list, the download page's look (owenmorgan.com/battletech;

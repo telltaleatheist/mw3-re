@@ -754,19 +754,79 @@ TEST(games_catalog_rev18_over_the_old_built_in) {
   std::string keys;
   for (const u::CatalogGame& g : m.games) keys += g.key + " ";
   std::printf("  merged: %s(revision %d, %zu families, ignored %zu, left out %zu)\n", keys.c_str(), m.revision, m.families.size(), ignored.size(), left.size());
-  EXPECT(ignored.empty() && left.empty() && m.revision == 18 && m.games.size() == 8 && m.games[0].key == "mcg" && m.games[1].key == "mw3");
+  EXPECT(ignored.empty() && left.empty() && m.revision == 19 && m.games.size() == 8 && m.games[0].key == "mcg" && m.games[1].key == "mw3");
   // From 2.3.0 (the first to read `files`); an older launcher would ask for MCG-Rebuild-mcg-v1.0.0-*, which is not published.
   u::Catalog f23, f22;
   std::vector<std::string> ignored23, ignored22;
   EXPECT(u::read_fetched_catalog(read(std::string(MW3_TEST_FIXTURES) + "/../../catalog/games.json"), "v2.3.0", &f23, &ignored23, &why) && ignored23.empty());
   EXPECT(u::read_fetched_catalog(read(std::string(MW3_TEST_FIXTURES) + "/../../catalog/games.json"), "v2.2.9", &f22, &ignored22, &why) && ignored22.size() == 1);
   const u::CatalogGame& g = m.games[0];
-  EXPECT(g.section == "MECHCOMMANDER" && g.state == u::CatalogGame::kReleased && g.badge == "badge_mcg.png" && g.badge_sha256.size() == 64 &&
+  EXPECT(g.section == "MECHCOMMANDER" && g.state == u::CatalogGame::kReleased && g.badge == "cover_mcg.png" && g.badge_sha256.size() == 64 &&
          g.original.empty() && g.program == "mcg" && g.tag_prefix == "mcg-v" && g.repo == "mechcommander-re");
   EXPECT(std::any_of(m.families.begin(), m.families.end(), [&](const u::CatalogFamily& o) { return o.key == g.family; }));
   EXPECT(u::catalog_asset_names(g, "mcg-v1.0.0", u::Platform::kWindows).front() == "MCG-Rebuild-v1.0.0-win64.zip" &&
          u::catalog_asset_names(g, "mcg-v1.0.0", u::Platform::kMac).front() == "MCG-Rebuild-v1.0.0-mac.dmg" &&
          u::catalog_asset_names(g, "mcg-v1.0.0", u::Platform::kLinux).front() == "MCG-Rebuild-v1.0.0-x86_64.AppImage");
+}
+
+// The featured game and the covers (2.5.0, BT-102, docs/launcher.md The covers): the live catalog's list, the first
+// entry whose end date has not passed (its last day included) and whose game is shown; a bad list refuses the built-in
+// catalog and is left out of a fetched one; a bad screenshots list likewise, the game kept.
+TEST(games_catalog_featured_follows_its_dates) {
+  std::ifstream in(std::string(MW3_TEST_FIXTURES) + "/../../catalog/games.json", std::ios::binary);
+  const std::string live((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  u::Catalog c;
+  std::string why;
+  EXPECT(u::parse_catalog(live, &c, &why) && c.revision == 19);
+  EXPECT(c.featured.size() == 2 && c.featured[0].key == "mcg" && c.featured[0].until == "2027-01-17" && c.featured[1].key == "mw3" &&
+         c.featured[1].until.empty());
+  for (const u::CatalogGame& g : c.games) {
+    std::printf("  %s: %s, cover %s, banner %s, %zu screenshots\n", g.key.c_str(), g.name.c_str(), g.cover.c_str(), g.banner.c_str(), g.screenshots.size());
+    if (g.state == u::CatalogGame::kComingSoon) continue;
+    EXPECT(g.cover == "cover_" + g.key + ".png" && g.banner == "banner_" + g.key + ".png" && g.badge == g.cover && g.badge_sha256 == g.cover_sha256);
+    EXPECT(g.cover_sha256.size() == 64 && g.banner_sha256.size() == 64 && !g.screenshots.empty());
+    if (g.key == "pm") EXPECT(g.name == "MechWarrior 3: Pirate's Moon");
+  }
+  const std::vector<std::string> all = {"mw3", "pm", "mcg"}, no_mcg = {"mw3", "pm"}, none = {"pm"};
+  EXPECT(u::featured_key(c.featured, "2026-12-17", all) == "mcg");
+  EXPECT(u::featured_key(c.featured, "2027-01-17", all) == "mcg");  // its last day
+  EXPECT(u::featured_key(c.featured, "2027-01-18", all) == "mw3");
+  EXPECT(u::featured_key(c.featured, "2026-12-17", no_mcg) == "mw3");
+  EXPECT(u::featured_key(c.featured, "2026-12-17", none).empty() && u::featured_key({}, "2026-12-17", all).empty());
+  setenv("MW3_TODAY", "2027-02-01", 1);
+  EXPECT(u::today_date() == "2027-02-01");
+  setenv("MW3_TODAY", "2027-2-1", 1);  // not a date: the clock's
+  EXPECT(u::today_date().size() == 10 && u::today_date() != "2027-2-1");
+  unsetenv("MW3_TODAY");
+  auto swapped = [&](const std::string& from, const std::string& to) {
+    std::string text = live;
+    const size_t at = text.find(from);
+    EXPECT(at != std::string::npos);
+    if (at != std::string::npos) text.replace(at, from.size(), to);
+    return text;
+  };
+  struct Bad {
+    const char *from, *to, *says;
+  };
+  const std::string shot = "\"sha256\": \"" + c.games[0].screenshots[0].sha256 + "\"";
+  for (const Bad& b : {Bad{"\"until\": \"2027-01-17\"", "\"until\": \"2027-1-17\"", "featured[0]: its until 2027-1-17 is not a YYYY-MM-DD date"},
+                       Bad{"{\"key\": \"mw3\"}", "{\"game\": \"mw3\"}", "featured[1]: no key"},
+                       Bad{"\"featured\": [", "\"featured\": [1, ", "featured[0]: not an entry"},
+                       Bad{"\"file\": \"shot_", "\"file\": \"../shot_", "is not a plain .png or .jpg name"},
+                       Bad{shot.c_str(), "\"sha256\": \"zz\"", "its sha256 is not 64 hex digits"}}) {
+    const std::string text = swapped(b.from, b.to);
+    u::Catalog s, f;
+    std::vector<std::string> ignored;
+    const bool strict = u::parse_catalog(text, &s, &why);
+    std::printf("  strict: %s\n", why.c_str());
+    EXPECT(!strict && why.find(b.says) != std::string::npos);
+    EXPECT(u::read_fetched_catalog(text, "v2.5.0", &f, &ignored, &why) && f.games.size() == c.games.size() && ignored.size() == 1);
+    for (const std::string& i : ignored) {
+      std::printf("  fetched, left out: %s\n", i.c_str());
+      EXPECT(i.find(b.says) != std::string::npos);
+    }
+    EXPECT(std::string(b.says).rfind("featured", 0) == 0 ? f.featured.empty() : f.featured.size() == 2);
+  }
 }
 
 TEST(games_catalog_homes_built_in_and_fetched) {

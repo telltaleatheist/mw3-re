@@ -239,6 +239,12 @@ Rml::String markup(const UiButton& b) {
     return "<btn i=\"" + std::to_string(b.i) + "\" class=\"" + b.kind + (b.on ? "" : " off") + "\"><div class=\"mark\"><img src=\"check.png?13\"/></div>" +
            "<fit class=\"label\" least=\"11\" keep=\"3\" text=\"" + enc(b.label) + "\"/><fit class=\"ver\" least=\"11\" text=\"" + enc(b.sub) +
            "\"/><fit class=\"state\" least=\"10\" text=\"" + enc(b.right) + "\"/></btn>";
+  if (b.kind.rfind("cover", 0) == 0)  // a game's cover (2.5.0): its shot (its tag over it), its name, its series and action word
+    return "<btn i=\"" + std::to_string(b.i) + "\" class=\"" + b.kind + (b.on ? "" : " off") + "\"><div class=\"pic\">" +
+           (b.img.empty() ? std::string() : "<img src=\"" + enc(b.img) + "\"/>") +
+           (b.tag.empty() ? std::string() : "<div class=\"ftag\">" + enc(b.tag) + "</div>") + "</div><div class=\"name\">" + enc(b.label) +
+           "</div><div class=\"foot\"><fit class=\"series\" least=\"7\" text=\"" + enc(b.sub) + "\"/><div class=\"act " + b.act + "\">" +
+           enc(b.right) + "</div></div></btn>";
   std::string s = "<btn i=\"" + std::to_string(b.i) + "\" class=\"" + b.kind + (b.on ? "" : " off") + (b.sub.empty() ? "" : " two") + "\">";
   if (b.kind == "gear") return s + "<img src=\"cog.png?21\"/></btn>";
   if (b.kind == "seg") return s + "<div class=\"divider\"/><img src=\"download.png?17\"/><div class=\"word\">UPDATE</div></btn>";
@@ -305,8 +311,11 @@ struct LauncherUi::Impl {
       h.RegisterMember("badge", &UiPanel::badge), h.RegisterMember("title", &UiPanel::title), h.RegisterMember("on", &UiPanel::on);
       h.RegisterMember("lines", &UiPanel::lines), h.RegisterMember("buttons", &UiPanel::buttons);
       h.RegisterMember("section", &UiPanel::section);
+      h.RegisterMember("banner", &UiPanel::banner), h.RegisterMember("tag", &UiPanel::tag), h.RegisterMember("eyebrow", &UiPanel::eyebrow);
+      h.RegisterMember("desc", &UiPanel::desc);
     }
     c.RegisterArray<std::vector<UiPanel>>();
+    c.Bind("banner", &m.banner);
     const std::pair<const char*, std::string*> strings[] = {
         {"screen", &m.screen}, {"head", &m.head}, {"heading", &m.heading}, {"heading_kind", &m.heading_kind}, {"game", &m.game}, {"badge", &m.badge},
         {"title", &m.title}, {"words", &m.words}, {"text", &m.text}, {"path", &m.path}, {"status", &m.status},
@@ -330,7 +339,8 @@ struct LauncherUi::Impl {
       const std::string group = e->GetAttribute<Rml::String>("buttons", "");
       std::string rml;
       if (auto it = m.buttons.find(group); it != m.buttons.end())
-        for (const UiButton& b : it->second) rml = b.kind == "gear" ? markup(b) + rml : rml + markup(b);  // a gear is left of its PLAY
+        for (const UiButton& b : it->second)  // a gear is left of its PLAY (the banner's: right, 2.5.0)
+          rml = b.kind == "gear" && group != "banner" ? markup(b) + rml : rml + markup(b);
       if (e->GetAttribute<Rml::String>("filled", "") == rml && e->GetNumChildren() > 0) continue;
       e->SetInnerRML(rml);
       e->SetAttribute("filled", rml);
@@ -566,6 +576,7 @@ void LauncherUi::into_view(int b) {
   update();
   Rml::Element* e = p_->button(b);
   Rml::Element* panel = e ? e->Closest(".panel") : nullptr;
+  if (e && !panel) panel = e->Closest("#banner") ? e->Closest("#banner") : e;  // 2.5.0: the banner, or the cover itself
   if (panel) panel->ScrollIntoView({Rml::ScrollAlignment::Nearest, Rml::ScrollAlignment::Nearest, Rml::ScrollBehavior::Instant, Rml::ScrollParentage::Closest});
 }
 void LauncherUi::scroll_notes(float lines) {
