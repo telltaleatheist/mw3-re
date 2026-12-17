@@ -3922,11 +3922,6 @@ UiModel Launcher::model() {
     m.panels[original_panel_].lines[0].text = body_.fit(original_line(), 12, kAboutWidth);
   if (screen_ == kMain && original_panel_ >= 0 && original_panel_ == sel_panel_ && original_panel_ < static_cast<int>(m.panels.size()))
     m.banner = m.panels[original_panel_];
-  if (screen_ == kMain) {  // a blocked card's button under the mouse or focused: what is missing
-    const int at = focus_ >= 0 ? focus_ : hot_;
-    if (at >= 0 && at < static_cast<int>(buttons_.size()) && !buttons_[at].tip.empty())
-      m.status = buttons_[at].tip, m.status_kind = "bad";
-  }
   // A game's own setup (mw3 or mw3pm started without the launcher): headed with that game, its badge and name (the kit
   // names no game). In the launcher every screen is headed BATTLETECH, the game a screen is for named under it
   // (2026-11-24: "launcher yes, game no").
@@ -5459,6 +5454,8 @@ LauncherChoice Launcher::run() {
     SDL_RenderPresent(ren_);
     if (SDL_getenv("MW3_LAUNCHER_SHOT_GAME") && sel_panel_ >= 0)  // its line, else its description (BT-110)
       std::printf("mw3: launcher: banner line: %s\n", (panels_[sel_panel_].lines.empty() ? panels_[sel_panel_].desc : panels_[sel_panel_].lines[0].text).c_str());
+    if (SDL_getenv("MW3_LAUNCHER_SHOT_GAME"))  // BT-110b: a blocked card's tip stays off it
+      std::printf("mw3: launcher: header status: %s\n", ui_.text("#top .status").c_str());
     if (SDL_getenv("MW3_LAUNCHER_SHOT_GAME"))  // checks: where the banner's lines and buttons are drawn (BT-107)
       for (const char* s : {"#banner fit.title", "#banner .ver", "#banner btn", "#banner btn.gear img", "#banner btn fit.label", "btn.cover",
                             "btn.cover .name", "btn.cover .foot", "btn.cover fit.series", "#banner .desc"})

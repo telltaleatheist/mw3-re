@@ -43,7 +43,7 @@
       "screenshots": [{"file": "shot_pm_red-sky.jpg", "sha256": "b7280dacb94c546e43074a2c26f908ec14e2b1188e9fa7cfd933ec13c611af06"}], "needs": [], "min_launcher": "1.5.2"
     },
     {
-      "key": "mw1r", "downloads": true, "family": "mw1", "section": "POWERHITS: BATTLETECH", "series": "BATTLETECH POWERHITS", "order": 4, "state": "released",
+      "key": "mw1r", "downloads": true, "family": "mw1", "section": "POWERHITS: BATTLETECH", "series": "POWERHITS: BATTLETECH", "order": 4, "state": "released",
       "name": "MechWarrior 1 Rebuild", "title": "MECHWARRIOR 1: REVERSE ENGINEERED", "heading": "MECHWARRIOR 1",
       "button": "MECHWARRIOR 1 ORIGINAL",
       "description": "As Gideon Braver Vandenburg, take mercenary contracts across the Inner Sphere while hunting the lance that killed your family.",
@@ -76,7 +76,7 @@
       ]
     },
     {
-      "key": "chi", "downloads": true, "family": "inception", "section": "POWERHITS: BATTLETECH", "series": "BATTLETECH POWERHITS", "order": 5, "state": "released",
+      "key": "chi", "downloads": true, "family": "inception", "section": "POWERHITS: BATTLETECH", "series": "POWERHITS: BATTLETECH", "order": 5, "state": "released",
       "name": "Inception Rebuild", "title": "THE CRESCENT HAWK'S INCEPTION", "heading": "THE CRESCENT HAWK'S INCEPTION",
       "button": "INCEPTION ORIGINAL",
       "description": "As Jason Youngblood, a cadet on Pacifica, survive the Kurita invasion and find your missing father.",
@@ -92,7 +92,7 @@
       ]
     },
     {
-      "key": "chirm", "family": "inception", "section": "POWERHITS: BATTLETECH", "series": "BATTLETECH POWERHITS", "order": 6, "state": "coming_soon", "panel_before_release": false,
+      "key": "chirm", "family": "inception", "section": "POWERHITS: BATTLETECH", "series": "POWERHITS: BATTLETECH", "order": 6, "state": "coming_soon", "panel_before_release": false,
       "name": "Inception Remake", "title": "INCEPTION REMAKE", "heading": "INCEPTION REMAKE", "button": "INCEPTION REMAKE",
       "description": "The Crescent Hawk's Inception (1988), remade.",
       "repo": "inception-remake-re", "report": "https://github.com/telltaleatheist/inception-remake-re/issues", "tag_prefix": "chirm-v", "program": "chirm",
@@ -100,7 +100,7 @@
       "badge": "badge_inception.png", "badge_sha256": "14ee9f96db1d36a6a2be7b730ba1741a50af65c2f517eacc04bfccb3c136a582", "needs": [], "min_launcher": "1.5.2"
     },
     {
-      "key": "chr", "downloads": true, "family": "revenge", "section": "POWERHITS: BATTLETECH", "series": "BATTLETECH POWERHITS", "order": 7, "state": "released",
+      "key": "chr", "downloads": true, "family": "revenge", "section": "POWERHITS: BATTLETECH", "series": "POWERHITS: BATTLETECH", "order": 7, "state": "released",
       "name": "Revenge Rebuild", "title": "THE CRESCENT HAWKS' REVENGE", "heading": "THE CRESCENT HAWKS' REVENGE",
       "button": "REVENGE ORIGINAL",
       "description": "Lead Jason Youngblood's Crescent Hawks in real-time 'Mech battles.",

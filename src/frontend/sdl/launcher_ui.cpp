@@ -625,6 +625,13 @@ std::vector<std::string> LauncherUi::boxes(const std::string& selector) {
   return out;
 }
 
+std::string LauncherUi::text(const std::string& selector) {
+  if (!p_->doc) return std::string();
+  update();
+  Rml::Element* e = p_->doc->QuerySelector(selector);
+  return e ? e->GetInnerRML() : std::string();
+}
+
 void LauncherUi::scroll_list(float y) {
   update();
   if (Rml::Element* list = p_->doc ? p_->doc->GetElementById("list") : nullptr) list->SetScrollTop(y * p_->renderer.scale);

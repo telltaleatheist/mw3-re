@@ -448,15 +448,15 @@ wide screenshot fading into its tag, series, title, description, its button and 
 rows are fixed heights from a fixed top, so the title and the buttons sit at the same place for every game. Since 2.5.2
 (BT-110) the third row is the catalog's one-sentence `description` (two lines; while a game's files download, that
 line instead), and the button is one word: PLAY, DOWNLOAD, SET UP when something it needs is missing (any of the
-blocked card's three below: what is missing is in its tip and on the status line), split with UPDATE when a newer
+blocked card's three below: what is missing is in its tip and the log, never the header's status line), split with UPDATE when a newer
 release waits. The versions, the status and the folder are on the game's page only. A long title shrinks, then is
-cut. Checks: `MW3_LAUNCHER_SHOT_GAME=<key>` puts a game in a shot's banner and logs `banner line: ...` (that line,
+cut. Checks: `MW3_LAUNCHER_SHOT_GAME=<key>` puts a game in a shot's banner and logs `header status: ...` and `banner line: ...` (that line,
 else the description) and each line's, cover's and button's `box <selector>: <class> x,y,w,h`, after ` | ` the words
 a `<fit>` drew (the tests' `banner_stays_still`, which also finds the gear's cog in the middle of its square by its
 pixels, and `covers_hold_their_names`). Under it, YOUR LIBRARY: every game's square cover, five to a row,
 the second row peeking in at 16:9. A cover (2.5.2, BT-110) is its picture, its name right under it, and its series on
 the bottom edge under a thin rule, with no action word. The series is the catalog's `"series"` (revision 20; read
-since 2.5.2, older launchers skip it; MECHWARRIOR, BATTLETECH POWERHITS, MECHCOMMANDER), else its `"section"`; the
+since 2.5.2, older launchers skip it; MECHWARRIOR, POWERHITS: BATTLETECH (the compilation's own name), MECHCOMMANDER), else its `"section"`; the
 banner's series line is the same. Every cover is as tall as the tallest name needs: the names are laid out at the
 window's real scale, then every cover takes the tallest one's height (`launcher_ui.cpp` `even_covers`), so a long
 name grows them all and never leaves its card. A cover clicked shows its game in the banner; double-clicked, it presses that game's

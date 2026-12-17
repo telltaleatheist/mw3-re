@@ -972,11 +972,13 @@ TEST(sdl_program_launcher_covers_hold_their_names) {
     const auto& B = button.empty() ? std::array<int, 4>{} : button[0].first;
     const auto& L = label.empty() ? std::array<int, 4>{} : label[0].first;
     std::printf("  %s: covers %d high, series %sbanner '%s'\n", name.c_str(), height, said.c_str(), shown.c_str());
-    EXPECT(has(said, catalog == live ? "MECHCOMMANDER; MECHWARRIOR; MECHWARRIOR; MECHWARRIOR; BATTLETECH POWERHITS;"
+    EXPECT(has(said, catalog == live ? "MECHCOMMANDER; MECHWARRIOR; MECHWARRIOR; MECHWARRIOR; POWERHITS: BATTLETECH;"
                                      : "MECHCOMMANDER; BUILT ON MECHWARRIOR 3; BUILT ON MECHWARRIOR 3;"));  // the catalog's series, else its section
     EXPECT(!shown.empty() && !has(shown, "...") && shown.find(' ') == (shown == "SET UP" || shown == "COMING SOON" ? 3u : std::string::npos) &&
            L[0] >= B[0] && L[0] + L[2] <= B[0] + B[2]);
     if (key == "mw1") EXPECT(shown == s.banner);
+    const size_t hs = log.find("header status: ");  // BT-110b: a blocked card's tip is never the header's line
+    EXPECT(hs != std::string::npos && !has(log.substr(hs, log.find('\n', hs) - hs), "Missing"));
     return height;
   };
   int shots = 0, tall = 0;
