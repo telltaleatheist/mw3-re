@@ -205,8 +205,8 @@ game's), `linux_appimage_seconds`, `windows_uninstaller_seconds` (the wait for
 the uninstaller; the 30 s for Inno's copy after it stays); C `bar_setup_share`,
 `bar_speed_seconds`, `bar_starting_seconds`, `bar_waiting_seconds`,
 `log_progress_seconds`; D `window_width`, `window_height`, `vsync`,
-`frames_without_vsync`, `hidden_wake_ms`, `sound_hover_volume`,
-`sound_select_volume`; and (2.1.0) `send_update_counts` (1 or true: a finished install or
+`frames_without_vsync`, `hidden_wake_ms` (`sound_hover_volume` and `sound_select_volume` until 2.5.0,
+which has no sounds: a file that still sets them is read, those two said and ignored); and (2.1.0) `send_update_counts` (1 or true: a finished install or
 update is reported to the site's counts; 0 or false: nothing is sent; docs/launcher.md, Counts).
 Everything marked no or never above stays compiled in.
 

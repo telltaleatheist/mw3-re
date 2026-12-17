@@ -67,7 +67,7 @@ cp build-mac-pkg/mw3launcher "$APP/Contents/MacOS/mw3launcher"
 # The launcher's art (ours, assets/launcher), where SDL's base path is: Resources.
 mkdir -p "$APP/Contents/Resources/assets/launcher/ui"
 cp assets/launcher/ui/* "$APP/Contents/Resources/assets/launcher/ui/"
-cp assets/launcher/*.png assets/launcher/font.ttf assets/launcher/font_body.ttf assets/launcher/click.wav assets/launcher/hover.wav "$APP/Contents/Resources/assets/launcher/"
+cp assets/launcher/*.png assets/launcher/font.ttf assets/launcher/font_body.ttf "$APP/Contents/Resources/assets/launcher/"
 cp assets/launcher/sources.json "$APP/Contents/Resources/assets/launcher/"  # where it looks (docs/launcher.md)
 cp assets/launcher/launcher-settings.json "$APP/Contents/Resources/assets/launcher/"  # its settings' defaults (docs/launcher-config.md)
 

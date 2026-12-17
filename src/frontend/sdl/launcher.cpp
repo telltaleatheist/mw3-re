@@ -188,51 +188,6 @@ const char* const kFindWordsPm =
     "or a folder where it's installed. We copy what the game needs into its own user folder; your disc and any "
     "installed copy are left untouched.";
 
-// The menu's sounds, the launcher's own (b6, 2026-11-26; assets/launcher/README.md): hover.wav on a rollover at 0.7
-// and click.wav on a select, the gains of the main menu's (sounds.zrd's MAINMENU set). Before b6 they were the game's
-// own sfx_button2 and sfx_button6, read from the install's sound archive.
-// Both on one logical device (2026-11-27): two opened on the default output each, and SDL before 3.4.14 broke its
-// list of them when that default changed (a new output chosen), which crashed SDL_Quit at the launcher's exit
-// (SDL 5e53f67155; docs/launcher.md, Sounds).
-struct Sounds {
-  enum { kRollover, kSelect };
-  SDL_AudioDeviceID device = 0;
-  SDL_AudioStream* stream[2] = {};
-  Uint8* audio[2] = {};
-  Uint32 len[2] = {};
-  ~Sounds() {
-    for (int i = 0; i < 2; ++i) {
-      if (stream[i]) SDL_DestroyAudioStream(stream[i]);
-      SDL_free(audio[i]);
-    }
-    if (device) SDL_CloseAudioDevice(device);
-  }
-  bool load(const std::string& dir) {
-    static const char* const kFiles[2] = {"hover.wav", "click.wav"};
-    const float kGain[2] = {static_cast<float>(settings::get(settings::kHoverGain)), static_cast<float>(settings::get(settings::kSelectGain))};
-    int got = 0;
-    if (dir.empty() || !(device = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, nullptr))) return false;
-    SDL_AudioSpec out{};
-    SDL_GetAudioDeviceFormat(device, &out, nullptr);
-    for (int i = 0; i < 2; ++i) {
-      SDL_AudioSpec spec{};
-      if (!SDL_LoadWAV((fs::path(dir) / kFiles[i]).string().c_str(), &spec, &audio[i], &len[i])) continue;
-      stream[i] = SDL_CreateAudioStream(&spec, &out);
-      if (stream[i] && !SDL_BindAudioStream(device, stream[i])) SDL_DestroyAudioStream(stream[i]), stream[i] = nullptr;
-      // MW3_LAUNCHER_MUTE (checks): loaded and played at no volume.
-      if (stream[i]) SDL_SetAudioStreamGain(stream[i], SDL_getenv("MW3_LAUNCHER_MUTE") ? 0.0f : kGain[i]), ++got;
-    }
-    if (!got) SDL_CloseAudioDevice(device), device = 0;
-    if (got) std::printf("mw3: launcher: the menu's sounds from %s (%d of 2)\n", dir.c_str(), got);
-    return got > 0;
-  }
-  void play(int i) {
-    if (!stream[i]) return;
-    SDL_ClearAudioStream(stream[i]);
-    SDL_PutAudioStreamData(stream[i], audio[i], static_cast<int>(len[i]));
-  }
-};
-
 // ---- the screens ----
 
 struct Button {
@@ -930,8 +885,6 @@ class Launcher {
   bool lacks_music_ = false, lacks_movies_ = false;
   LauncherChoice choice_;
   bool done_ = false;
-  Sounds sounds_;
-  bool sounds_on_ = false, sounds_tried_ = false;  // loaded with the first screen
 };
 
 namespace {
@@ -3318,10 +3271,6 @@ void Launcher::layout() {
     first_focus = static_cast<int>(buttons_.size()) - 1;
     add(kBack, "go", "BACK");
   };
-  if (sounds_on_ && !sounds_tried_) {  // the first screen's
-    sounds_tried_ = true;
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO)) sounds_.load(assets_dir());
-  }
   switch (screen_) {
     case kMain: {
       // The cards (2026-11-20, docs/launcher.md, The cards), one a family since 2026-11-22 (the mockups'
@@ -3989,10 +3938,13 @@ UiModel Launcher::model() {
   m.heading = kLauncherTitle, m.head = screen_ == kMain ? "main" : "launcher";
   if (game >= 0 && (o_.setup_only || o_.pm)) {
     const upgrades::update::CatalogGame& e = upgrades::update::catalog_game(upgrades::update::game_at(game));
-    m.head = "game", m.heading = e.heading, m.badge = e.cover.empty() ? std::string() : e.cover + "?64";
+    m.head = "game", m.heading = e.heading, m.badge = e.cover.empty() ? std::string() : e.cover + "?64";  // its cover, never its badge (2.5.0)
     m.heading_kind = text_.width(m.heading, 36) > 520 ? "own long" : "own";  // the longer titles kept off the hazard stripes
   } else if (game >= 0) {
     m.game = header_name(game), m.heading_kind = "with";
+    // Its cover in the emblem's place (2.5.0, BT-105); a catalog without covers keeps the emblem.
+    const upgrades::update::CatalogGame& e = upgrades::update::catalog_game(upgrades::update::game_at(game));
+    if (!e.cover.empty()) m.badge = e.cover + "?66";
   }
   auto upper = [](std::string n) {
     for (char& ch : n) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
@@ -4952,7 +4904,6 @@ void Launcher::found_plate(const std::string& path, const std::string& words) {
 void Launcher::activate(int id) {
   const int count = upgrades::update::game_count();
   if (id >= kCover && id < kCover + count) {  // a cover (2.5.0, BT-102): its game shown in the banner, the focus kept on it
-    sounds_.play(Sounds::kSelect);
     const bool focused = focus_ >= 0, hot = hot_ >= 0;
     picked_ = upgrades::update::game_info(upgrades::update::game_at(id - kCover)).key;
     layout();
@@ -4966,14 +4917,12 @@ void Launcher::activate(int id) {
     return;
   }
   if (id >= kFixGet && id < kFixGet + count) {  // GET <GAME>: the needs question of the card it blocks
-    sounds_.play(Sounds::kSelect);
     for (int g = 0; g < count; ++g)
       if (blocked(g).id == id) return void(ask_needs(g, true));
     return install_game(id - kFixGet);
   }
-  if (id >= kFixSetUp && id < kFixSetUp + count) return sounds_.play(Sounds::kSelect), open_files(id - kFixSetUp);
+  if (id >= kFixSetUp && id < kFixSetUp + count) return open_files(id - kFixSetUp);
   if (id >= kFixFiles && id < kFixFiles + count) {  // GET GAME FILES: downloaded now on its card; after a failure, its files screen
-    sounds_.play(Sounds::kSelect);
     const int g = id - kFixFiles;
     if (!original_failed_[g].empty() || !can_fetch_original(g)) return open_files(g);
     original_state_changed(g), original_auto_ = true;
@@ -4981,7 +4930,6 @@ void Launcher::activate(int id) {
     return;
   }
   if (id == kGetOriginal) {  // the files screen's DOWNLOAD THE GAME FILES / RETRY: on the work screen
-    sounds_.play(Sounds::kSelect);
     const int g = setup_game();
     if (g < 0) return;
     original_state_changed(g), original_auto_ = false, status_.clear();
@@ -4989,7 +4937,6 @@ void Launcher::activate(int id) {
     return;
   }
   if (id >= kUpdateTick && id < kUpdateTick + static_cast<int>(upd_rows_.size()) && upd_box_ == kAskBox) {  // a row ticked or not
-    sounds_.play(Sounds::kSelect);
     UpdateRow& r = upd_rows_[id - kUpdateTick];
     if (r.running) return;
     r.ticked = !r.ticked, upd_focus_ = id;
@@ -4999,14 +4946,12 @@ void Launcher::activate(int id) {
   if (id >= kGameInstall && id < kGameInstall + upgrades::update::game_count()) return install_game(id - kGameInstall);
   if (id >= kGameUpdate && id < kGameUpdate + upgrades::update::game_count()) return install_game(id - kGameUpdate);
   if (id >= kKitPlay && id < kKitPlay + upgrades::update::game_count()) {
-    sounds_.play(Sounds::kSelect);
     files_pm_ = false;
     if (gone(id - kKitPlay)) return layout();
     return run_kit(id - kKitPlay);
   }
-  if (id >= kGear && id < kGear + upgrades::update::game_count()) return sounds_.play(Sounds::kSelect), open_game_page(id - kGear);
+  if (id >= kGear && id < kGear + upgrades::update::game_count()) return open_game_page(id - kGear);
   if (screen_ == kGamePage) {  // its page (Escape is BACK; on the confirm, KEEP IT)
-    sounds_.play(Sounds::kSelect);
     if (id == kBack && page_confirm_) id = kUninstallBack;
     switch (id) {
       case kBack: screen_ = kMain, status_.clear(); return layout();
@@ -5025,12 +4970,10 @@ void Launcher::activate(int id) {
     }
   }
   if (id >= kCopy && id < kCopy + static_cast<int>(copies_.size()) && id < kCopy + kCopyRows) {  // a copy from GAME FILES' list
-    sounds_.play(Sounds::kSelect);
     const Copy& c = copies_[id - kCopy];
     if (c.in_use) return;
     return look_at(c.path);  // "Use these game files?", then copied in as any find
   }
-  sounds_.play(Sounds::kSelect);
   static const SDL_DialogFileFilter kZip[] = {{"The 1.2 patch (.zip, .exe)", "zip;exe"}, {"All files", "*"}};
   switch (id) {
     case kMw3:
@@ -5341,7 +5284,6 @@ void Launcher::nav(int action) {
     }
     focus_ = f;
     if (f >= 0) sync_ui(), ui_.into_view(f);  // a panel scrolled out of the list comes into it
-    if (f >= 0) sounds_.play(Sounds::kRollover);
   } else if (action == 2 && at >= 0 && at < n && buttons_[at].enabled) {
     activate(buttons_[at].id);
   } else if (action == 3) {
@@ -5438,7 +5380,6 @@ LauncherChoice Launcher::run() {
   self_count_try(!catalog_asking_);  // the catalog in use names counts now, or no fetch will come
   std::printf("mw3: launcher: art %.0f ms, font %.0f ms, the statuses and the install search %.0f ms\n", ms(t0, t_art),
               ms(t_art, t_font), ms(t_font, t_install));
-  sounds_on_ = o_.sound && !shot;
   // The first start's notes (no install= in mw3.cfg yet: PLAY saves one),
   // on their own screen before the main one; logged on every start.
   notes_refresh();
@@ -5629,7 +5570,6 @@ LauncherChoice Launcher::run() {
         const int h = ui_.over();
         if (h != hot_) {
           hot_ = h, focus_ = -1;
-          if (h >= 0 && buttons_[h].enabled) sounds_.play(Sounds::kRollover);
         }
       } else if (e.type == SDL_EVENT_WINDOW_MOUSE_LEAVE) {
         ui_.mouse_leave();

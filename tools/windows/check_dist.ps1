@@ -27,11 +27,8 @@ foreach ($folder in $folders) {
 }
 # Our free fonts are the only .ttf a package may hold (assets\launcher); the game's are not.
 $ours = 'font.ttf', 'font_body.ttf'
-# The launcher's own menu sounds (generated: assets\launcher\README.md), the only .wav a package may hold.
-$ourWavs = (Join-Path (Resolve-Path -LiteralPath $Dist).Path 'assets\launcher\click.wav'), (Join-Path (Resolve-Path -LiteralPath $Dist).Path 'assets\launcher\hover.wav')
-# By the full path: package.cmd passes the folder relative, the files come back absolute.
+# No .wav at all: the launcher has no sounds (2.5.0).
 $game = Get-ChildItem -LiteralPath $Dist -Recurse -File |
-  Where-Object { $_.FullName -notin $ourWavs } |
   Where-Object { $_.Extension -in '.zbd', '.avi', '.fmv', '.m1v', '.zrd', '.wav', '.ogg', '.flac' -or $_.Name -ieq 'mech3.exe' -or
                  ($_.Extension -ieq '.ttf' -and $_.Name -cnotin $ours) }
 # Where the launcher looks (docs\launcher.md): without it, only the built-in copy.

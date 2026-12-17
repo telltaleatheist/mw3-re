@@ -533,7 +533,7 @@ TEST(sdl_program_launcher_screens) {
                   text.find(s.says) != std::string::npos);
       if (c) SDL_DestroySurface(c);
     }
-    EXPECT(img && img->w == 854 && img->h == 480 && lit > n / 5);  // 16:9 (2026-11-08): more dark sky, 24% lit at least
+    EXPECT(img && img->w == 854 && img->h == 480 && lit > n / 25);  // 16:9; a flat dark ground since 2.5.0 (no stars): 4% lit at least
     EXPECT(text.find(s.says) != std::string::npos);
     EXPECT(text.find(s.hover) != std::string::npos && edge);
     // The setup screens name the game they set up, not the launcher (2026-11-22: the kit names no game); the cards keep its title.
@@ -2086,7 +2086,7 @@ TEST(sdl_program_launcher_takes_only_a_signed_catalog) {
   // .sig asked with no-cache headers.
   fs::remove(src("b"), ec), fs::remove(src("c"), ec), fs::remove(src("d"), ec);
   fs::create_directories(dir + "/src/art", ec);
-  const std::string good_png = std::string(MW3_ASSETS_FOR_TESTS) + "/launcher/badge_mw3.png", other_png = std::string(MW3_ASSETS_FOR_TESTS) + "/launcher/badge_pm.png";
+  const std::string good_png = std::string(MW3_ASSETS_FOR_TESTS) + "/launcher/cover_mw3.png", other_png = std::string(MW3_ASSETS_FOR_TESTS) + "/launcher/cover_pm.png";
   const std::string good_sum = rekit::sha256_path_hex(good_png);
   const auto put_badge = [&](int revision, const std::string& sum) {
     put("a", revision, {});
@@ -3117,39 +3117,29 @@ TEST(sdl_program_launcher_shows_the_games_status) {
          !has(r.log, "no first frame from the game after") && has(r.log, "the launcher stays open"));
 }
 
-// The launcher's sounds (lead's launcher list, item 4; docs/launcher.md): its own rollover and select since b6
-// (assets/launcher's hover.wav and click.wav, 2026-11-26; before, the game's sfx_button2 and sfx_button6 from the
-// install's sound archive), with no install found. Skipped where the machine has no audio device.
-TEST(sdl_program_launcher_plays_the_menus_sounds) {
-  if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return;
-  const bool device = SDL_GetNumAudioDrivers() > 0 && std::string(SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "") != "dummy";
-  SDL_QuitSubSystem(SDL_INIT_AUDIO);
-  if (!device) return;
-  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_sounds";
+// The launcher has no sounds (2.5.0, BT-105: its hover.wav and click.wav, made by a sound model, are gone): run
+// without --nosound, it plays and loads nothing, and carries no .wav.
+TEST(sdl_program_launcher_has_no_sounds) {
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_no_sounds";
   std::error_code ec;
   std::filesystem::remove_all(dir, ec);
   std::filesystem::create_directories(dir + "/wd", ec);
-  const std::string log = dir + "/sounds.log";
-  setenv("MW3_LAUNCHER_MUTE", "1", 1);  // played at no volume (the machine may be streaming)
+  const std::string log = dir + "/launcher.log";
   setenv("MW3_LAUNCHER_FRAMES", "5", 1);
-  setenv("MW3_FIND_INSTALL", "1", 1);  // no game files: the sounds need none
-  const std::string home_was = std::getenv("HOME") ? std::getenv("HOME") : "";
-  std::filesystem::create_directories(dir + "/home", ec);
-  setenv("HOME", (dir + "/home").c_str(), 1);  // nothing of this computer's for a search to find
+  setenv("SDL_AUDIO_DRIVER", "dummy", 1);
   const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--window", "640x480", "--hidden"}, log);
-  setenv("HOME", home_was.c_str(), 1);
-  unsetenv("MW3_FIND_INSTALL");
   unsetenv("MW3_LAUNCHER_FRAMES");
-  unsetenv("MW3_LAUNCHER_MUTE");
+  unsetenv("SDL_AUDIO_DRIVER");
   int status = 0;
   EXPECT(pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
   std::ifstream f(log);
   const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-  const size_t at = text.find("the menu's sounds from ");
-  std::printf("launcher sounds: %s\n", at == std::string::npos ? "none" : text.substr(at, text.find('\n', at) - at).c_str());
-  const size_t eol = at == std::string::npos ? at : text.find('\n', at);
-  EXPECT(at != std::string::npos && text.substr(at, eol - at).find("assets/launcher (2 of 2)") != std::string::npos);
-  EXPECT(text.find("Found MechWarrior 3 at") == std::string::npos);  // and no game files were found
+  EXPECT(text.find("sounds from") == std::string::npos && text.find("launcher: font ") != std::string::npos);
+  int wavs = 0;
+  for (const auto& e : std::filesystem::directory_iterator(std::string(MW3_ASSETS_FOR_TESTS) + "/launcher", ec))
+    wavs += e.path().extension() == ".wav";
+  std::printf("  .wav files in assets/launcher: %d\n", wavs);
+  EXPECT(wavs == 0);
 }
 
 
@@ -5755,7 +5745,7 @@ TEST(launcher_settings_shipped_file_is_the_table) {
   // Today's values, as launcher-config.md lists them.
   EXPECT(st::get(st::kCatalogEveryHours) == 4 && st::get(st::kReleasesCount) == 20 && st::get(st::kUpdateCount) == 40 &&
          st::get(st::kSlowBytesPerSecond) == 1024 && st::get(st::kWindowWidth) == 1280 && st::get(st::kWindowHeight) == 720 &&
-         st::get(st::kSetupShare) == 0.15 && st::get(st::kHoverGain) == 0.7 && sdlfe::job::Job::stall() == 10);
+         st::get(st::kSetupShare) == 0.15 && sdlfe::job::Job::stall() == 10);
   // The slow-source switch: re-setup-kit's names and defaults (rekit/settings.h), so a game's download and ours agree.
   EXPECT(st::get(st::kSwitchAfterSeconds) == 60 && st::get(st::kSwitchWindowSeconds) == 30 && st::get(st::kSwitchBytesPerSecond) == 262144 &&
          st::get(st::kSwitchMaxSeconds) == 1200);
@@ -5771,7 +5761,7 @@ TEST(launcher_settings_clamp_and_fall_back) {
   st::reset();
   std::vector<std::string> l;
   st::apply(R"({"version": 1, "_note": "skipped", "catalog_every_hours": 1, "releases_count": 500, "bar_setup_share": -2,
-                "download_connect_seconds": 30.6, "vsync": false, "sound_hover_volume": "loud", "catalog_url": "https://x.example",
+                "download_connect_seconds": 30.6, "vsync": false, "hidden_wake_ms": "fast", "sound_hover_volume": 0.5, "catalog_url": "https://x.example",
                 "signing_keys": ["k"], "https_only": false, "window_width": 1e9})",
             "mine", &l);
   for (const std::string& s : l) std::printf("  %s\n", s.c_str());
@@ -5780,7 +5770,8 @@ TEST(launcher_settings_clamp_and_fall_back) {
   EXPECT(st::get(st::kSetupShare) == 0 && said(l, "bar_setup_share -2 is outside 0 to 0.5: 0 used"));
   EXPECT(st::get(st::kConnectSeconds) == 31 && said(l, "download_connect_seconds 30.6 is a whole number: 31 used"));
   EXPECT(st::get(st::kVsync) == 0);
-  EXPECT(st::get(st::kHoverGain) == 0.7 && said(l, "sound_hover_volume is not a number: 0.7 used"));
+  EXPECT(st::get(st::kHiddenWakeMs) == 100 && said(l, "hidden_wake_ms is not a number: 100 used"));
+  EXPECT(said(l, "sound_hover_volume is not a setting: ignored"));  // a 2.4 file's sound volume (2.5.0 has no sounds)
   EXPECT(st::get(st::kWindowWidth) == 7680);
   EXPECT(said(l, "catalog_url is not a setting: ignored") && said(l, "signing_keys is not a setting: ignored") &&
          said(l, "https_only is not a setting: ignored") && !said(l, "_note") && said(l, "mine: 6 read"));

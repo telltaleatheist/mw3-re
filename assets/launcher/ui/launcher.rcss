@@ -5,19 +5,12 @@ body {
   width: 100%; height: 100%; overflow: hidden;
   font-family: title; font-size: 13dp; line-height: 1.4; color: #e4e6e8;
   font-effect: shadow(1px 2px #000);
+  background: #0b0e12;  /* a flat dark ground (2.5.0, BT-105: the drifting stars, a generated picture, are gone) */
 }
 div, p, btn, fit { display: block; }
 img { display: block; }
 p { margin: 0; }
 @media (min-resolution: 1.6x) { body { font-effect: shadow(2px 3px #000); } }
-
-/* the drifting stars: two copies of the picture side by side, one picture's width every 320 s */
-.stars {
-  position: absolute; left: 0; top: 0; width: 800vh; height: 100vh; display: flex;
-  animation: 320s linear infinite drift;
-}
-.stars img { width: 50%; height: 100%; flex: none; }
-@keyframes drift { from { transform: translateX(0px); } to { transform: translateX(-50%); } }
 
 /* ---- the games (2.5.0, BT-102: docs/launcher.md, The covers) ---- */
 /* the top bar (the emblem, the name, the status, CHECK FOR UPDATES and QUIT), then the list: the picked game's banner,
@@ -161,16 +154,14 @@ btn.seg.off .divider { background: #5a616a; }
 
 /* ---- every other screen ---- */
 #page { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
-.band { position: absolute; left: 0; right: 0; overflow: hidden; clip: always; background: #08080c; }
+/* the header's and the footer's flat panels, an amber rule at their inner edge (2.5.0: no steel picture) */
+.band { position: absolute; left: 0; right: 0; background: #12161b; }
 .band.top { top: 0; height: 97dp; border-bottom: 1dp #ffb040; }
 .band.bottom { bottom: 0; height: 49dp; border-top: 1dp #ffb040; }
-.band img { position: absolute; width: 960dp; min-width: 112%; height: 240dp; image-color: #bebebe; }
-.band.top img { top: -40dp; left: 0; }
-.band.bottom img { top: -151dp; left: -100dp; }
 #head { position: absolute; top: 0; left: 0; right: 0; height: 96dp; display: flex; align-items: center; justify-content: center; }
 #head .emblem { width: 72dp; height: 72dp; }
 #head .emblem.small { width: 66dp; height: 66dp; margin: 0 2dp; }
-#head .emblem.badge { width: 64dp; height: 64dp; }
+#head .emblem.cover { width: 64dp; height: 64dp; border: 1dp #29313b; }
 #head .names { margin-left: 12dp; position: relative; }
 #head .name { font-size: 40dp; line-height: 48dp; }
 #head .names.with .name { font-size: 38dp; line-height: 44dp; }

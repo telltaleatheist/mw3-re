@@ -9,7 +9,6 @@
   <link type="text/rcss" href="launcher.rcss"/>
 </head>
 <body data-model="launcher">
-  <div class="stars" data-if="screen != 'main'"><img src="bg_stars.png"/><img src="bg_stars.png"/></div>
 
   <!-- The games (2.5.0, BT-102): the picked game's banner, then every game's cover, five to a row, scrolling -->
   <div id="main" data-if="screen == 'main'">
@@ -65,12 +64,13 @@
 
   <!-- Every other screen: the steel bands, the header, its part below -->
   <div id="page" data-if="screen != 'main'">
-    <div class="band top"><img src="bg_metal.png"/></div>
-    <div class="band bottom"><img src="bg_metal.png"/></div>
+    <div class="band top"/>
+    <div class="band bottom"/>
     <div id="head">
       <img class="emblem" data-if="head == 'launcher' &amp;&amp; game == ''" src="emblem.png?72"/>
-      <img class="emblem small" data-if="head == 'launcher' &amp;&amp; game != ''" src="emblem.png?66"/>
-      <img class="emblem badge" data-if="head == 'game' &amp;&amp; badge != ''" data-attr-src="badge"/>
+      <img class="emblem small" data-if="head == 'launcher' &amp;&amp; game != '' &amp;&amp; badge == ''" src="emblem.png?66"/>
+      <img class="emblem small cover" data-if="head == 'launcher' &amp;&amp; game != '' &amp;&amp; badge != ''" data-attr-src="badge"/>
+      <img class="emblem cover" data-if="head == 'game' &amp;&amp; badge != ''" data-attr-src="badge"/>
       <div data-attr-class="'names ' + heading_kind">
         <div class="name">{{heading}}</div>
         <div class="game" data-if="game != ''">{{game}}</div>

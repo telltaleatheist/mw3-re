@@ -24,7 +24,7 @@ struct LauncherOptions {
   std::string cfg_mw1_game;               // mw3.cfg's mw1_game= (MechWarrior 1989's folder)
   std::vector<std::string> more_installs;  // a development build's copy
   bool fullscreen = false;  // windowed (launcher_main.cpp: macOS Game Mode)
-  bool sound = true;  // the main menu's rollover and select sounds from the install (off with --nosound)
+  bool sound = true;  // off with --nosound: passed on to the games (the launcher has no sounds since 2.5.0)
   int win_w = 1280, win_h = 720;  // 16:9, as the canvas; the settings' at the start when --window gave none
   bool window_given = false;      // --window WxH
   // The window's size from the program's --window, when one was given: else

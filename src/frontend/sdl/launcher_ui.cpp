@@ -69,7 +69,7 @@ SDL_Surface* picture(const std::string& dir, const std::string& name) {
   SDL_Surface* s = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_ARGB8888);
   SDL_DestroySurface(raw);
   if (!s) return nullptr;
-  if (name == "emblem.png" || (name.rfind("badge_", 0) == 0 && !has_alpha(s))) return cut_out(s, 24, true);
+  if (name.rfind("badge_", 0) == 0 && !has_alpha(s)) return cut_out(s, 24, true);  // an older catalog's badge (fetched art)
   return s;
 }
 

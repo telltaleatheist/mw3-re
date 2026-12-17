@@ -50,8 +50,6 @@ enum Id {
   kVsync,                 // 1 on, 0 off
   kFramesWithoutVsync,    // the timed sleep's frames a second
   kHiddenWakeMs,          // covered, minimized or behind a game: woken this often
-  kHoverGain,             // the menu's rollover sound, 0 to 1
-  kSelectGain,            // its select sound
   kSendUpdateCounts,      // a finished install or update reported to the site's counts (2.1.0; installs 2.4.0; 1 on, 0 off)
   kCount
 };

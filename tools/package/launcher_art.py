@@ -142,13 +142,6 @@ def main():
             if not f.is_file() or f.read_bytes() != data:
                 f.write_bytes(data)
                 print(f'launcher_art: {f.relative_to(REPO)} written ({len(data) // 1024} KB)')
-    # The banner's fade (drawn, not a screenshot): white, its alpha rising left to right; the stylesheet tints it.
-    fade = Image.new('RGBA', (256, 1))
-    fade.putdata([(255, 255, 255, x) for x in range(256)])
-    data = png(fade)
-    if not (CARRIED / 'fade.png').is_file() or (CARRIED / 'fade.png').read_bytes() != data:
-        (CARRIED / 'fade.png').write_bytes(data)
-        print('launcher_art: assets/launcher/fade.png written')
     (ART / 'PROVENANCE.json').write_text(json.dumps({'images': provenance}, indent=2) + '\n', newline='\n')
     print(f'launcher_art: {len(out)} files, catalog/art/PROVENANCE.json')
 

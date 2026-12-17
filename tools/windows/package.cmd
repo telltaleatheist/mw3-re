@@ -53,15 +53,12 @@ for /d %%d in ("%VCToolsRedistDir%x64\Microsoft.VC*.CRT") do (
 
 rem The read-me, the notices, and each library's own licence files.
 copy /y tools\windows\dist\README.txt "%DIST%\" >nul || exit /b 1
-rem The launcher's art (ours, assets/launcher: generated, with its prompts).
+rem The launcher's art (assets/launcher/README.md: drawn by code or cut from our screenshots).
 mkdir "%DIST%\assets\launcher\ui"
 copy /y assets\launcher\ui\* "%DIST%\assets\launcher\ui\" >nul || exit /b 1
 copy /y assets\launcher\*.png "%DIST%\assets\launcher\" >nul || exit /b 1
 copy /y assets\launcher\font.ttf "%DIST%\assets\launcher\" >nul || exit /b 1
 copy /y assets\launcher\font_body.ttf "%DIST%\assets\launcher\" >nul || exit /b 1
-rem The menu's two sounds (ours: assets\launcher\README.md).
-copy /y assets\launcher\click.wav "%DIST%\assets\launcher\" >nul || exit /b 1
-copy /y assets\launcher\hover.wav "%DIST%\assets\launcher\" >nul || exit /b 1
 rem Where the launcher looks (docs\launcher.md): the catalog's addresses and the signing keys.
 copy /y assets\launcher\sources.json "%DIST%\assets\launcher\" >nul || exit /b 1
 copy /y assets\launcher\launcher-settings.json "%DIST%\assets\launcher\" >nul || exit /b 1

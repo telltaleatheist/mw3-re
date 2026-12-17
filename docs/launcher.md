@@ -510,7 +510,7 @@ that port; mech1-re credits it). The cards' tabs are gone (an old `tab_<card>=` 
   game never takes its section's heading with it. The words are data: renamed
   or moved by a catalog revision, no launcher release. Launchers before 1.9.1
   ignore the field (a plain list). The log says "section <TITLE>".
-- Sounds (2026-11-27): hover.wav and click.wav play through one logical
+- Sounds (2026-11-27; removed in 2.5.0, BT-105, with the files: the launcher has no sounds): hover.wav and click.wav play through one logical
   device on the default output, each its own stream bound to it. Before, each
   opened its own (`SDL_OpenAudioDeviceStream` twice), and SDL 3.4.12 broke its
   list of logical devices when the default output changed with more than one
