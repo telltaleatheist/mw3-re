@@ -451,11 +451,12 @@ button as the banner shows it (nothing when that button is off). Only the banner
 picks a game first when it names one not shown ("picked <key> for <name>" in the log).
 
 **The featured game.** The catalog's `"featured"` (read since 2.5.0; older launchers skip it): a list of
-`{"key", "until"}`, the website's shape. The first entry whose game is shown and whose `until` (YYYY-MM-DD, its last
-day included, the computer's own date) has not passed is featured: shown in the banner at start, its cover first with
+`{"key", "until"}`, the website's shape. The first entry whose game is shown and whose `until` (YYYY-MM-DD,
+inclusive, the player's local date; no `until`, always) has not passed is featured: shown in the banner at start, its cover first with
 a FEATURED tag, its banner tagged NEW RELEASE (an entry with an end date) or FEATURED (one without). None: the first game.
 A bad list refuses the built-in catalog and is left out of a fetched one. Logs: `featured <key>`, `banner <key>`.
-MW3_TODAY (checks) sets the date.
+MW3_TODAY (checks) sets the date. The website reads `until` the same way (inclusive, its own date in US Eastern
+time): keep the two together.
 
 **The art.** Covers (384x384) and banners (960x356) are cut from real screenshots of the rebuilds, never generated:
 `tools/package/launcher_art.py` reads `catalog/art-sources.json` (each screenshot's repo, commit, path and SHA-256; a
