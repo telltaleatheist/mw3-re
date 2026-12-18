@@ -14,10 +14,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # A build for players (the package scripts): no path of this machine in the program.
 option(MW3_PACKAGE "Build the launcher for players: its art beside it, no development paths" OFF)
-if(MW3_PACKAGE)
-  # A player's build: the family folder's one-time move from MicroProse (launcher_folder.cpp) happens only here.
-  add_compile_definitions(MW3_PACKAGE_BUILD)
-endif()
 # The version --version, the update check and the Windows version resource give: git's describe on the hub's own
 # tags (v1.5.0 onward, the same line as every launcher released) and the commit count.
 execute_process(COMMAND git describe --tags --match "v[0-9]*" --always --dirty WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
@@ -64,42 +60,6 @@ else()
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-# The games catalog (docs/launcher-split.md b0): src/upgrades/update/games.json built into the launcher as text,
-# written again when the file changes (a configure re-run). One raw literal: MSVC takes up to 16380 bytes in one.
-set(MW3_CATALOG_JSON ${CMAKE_CURRENT_SOURCE_DIR}/src/upgrades/update/games.json)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${MW3_CATALOG_JSON})
-file(READ ${MW3_CATALOG_JSON} MW3_CATALOG_TEXT)
-string(LENGTH "${MW3_CATALOG_TEXT}" MW3_CATALOG_SIZE)
-if(MW3_CATALOG_SIZE GREATER 16000 OR MW3_CATALOG_TEXT MATCHES "\\)mw3catalog\"")
-  message(FATAL_ERROR "games.json: ${MW3_CATALOG_SIZE} bytes, or it holds the literal's end: split the literal")
-endif()
-file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/games_catalog.cpp
-     CONTENT "// Written by CMake from src/upgrades/update/games.json: do not edit.\nnamespace upgrades::update {\nextern const char kBuiltinCatalog[];\nconst char kBuiltinCatalog[] = R\"mw3catalog(@MW3_CATALOG_TEXT@)mw3catalog\";\n}  // namespace upgrades::update\n"
-     @ONLY)
-# Where the launcher looks (assets/launcher/sources.json, shipped beside the badges): the same file built in as the
-# last resort, written from it here (docs/launcher.md, Where the launcher looks).
-set(MW3_SOURCES_JSON ${CMAKE_CURRENT_SOURCE_DIR}/assets/launcher/sources.json)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${MW3_SOURCES_JSON})
-file(READ ${MW3_SOURCES_JSON} MW3_SOURCES_TEXT)
-if(MW3_SOURCES_TEXT MATCHES "\\)mw3sources\"")
-  message(FATAL_ERROR "sources.json holds the literal's end")
-endif()
-if(NOT MW3_SOURCES_TEXT MATCHES "\"keys\": \\[[ \t\r\n]*\"[0-9a-fA-F]")
-  message(WARNING "assets/launcher/sources.json lists no signing key: this build takes no fetched catalog (the built-in one only)")
-endif()
-file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/sources_builtin.cpp
-     CONTENT "// Written by CMake from assets/launcher/sources.json: do not edit.\nnamespace upgrades::update {\nextern const char kBuiltinSources[];\nconst char kBuiltinSources[] = R\"mw3sources(@MW3_SOURCES_TEXT@)mw3sources\";\n}  // namespace upgrades::update\n"
-     @ONLY)
-# The update check and the games catalog (src/upgrades/update).
-add_library(mw3update STATIC
-  src/upgrades/update/update.cpp
-  src/upgrades/update/games.cpp
-  src/upgrades/update/whats_new.cpp
-  src/upgrades/update/sources.cpp
-  ${CMAKE_BINARY_DIR}/games_catalog.cpp
-  ${CMAKE_BINARY_DIR}/sources_builtin.cpp)
-target_include_directories(mw3update PUBLIC src)
-
 # The setup kit's archive reader takes libarchive (with zlib and liblzma) when found: the release's are static, from
 # the deps scripts (deps/archive); a development Mac may use Homebrew's (brew install libarchive).
 find_path(LIBARCHIVE_INCLUDE archive.h
@@ -120,6 +80,7 @@ set(REKIT_LIBARCHIVE_LIB "${LIBARCHIVE_LIB}" CACHE FILEPATH "" FORCE)
 if(NOT EXISTS "${CMAKE_SOURCE_DIR}/extern/re-setup-kit/CMakeLists.txt")
   message(FATAL_ERROR "extern/re-setup-kit is empty: run git submodule update --init")
 endif()
+set(REKIT_LAUNCHER ON CACHE BOOL "" FORCE)  # the launcher's code is the kit's module (rekit_launcher, BT-94)
 add_subdirectory(extern/re-setup-kit EXCLUDE_FROM_ALL)
 if(WIN32 AND LIBARCHIVE_LIB MATCHES "\\.(a|lib)$")
   target_link_libraries(rekit PUBLIC bcrypt)  # a static libarchive's BCryptGenRandom
@@ -128,64 +89,22 @@ endif()
 enable_testing()
 
 find_package(SDL3 CONFIG REQUIRED)
-# RmlUi (third_party/rmlui, VERSION.txt): the launcher's screens (docs/launcher.md, How it is drawn); its fonts by
-# FreeType.
-find_package(Freetype REQUIRED)
-file(GLOB_RECURSE rmlui_sources CONFIGURE_DEPENDS third_party/rmlui/Source/Core/*.cpp)
-add_library(mw3rmlui STATIC ${rmlui_sources})
-target_include_directories(mw3rmlui PUBLIC third_party/rmlui/Include)
-target_compile_definitions(mw3rmlui PUBLIC RMLUI_STATIC_LIB PRIVATE RMLUI_FONT_ENGINE_FREETYPE RMLUI_VERSION="6.3")
-target_compile_options(mw3rmlui PRIVATE "$<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w>")
-target_link_libraries(mw3rmlui PRIVATE Freetype::Freetype)
-
-# The launcher's sources, in the program and in its tests.
-set(LAUNCHER_SOURCES
-  src/frontend/sdl/launcher.cpp
-  src/frontend/sdl/launcher_ui.cpp
-  src/frontend/sdl/launcher_own.cpp
-  src/frontend/sdl/launcher_job.cpp
-  src/frontend/sdl/launcher_settings.cpp
-  src/frontend/sdl/launcher_folder.cpp
-  src/frontend/sdl/launcher_pins.cpp
-  src/frontend/sdl/launcher_pick_start.cpp
-  src/frontend/sdl/sdl_update.cpp
-  src/frontend/sdl/sdl_games.cpp
-  src/frontend/sdl/sdl_catalog.cpp
-  src/frontend/sdl/run_log.cpp
-  src/frontend/sdl/crash_report.cpp
-  src/frontend/sdl/log_start.cpp
-  src/frontend/sdl/sdl_child.cpp
-  src/frontend/sdl/sdl_focus.cpp
-  src/frontend/sdl/text_fit.cpp
-  src/frontend/sdl/vulkan_check.cpp)
-add_library(mw3launcherlib STATIC ${LAUNCHER_SOURCES})
-target_include_directories(mw3launcherlib PUBLIC src)
-target_link_libraries(mw3launcherlib PUBLIC mw3rmlui mw3update rekit_sdl SDL3::SDL3)
-if(WIN32)
-  target_link_libraries(mw3launcherlib PUBLIC ole32 uuid shell32)  # launcher_pins' shell links
+# The launcher (docs/launcher.md, The two programs): the kit's launcher module with this family's catalog and sources.
+set(MW3_LAUNCHER_ASSETS "")
+if(NOT MW3_PACKAGE)
+  set(MW3_LAUNCHER_ASSETS ASSETS_DIR "${CMAKE_SOURCE_DIR}/assets")
 endif()
-if(APPLE)
-  target_link_libraries(mw3launcherlib PUBLIC "-framework Foundation" "-framework CoreServices")  # sdl_games' Dock and Finder calls (objc); launcher_pick_start's LaunchServices
+set(MW3_LAUNCHER_PACKAGE "")
+if(MW3_PACKAGE)
+  set(MW3_LAUNCHER_PACKAGE PACKAGE)
 endif()
-# Linux: the lettering's font from the system's when assets/launcher has none (launcher.cpp's font_path), its Latin
-# letters checked through SDL3_ttf. The Mac and Windows name their fonts' paths.
+# The family's settings (assets/launcher/family.json: names, addresses, keys, the MW3_ variables) and its built-in
+# games catalog (src/upgrades/update/games.json), built in as text.
+rekit_add_launcher(mw3launcher FAMILY ${CMAKE_SOURCE_DIR}/assets/launcher/family.json
+                   CATALOG ${CMAKE_SOURCE_DIR}/src/upgrades/update/games.json
+                   VERSION "${MW3_VERSION}" ${MW3_LAUNCHER_ASSETS} ${MW3_LAUNCHER_PACKAGE}
+                   SOURCES ${CMAKE_SOURCE_DIR}/src/battletech_family.cpp)
 find_package(SDL3_ttf CONFIG)
-if(UNIX AND NOT APPLE)
-  target_sources(mw3launcherlib PRIVATE src/frontend/sdl/font_search.cpp)
-  target_link_libraries(mw3launcherlib PUBLIC SDL3_ttf::SDL3_ttf)
-endif()
-target_compile_definitions(mw3launcherlib PRIVATE MW3_VERSION="${MW3_VERSION}")
-if(NOT MW3_PACKAGE)
-  target_compile_definitions(mw3launcherlib PRIVATE MW3_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets")
-endif()
-
-# The launcher (docs/launcher.md, The two programs): the main icon, its own program.
-add_executable(mw3launcher src/frontend/sdl/launcher_main.cpp)
-target_link_libraries(mw3launcher PRIVATE mw3launcherlib)
-target_compile_definitions(mw3launcher PRIVATE MW3_VERSION="${MW3_VERSION}")
-if(NOT MW3_PACKAGE)
-  target_compile_definitions(mw3launcher PRIVATE MW3_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets")
-endif()
 if(WIN32)
   set(MW3_RC_NAME "MW3 Rebuild")
   set(MW3_RC_FILE "mw3launcher.exe")
@@ -214,13 +133,14 @@ add_executable(launchertests
   tests/main.cpp
   tests/test_update.cpp
   tests/test_log_start.cpp
-  tests/launcher/test_launcher.cpp)
+  tests/launcher/test_launcher.cpp
+  $<TARGET_OBJECTS:mw3launcher_family>)
 if(NOT (UNIX AND NOT APPLE))
-  target_sources(launchertests PRIVATE src/frontend/sdl/font_search.cpp)
+  target_sources(launchertests PRIVATE ${REKIT_LAUNCHER_DIR}/src/frontend/sdl/font_search.cpp)
 endif()
 # The kit's test keys (tests/test_keys.h, Monocypher's signer) sign the fixtures; never a real key.
 target_include_directories(launchertests PRIVATE tests extern/re-setup-kit/tests extern/re-setup-kit/third_party)
-target_link_libraries(launchertests PRIVATE mw3launcherlib SDL3_ttf::SDL3_ttf rekit_test_build)  # the kit's test build: never the real /Applications (rekit/test_build.h)
+target_link_libraries(launchertests PRIVATE rekit_launcher SDL3_ttf::SDL3_ttf rekit_test_build)  # the kit's test build: never the real /Applications (rekit/test_build.h)
 target_compile_definitions(launchertests PRIVATE MW3_TEST_TMP_ROOT="${CMAKE_BINARY_DIR}"
                                                  MW3_LAUNCHER_BIN="$<TARGET_FILE:mw3launcher>"
                                                  MW3_ASSETS_FOR_TESTS="${CMAKE_SOURCE_DIR}/assets"

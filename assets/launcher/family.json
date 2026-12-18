@@ -1,0 +1,32 @@
+{
+  "family": 1,
+  "name": "BattleTech",
+  "title": "BATTLETECH",
+  "window_title": "BattleTech",
+  "launcher": "BattleTech launcher",
+  "program": "mw3launcher",
+  "program_words": "mw3launcher (MechWarrior 3 rebuild)",
+  "temp_stem": "MW3-Rebuild-",
+  "user_agent": "MW3-Rebuild-launcher",
+  "env_prefix": "MW3_",
+  "owner_address": "github.com/telltaleatheist",
+  "product": "MechWarrior 3 Rebuild",
+  "app": "MW3 Rebuild",
+  "box_title": "MechWarrior 3",
+  "counts_host": "reverse-engineered.com",
+  "setup_app_id": "5C4ADD42-A118-4624-8CE2-61B0AEDE2BB3",
+  "self_repos": ["mw3-re", "mech3-re"],
+  "self_stems": ["BattleTech-Launcher-", "MW3-Rebuild-"],
+  "sources": {
+    "sources": 1,
+    "catalog": [
+      "https://reverse-engineered.com/launcher/catalog.json",
+      "https://raw.githubusercontent.com/telltaleatheist/mw3-re/main/catalog/games.json",
+      "https://git.owenmorgan.com/telltaleatheist/mw3-re/raw/branch/main/catalog/games.json"
+    ],
+    "keys": ["4e2d26a76ab9f92876ca86aa915b9d61de1ed93b854610be07c70179136bfced"],
+    "unsigned_sums": [
+      "https://api.github.com/repos/telltaleatheist/"
+    ]
+  }
+}

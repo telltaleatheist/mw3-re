@@ -16,7 +16,7 @@ The **File** column is the proposal: **yes** (in the file, clamped to its
 range), **no** (stays compiled in), **never** (trust: compiled in or in signed
 data, see section F).
 
-Paths are `src/frontend/sdl/` unless given in full.
+Paths are `src/frontend/sdl/` in the setup kit's `launcher/` (BT-94) unless given in full.
 
 ## A. Asking our servers and GitHub
 
