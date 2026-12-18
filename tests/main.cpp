@@ -20,6 +20,7 @@
 #include <cstring>
 
 #include "check.h"
+#include "own_home.h"
 #include "platform/pointer_hands_off.h"
 
 namespace check {
@@ -81,6 +82,10 @@ void on_crash(int sig) {
 #endif
 
 int main() {
+  // The real family folders, the record and each game's own user folder, noted before any test runs; a test that
+  // makes, changes or removes anything there fails, naming it (the kit's own_home.h, BT-119). A program running beside
+  // the tests that writes there shows the same way.
+  std::vector<rekit_test::RealPlace> real = rekit_test::watch({"MechWarrior 3", "Pirate's Moon", "MechWarrior 1 Remake"});
   // Ours (MW1's FIXES 30): no test touches the system's pointer, nor do the programs a test starts (they inherit
   // the variable): pointer_hands_off.h.
   platform::set_pointer_hands_off(true);
@@ -146,6 +151,11 @@ int main() {
     if (std::getenv("MW3_TEST_TRACE")) std::fprintf(stderr, "start %s\n", t.name);
     const int before = check::failures;
     t.fn();
+    if (const std::vector<std::string> what = rekit_test::changed(real); !what.empty()) {
+      for (const std::string& w : what) std::printf("  FAILED %s touched a real folder: %s\n", t.name, w.c_str());
+      ++check::failures;
+      for (rekit_test::RealPlace& r : real) r = rekit_test::look(r.path, r.deep);  // each change named once
+    }
     std::printf("%s %s\n", check::failures == before ? "ok  " : "FAIL", t.name);
 #if !defined(_WIN32)
     // Ours: MW3_TEST_FDS=1, the open files after each test (a leak would

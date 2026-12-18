@@ -43,6 +43,15 @@ int unsetenv(const char* name) { return _putenv_s(name, ""); }
 #include <vector>
 
 #include "check.h"
+#include "own_home.h"
+// A test's own user folders (the kit's own_home.h, BT-119): refused, nothing written, unless the kit's resolve inside.
+#define OWN_HOME(var, path)                                                                                       \
+  const rekit_test::UserFolders var(path);                                                                        \
+  if (!var.ok()) {                                                                                                \
+    std::printf("  FAILED %s:%d: %s: nothing written\n", __FILE__, __LINE__, var.why().c_str());                 \
+    ++check::failures;                                                                                            \
+    return;                                                                                                       \
+  }
 #include "rekit/family_root.h"
 #include "rekit/game_folder.h"
 #include "rekit/hash.h"
@@ -6289,6 +6298,7 @@ TEST(sdl_games_finds_a_copy_in_the_family_folder) {
   std::error_code ec;
   const fs::path home = fs::path(MW3_TEST_TMP) / "family_find";
   fs::remove_all(home, ec);
+  OWN_HOME(own, home);
   std::vector<std::pair<std::string, std::string>> was;
   for (const char* n : {"HOME", "XDG_DATA_HOME", "REKIT_APPLICATIONS", "RE_KIT_TEST"}) was.push_back({n, std::getenv(n) ? std::getenv(n) : "\x01"});
   setenv("HOME", home.c_str(), 1), setenv("XDG_DATA_HOME", (home / "share").c_str(), 1);
@@ -6603,6 +6613,7 @@ TEST(launcher_portable_shares_mw3s_portable_folder) {
   std::error_code ec;
   const fs::path top = fs::path(MW3_TEST_TMP) / "portable_launcher", L = top / "BattleTech", mw3 = L / "MechWarrior 3";
   fs::remove_all(top, ec);
+  OWN_HOME(own, top / "own home");  // top / "home" stays unmade: nothing written there
   fs::create_directories(L, ec);
   std::vector<std::pair<std::string, std::string>> was;
   for (const char* n : {"REKIT_PORTABLE_ANY_SYSTEM", "MW3_USUAL_FOLDER", "MW3_GAMES_DIR", "HOME", "XDG_DATA_HOME"})
@@ -6684,7 +6695,9 @@ TEST(launcher_portable_shares_mw3s_portable_folder) {
   std::printf("usual launcher's update of the portable launcher's copy: %s\n", d4.words.c_str());
   EXPECT(d4.ok && fs::is_regular_file(mw3 / rekit::kPortableMark, ec) && rekit::portable_mode(mw3.string()).on &&
          fs::is_regular_file(fs::path(wd) / "mw3launcher.log", ec));
-  EXPECT(!fs::exists(top / "home", ec));  // nothing in the user folders
+  bool own_empty = true;  // the helper's folders hold no file either
+  for (fs::recursive_directory_iterator it(own.home(), ec), end; !ec && it != end; it.increment(ec)) own_empty &= !it->is_regular_file(ec);
+  EXPECT(!fs::exists(top / "home", ec) && own_empty);  // nothing in the user folders
   for (const auto& [n, v] : was) v == "\x01" ? unsetenv(n.c_str()) : setenv(n.c_str(), v.c_str(), 1);
   fs::remove_all(top, ec);
 }
