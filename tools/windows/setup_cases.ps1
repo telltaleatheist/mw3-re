@@ -938,6 +938,9 @@ try {
           New-Item -ItemType Directory -Force (Join-Path $w 'pkg') | Out-Null
           & icacls $w /grant "*${UserSid}:(OI)(CI)M" | Out-Null  # the scratch the standard user writes (made elevated)
           Run-Setup $SetupNew 'ALLUSERS' '' | Out-Null
+          # The stand-in {app} sits under -Work, whose drive may let Authenticated Users modify: Program Files' rules
+          # instead (Administrators and SYSTEM full, Users read and run), so the probe below meets what a player's has.
+          & icacls $NewAll /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
           $exe = Join-Path $NewAll 'mw3launcher.exe'
           $listing = { (Get-ChildItem -LiteralPath $NewAll -Recurse -File -Force | Sort-Object FullName | ForEach-Object { "$($_.FullName) $((Get-FileHash -LiteralPath $_.FullName).Hash)" }) -join "`n" }
           $appBefore = & $listing
