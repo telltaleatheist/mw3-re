@@ -2049,8 +2049,8 @@ program files are replaced.
    and Launch Services right (an application bundle, one path), so the Dock's
    own memory; the rename as its cause is inferred, not seen happening) and
    `sdlfe::install_update`: Windows starts the new Setup and the launcher quits;
-   the Mac attaches the DMG (`hdiutil attach -nobrowse -readonly -noautoopen`
-   on a mount point of our own), swaps its app in for the running one (found
+   the Mac attaches the DMG (`hdiutil attach -nobrowse -readonly -noautoopen`,
+   and `-noverify` since its SHA-256 was checked (BT-98), on a mount point of our own), swaps its app in for the running one (found
    from the executable's path; only an .app with Contents/MacOS/mw3launcher,
    the new one too), detaches; Linux swaps the AppImage in for `$APPIMAGE`
    (only a file *.AppImage). A copy not run from its package (the build, a
@@ -2845,6 +2845,23 @@ and removed when empty; one made just now (another launcher's install), one
 with files in it, or any other name is left alone. Checked by
 `sdl_games_detaches_disk_images_behind_the_install` and
 `sdl_update_installs_the_mac_app`.
+
+**hdiutil's own check skipped for a checked download (BT-98, 2026-12-17).** On a
+file it has not seen before, `hdiutil attach` checks the image's own checksums
+first: 2 to 4 s for Revenge's 62 MB image, every install and update, since each
+download is a new file. A download the launcher has already checked (its SHA-256
+against signed sums, GitHub's sums, or the signed catalog) is attached with
+`-noverify` (`dmg_attach_args`), which takes the attach to about 0.3 s. A disk
+image the player picks (INSTALL FROM A DOWNLOADED FILE) has been checked against
+nothing signed, at most the `SHA256SUMS` they put beside it, so hdiutil still
+checks it. The log says which (`<file> attached without hdiutil's own check` or
+`with hdiutil's own check`). Measured through the launcher at `ulimit -n 256`, with
+a fresh copy of Revenge 1.2.0's image each time, from "Installing" to installed:
+5.00, 4.69 and 5.38 s before, 2.54, 2.42 and 2.49 s after (an update: 5.43,
+4.14 and 5.80 s before, 2.51, 2.53 and 2.48 after). Checked by
+`sdl_dmg_attach_skips_its_check_only_for_a_checked_file` and
+`sdl_program_launcher_installs_either_disk_image_layout` (downloaded: skipped;
+picked: checked).
 
 ## Where a game goes (2026-11-22)
 

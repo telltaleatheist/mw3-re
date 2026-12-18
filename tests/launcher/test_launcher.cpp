@@ -3777,6 +3777,19 @@ TEST(sdl_program_launcher_says_what_vulkan_needs_and_holds_play) {
   EXPECT(said >= 2 && again == 1);                           // at the start, on PLAY and on TRY AGAIN
 }
 
+// A disk image attached read-only and unseen, its own checksum check (2-4 s on a file hdiutil has not seen) skipped
+// only for a file whose SHA-256 the launcher checked against sums it trusts (BT-98); a file the player picked keeps it.
+TEST(sdl_dmg_attach_skips_its_check_only_for_a_checked_file) {
+  const std::vector<std::string> checked = sdlfe::dmg_attach_args("/m", "/f.dmg", true), picked = sdlfe::dmg_attach_args("/m", "/f.dmg", false);
+  auto has_arg = [](const std::vector<std::string>& v, const char* a) { return std::find(v.begin(), v.end(), a) != v.end(); };
+  for (const auto* v : {&checked, &picked}) {
+    EXPECT(v->size() >= 8 && (*v)[0] == "/usr/bin/hdiutil" && (*v)[1] == "attach" && v->back() == "/f.dmg");
+    EXPECT(has_arg(*v, "-nobrowse") && has_arg(*v, "-readonly") && has_arg(*v, "-noautoopen"));
+    EXPECT(v->size() >= 3 && (*v)[v->size() - 3] == "-mountpoint" && (*v)[v->size() - 2] == "/m");
+  }
+  EXPECT(has_arg(checked, "-noverify") && !has_arg(picked, "-noverify") && checked.size() == picked.size() + 1);
+}
+
 // The system's picker blocks while it comes up (about a second on the Mac, 9 s
 // seen on a cold start; docs/launcher.md, The picker's wait): the launcher
 // shows a frame that says so first, then asks. MW3_LAUNCHER_PICKER=cancel
@@ -4571,11 +4584,11 @@ TEST(sdl_update_installs_the_mac_app) {
   // Not our app: refused, nothing changed.
   put(root / "Elsewhere" / "Other.app" / "Contents" / "MacOS" / "other", "theirs");
   setenv("MW3_UPDATE_TARGET", (root / "Elsewhere" / "Other.app").c_str(), 1);
-  sdlfe::Installed in = sdlfe::install_update(dmg);
+  sdlfe::Installed in = sdlfe::install_update(dmg, true);
   EXPECT(!in.ok && in.words.find("cannot replace itself") != std::string::npos && text(root / "Elsewhere" / "Other.app" / "Contents" / "MacOS" / "other") == "theirs");
   // Ours: swapped, detached, the DMG gone, the settings untouched.
   setenv("MW3_UPDATE_TARGET", old_app.c_str(), 1);
-  in = sdlfe::install_update(dmg);
+  in = sdlfe::install_update(dmg, true);
   std::printf("  mac install: %s (restart %s)\n", in.words.c_str(), in.restart.c_str());
   EXPECT(in.ok && text(old_app / "Contents" / "MacOS" / "mw3launcher") == "#!/bin/sh\necho new\n" && fs::exists(old_app / "Contents" / "Info.plist"));
   EXPECT(in.restart == (old_app / "Contents" / "MacOS" / "mw3launcher").string() && !fs::exists(dmg) &&
@@ -4596,7 +4609,7 @@ TEST(sdl_update_installs_the_mac_app) {
   fs::remove_all(root / "dmg-src" / "MW3 Rebuild.app", ec);
   put(root / "dmg-src" / "readme.txt", "no app");
   std::system(make.c_str());
-  in = sdlfe::install_update(dmg);
+  in = sdlfe::install_update(dmg, true);
   EXPECT(!in.ok && in.words.find("holds no MW3 Rebuild app") != std::string::npos && text(old_app / "Contents" / "MacOS" / "mw3launcher") == "#!/bin/sh\necho new\n");
   unsetenv("MW3_UPDATE_TARGET");
   fs::remove_all(root, ec);
@@ -4936,7 +4949,8 @@ TEST(sdl_program_launcher_installs_either_disk_image_layout) {
       fs::create_directories(macos, ec);
       std::ofstream(in + "/BattleTech.app/Contents/Info.plist") << "<plist/>\n";
       std::ofstream(macos + "/btech") << "#!/bin/sh\nif [ \"$1\" = --status ]; then echo '{\"kit\": 1, \"game\": \"btech\", \"version\": \""
-                                       << tag.substr(7) << "\", \"files\": {\"state\": \"ready\"}, \"first_run\": {\"pending\": []}, \"needs\": [], \"setup\": 1}'; fi\nexit 0\n";
+                                       << tag.substr(7) << "\", \"files\": {\"state\": \"ready\"}, \"first_run\": {\"pending\": []}, \"needs\": [], \"setup\": 1}'; fi\nexit 0\n"
+                                       << "# MW3-PROGRAM" << "-VERSION:" << tag << std::string(1, '\0') << "\n";  // INSTALL FROM A FILE reads it
       fs::permissions(macos + "/btech", fs::perms::owner_all);
       if (layout == "folder") std::ofstream(in + "/Beside the app.txt") << "goes with it\n";
     }
@@ -4952,7 +4966,7 @@ TEST(sdl_program_launcher_installs_either_disk_image_layout) {
            "\"browser_download_url\": \"file://" + dir + "/rel/SHA256SUMS-" + tag + "\"}]}";
   };
   // One hidden run pressing btech's INSTALL or UPDATE with `releases` listed; its log.
-  auto run = [&](const std::string& dir, const std::string& releases, const char* log_name) {
+  auto run = [&](const std::string& dir, const std::string& releases, const char* log_name, const std::string& picked = "") {
     for (const char* d : {"/api", "/games", "/wd/music"}) fs::create_directories(dir + d, ec);
     // Its temp on the system's volume, as a player's: macOS refuses a DMG mounted on an external volume's folder.
     const std::string sys_tmp = (fs::temp_directory_path(ec) / ("mw3-dmg-layout-" + std::to_string(getpid()))).string();
@@ -4969,13 +4983,17 @@ TEST(sdl_program_launcher_installs_either_disk_image_layout) {
            "\"badge\": \"badge_mw3.png\", \"min_launcher\": \"1.5.2\"}]}";
     const std::vector<std::pair<std::string, std::string>> env{
         {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_URL", "file://" + dir + "/catalog.json"},
-        {"MW3_LAUNCHER_FRAMES", "600"}, {"MW3_LAUNCHER_GAME_INSTALL", "btech"}, {"MW3_NO_IMPORT", "1"}, {"TMPDIR", sys_tmp}, {"MW3_PM_BIN", ""},
+        {"MW3_LAUNCHER_FRAMES", "600"}, {"MW3_NO_IMPORT", "1"}, {"TMPDIR", sys_tmp}, {"MW3_PM_BIN", ""},
         {"MW3_MW1_BIN", ""}, {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""}};
+    std::vector<std::pair<std::string, std::string>> how{{"MW3_LAUNCHER_GAME_INSTALL", "btech"}};  // INSTALL, or a picked file
+    if (!picked.empty()) how = {{"MW3_LAUNCHER_INSTALL_FILE", "1"}, {"MW3_LAUNCHER_PICKER", "path:" + picked}};
+    for (const auto& [k, v] : how) setenv(k.c_str(), v.c_str(), 1);
     const char* tmp_was = std::getenv("TMPDIR");
     const std::string tmp_keep = tmp_was ? tmp_was : "";
     for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
     const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--window", "640x480", "--nosound", "--hidden"}, dir + "/" + log_name);
     for (const auto& [k, v] : env) unsetenv(k.c_str());
+    for (const auto& [k, v] : how) unsetenv(k.c_str());
     if (tmp_was) setenv("TMPDIR", tmp_keep.c_str(), 1);
     int status = 0;
     EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
@@ -5000,6 +5018,7 @@ TEST(sdl_program_launcher_installs_either_disk_image_layout) {
     const std::vector<fs::path> got = copies(dir);
     std::printf("  %s: %s; %zu copies\n", layout, said(log, "games: btech now").c_str(), got.size());
     EXPECT(has(log, "games: btech now btech-v0.1.0 at ") && !has(log, "Nothing was installed"));
+    EXPECT(has(log, "games: BT-btech-v0.1.0-mac.dmg attached without hdiutil's own check (its SHA-256 checked)\n"));  // BT-98
     EXPECT(got.size() == 1);
     if (got.size() == 1) {  // the app and what goes beside it, never the image's own Read me or its Applications link
       EXPECT(fs::exists(got[0] / "Beside the app.txt", ec) == (std::string(layout) == "folder"));
@@ -5017,13 +5036,29 @@ TEST(sdl_program_launcher_installs_either_disk_image_layout) {
     const std::string record((std::istreambuf_iterator<char>(rf)), std::istreambuf_iterator<char>());
     if (got.size() == 1) EXPECT(has(record, "tag=btech-v0.1.1\n") && fs::exists(got[0] / "Beside the app.txt", ec));
   }
+  {  // a picked image (INSTALL FROM A DOWNLOADED FILE) matching the unsigned SHA256SUMS beside it: hdiutil checks it (BT-98)
+    const std::string dir = base + "/picked";
+    image(dir, "btech-v0.1.0", "root");
+    fs::copy_file(dir + "/rel/SHA256SUMS-btech-v0.1.0", dir + "/rel/SHA256SUMS", ec);  // beside it, as the screen asks: unsigned
+    const std::string log = run(dir, "", "install.log", dir + "/rel/BT-btech-v0.1.0-mac.dmg");
+    std::printf("  picked: %s; %s\n", said(log, "games: BT-btech").c_str(), said(log, "games: btech now").c_str());
+    EXPECT(has(log, "games: BT-btech-v0.1.0-mac.dmg attached with hdiutil's own check (a file not checked against trusted sums)\n"));
+    EXPECT(!has(log, "attached without") && has(log, "games: btech now btech-v0.1.0 at ") && copies(dir).size() == 1);
+    if (!has(log, "games: btech now"))
+      for (size_t at = 0; at < log.size();) {
+        const size_t nl = std::min(log.find('\n', at), log.size());
+        const std::string line = log.substr(at, nl - at);
+        if (has(line, "pick") || has(line, "file") || has(line, "games:") || has(line, "work")) std::printf("    %s\n", line.c_str());
+        at = nl + 1;
+      }
+  }
   {  // no app on it: refused, said, nothing installed
     const std::string dir = base + "/none";
     const std::string log = run(dir, image(dir, "btech-v0.1.0", "none"), "install.log");
     std::printf("  none: %s\n", said(log, "Nothing was installed").c_str());
     EXPECT(has(log, "Nothing was installed: the disk image holds no app.") && copies(dir).empty() && !has(log, "games: btech now"));
   }
-  fs::remove_all(base, ec);
+  if (!check::failures) fs::remove_all(base, ec);
 }
 #endif
 #endif

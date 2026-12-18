@@ -937,7 +937,14 @@ const char* registered_scope() {
 const char* registered_scope() { return nullptr; }
 #endif
 
-Installed install_update(const std::string& download) {
+std::vector<std::string> dmg_attach_args(const std::string& mount, const std::string& file, bool sum_checked) {
+  std::vector<std::string> out{"/usr/bin/hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen"};
+  if (sum_checked) out.push_back("-noverify");
+  for (const std::string& a : {std::string("-mountpoint"), mount, file}) out.push_back(a);
+  return out;
+}
+
+Installed install_update(const std::string& download, bool sum_checked) {
   Installed in;
   std::error_code ec;
   if (!fs::is_regular_file(download, ec)) return in.words = "The downloaded file is gone: nothing was installed.", in;
@@ -979,7 +986,10 @@ Installed install_update(const std::string& download) {
   const fs::path mnt = fs::temp_directory_path(ec) / ("MW3-Rebuild-update-mount-" + unique_part());
   fs::create_directories(mnt, ec);
   std::string said;
-  if (run_tool({"/usr/bin/hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mnt.string(), download}, sdlfe::settings::whole(sdlfe::settings::kDmgMountSeconds), &said) != 0) {
+  const std::vector<std::string> args = dmg_attach_args(mnt.string(), download, sum_checked);
+  std::printf("mw3: launcher: update: %s attached %s\n", fs::path(download).filename().string().c_str(),
+              std::find(args.begin(), args.end(), "-noverify") != args.end() ? "without hdiutil's own check (its SHA-256 checked)" : "with hdiutil's own check");
+  if (run_tool(args, sdlfe::settings::whole(sdlfe::settings::kDmgMountSeconds), &said) != 0) {
     fs::remove(mnt, ec);
     return in.words = "The downloaded disk image could not be opened, so nothing was installed.", in;
   }
