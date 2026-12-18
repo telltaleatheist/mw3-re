@@ -129,6 +129,7 @@ size_t resident_kb() {
 
 #if defined(_WIN32)
 void raise_open_file_limit() {}
+void lower_open_file_limit() {}
 std::string open_files() { return "unknown"; }
 #else
 namespace {
@@ -138,6 +139,12 @@ void raise_open_file_limit() {
   rlimit l{};
   if (getrlimit(RLIMIT_NOFILE, &l) != 0 || l.rlim_cur >= kOpenFiles) return;
   l.rlim_cur = l.rlim_max == RLIM_INFINITY || l.rlim_max > kOpenFiles ? kOpenFiles : l.rlim_max;
+  setrlimit(RLIMIT_NOFILE, &l);
+}
+void lower_open_file_limit() {
+  rlimit l{};
+  if (getrlimit(RLIMIT_NOFILE, &l) != 0 || l.rlim_cur <= kOpenFiles) return;
+  l.rlim_cur = kOpenFiles;
   setrlimit(RLIMIT_NOFILE, &l);
 }
 std::string open_files() {  // asked one by one: with none left to open, /proc cannot be read

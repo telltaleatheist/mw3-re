@@ -36,6 +36,9 @@ size_t resident_kb();
 // The limit on open files raised as far as the system lets a program (Linux's usual 1,024, the Mac's 256 for an app:
 // issue #7, a graphics driver that opens one per allocation). Nothing on Windows.
 void raise_open_file_limit();
+// The launcher's (BT-96): a limit above 10,240 lowered to it. SDL's process start visits every descriptor up to the
+// limit, about 0.17 s at a shell's 1,048,576, and the launcher's starts run one at a time. Nothing on Windows.
+void lower_open_file_limit();
 std::string open_files();  // "83 of 10240", for the log; "unknown" on Windows
 
 }  // namespace sdlfe

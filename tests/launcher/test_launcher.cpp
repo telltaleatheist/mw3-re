@@ -27,6 +27,7 @@
 #include <netinet/in.h>
 #include <spawn.h>
 #include <sys/socket.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -80,6 +81,7 @@ int unsetenv(const char* name) { return _putenv_s(name, ""); }
 #include "upgrades/update/whats_new.h"
 #include <archive.h>
 #include <archive_entry.h>
+#include "frontend/sdl/sdl_child.h"
 #include "frontend/sdl/sdl_update.h"
 #include "frontend/sdl/font_search.h"
 #include "frontend/sdl/launcher.h"
@@ -2550,6 +2552,32 @@ TEST(sdl_program_launcher_uses_the_catalogs_homes) {
   EXPECT(has(c, "catalog: revision 5, fetched") && has(c, "left out: homes[0]: http://releases.reverse-engineered.com/{repo}.json is not https://") &&
          has(c, "catalog: homes: gh, om\n") && has(c, "entry BATTLETECH: "));
   if (!check::failures) fs::remove_all(dir, ec);
+}
+
+// The launcher's open-file limit (BT-96): one above 10,240 lowered to it (SDL's process start visits every descriptor
+// up to the limit), one below left alone. In a child, so this process keeps its own.
+TEST(sdl_launcher_lowers_a_high_open_file_limit) {
+  const auto in_child = [](rlim_t start) {
+    const pid_t pid = fork();
+    if (pid == 0) {
+      rlimit l{};
+      getrlimit(RLIMIT_NOFILE, &l);
+      l.rlim_cur = std::min(start, l.rlim_max);
+      setrlimit(RLIMIT_NOFILE, &l);
+      const rlim_t before = l.rlim_cur;
+      sdlfe::lower_open_file_limit();
+      getrlimit(RLIMIT_NOFILE, &l);
+      _exit(before > 10240 ? (l.rlim_cur == 10240 ? 0 : 1) : (l.rlim_cur == before ? 0 : 2));
+    }
+    int status = 0;
+    return waitpid(pid, &status, 0) == pid && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+  };
+  rlimit l{};
+  getrlimit(RLIMIT_NOFILE, &l);
+  std::printf("  hard limit %llu\n", static_cast<unsigned long long>(l.rlim_max));
+  if (l.rlim_max > 10240) EXPECT(in_child(1048576) == 0);  // a hard limit at or under 10,240: no high case to make
+  else std::printf("  no high case: the hard limit is %llu\n", static_cast<unsigned long long>(l.rlim_max));
+  EXPECT(in_child(256) == 0);
 }
 
 // The start's asks together (BT-96): each game's releases list on its own thread, so a home that never answers (a
