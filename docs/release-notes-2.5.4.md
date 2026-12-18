@@ -23,6 +23,6 @@ Game files on each game's page.
 - **The launcher tells my site, without anything about you, how many people use it and each game.** At each start it
   sends its version, your system and which games you have installed with their versions, plus whether this is its
   first start today, this week and this month; pressing PLAY sends which game and the same three yes-or-no answers.
-  There is no ID, so two reports can't be tied together. What's sent and what's kept is on the privacy page:
-  [link to the privacy page, BT-147]. Under the gear at the top of the launcher, turn off "Send anonymous usage
-  counts" and it sends nothing, install and update counts included.
+  There is no ID, so two reports can't be tied together. What's sent and what's kept is on
+  [the privacy page](https://reverse-engineered.com/privacy/). Under the gear at the top of the launcher, turn off
+  "Send anonymous usage counts" and it sends nothing, install and update counts included.
