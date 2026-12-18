@@ -16,6 +16,8 @@
 # Case 21 (the silent self-update) runs over ssh in an administrator shell: no window is waited on.
 # Case 22 (BT-136, the update at exit) too, its launchers with SDL's dummy video and audio.
 # Case 23 (BT-129) builds 2.5.3's Setup from the checkout's v2.5.3 commit (e7086289f).
+# Case 24 (the normal-user check) runs the launcher of an all-users install under restricted.ps1's token (a standard
+# user's, no account: Administrators deny-only, Medium integrity), on its own desktop, headless.
 #   setup_cases.ps1 -Work <empty scratch folder> -New <package folder: ...\BattleTech-Launcher-<v>-win64\BattleTech>
 #                   -Version <v> [-Cases 1,2,...] [-Mw3Setup <MechWarrior 3 alone's Setup (mech3-re) built with
 #                   /DStem=MW3-alone /DSharedAppId=<$TS below> /DAloneAppId=<-Mw3AppId>> -Mw3AppId <its stand-in>]
@@ -223,7 +225,7 @@ $SetupOld = Build 'old-launcher.iss' "$S\old" @('/DAppVersion=2.2.0-stand-in', "
 $Setup124 = Build 'old-launcher.iss' "$S\old124" @('/DAppVersion=1.2.4-stand-in', "/DDist=$Dist124")
 $SetupAlone = Build 'alone.iss' "$S\alone" @('/DAppVersion=1.8.2-stand-in', "/DDist=$DistAlone", '/DStem=MW3-alone')
 Log "built: $SetupNew, $SetupFail, $SetupOld, $Setup124, $SetupAlone"
-if ($Cases -contains 21 -or $Cases -contains 22) {
+if ($Cases -contains 21 -or $Cases -contains 22 -or $Cases -contains 24) {
   $SetupNext = Build 'new.iss' "$S\next" @('/DAppVersion=9.0.1', "/DDist=$New", "/DLauncherAppId=$TL", "/DSharedAppId=$TS", "/DTwin=$Twin", "/DFamilyRootStandIn=$FamilyRoot")
   Log "built: $SetupNext (case 21's update)"
 }
@@ -847,6 +849,52 @@ try {
             'gone after the new Setup' = $gone
             'the launcher still there' = (Test-Path -LiteralPath (Join-Path $NewMe 'mw3launcher.exe'))
             'break: a Setup without the line keeps it' = (Test-Path -LiteralPath $src) }) '' }
+      24 { Log 'case 24: all users, then the launcher as a standard user (restricted token): it runs from its own folders, cannot write {app}, finds the update and leaves the all-users install alone'
+          . (Join-Path $Here 'restricted.ps1')
+          $UserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          $w = Join-Path $Work 'w24'
+          New-Item -ItemType Directory -Force (Join-Path $w 'pkg') | Out-Null
+          & icacls $w /grant "*${UserSid}:(OI)(CI)M" | Out-Null  # the scratch the standard user writes (made elevated)
+          Run-Setup $SetupNew 'ALLUSERS' '' | Out-Null
+          $exe = Join-Path $NewAll 'mw3launcher.exe'
+          $listing = { (Get-ChildItem -LiteralPath $NewAll -Recurse -File -Force | Sort-Object FullName | ForEach-Object { "$($_.FullName) $((Get-FileHash -LiteralPath $_.FullName).Hash)" }) -join "`n" }
+          $appBefore = & $listing
+          $null = Start-Restricted "$env:windir\System32\whoami.exe" @('/groups', '/fo', 'csv') $w 'whoami' 60
+          $adm = @($RestrictedOut -split "`r?`n" | Where-Object { $_.Contains('S-1-5-32-544') })
+          $tokenOk = ($adm.Count -eq 1 -and $adm[0] -match 'deny only') -and $RestrictedOut.Contains('S-1-16-8192') -and -not $RestrictedOut.Contains('S-1-16-12288')
+          $probe = Join-Path $NewAll 'standard-user-probe.txt'
+          $null = Start-Restricted "$env:windir\System32\cmd.exe" @() $w 'probe-app' 60 ('/c ' + "echo x> `"$probe`"")
+          $noWrite = -not (Test-Path -LiteralPath $probe)
+          if (-not $noWrite) { Remove-Item -LiteralPath $probe -Force }
+          $name = 'BattleTech-Launcher-Setup-9.0.1.exe'
+          Copy-Item $SetupNext (Join-Path $w "pkg\$name")
+          $fx = Update-Fixture $w 'v9.0.1' @($name)
+          $wd = Join-Path $w 'wd'
+          New-Item -ItemType Directory -Force $wd, (Join-Path $w 'api'), (Join-Path $w 'games'), (Join-Path $w 'appdata') | Out-Null
+          foreach ($repo in 'mech3-re', 'mech3-pm-re', 'mech1-remake-re', 'mech1-re', 'inception-re', 'inception-remake-re', 'revenge-re') {
+            [IO.File]::WriteAllText((Join-Path $w "api\$repo.json"), '[]', $Utf8) }
+          $envs = @{ MW3_GAMES_API = (File-Url (Join-Path $w 'api')) + '/{repo}.json'; MW3_GAMES_DIR = (Join-Path $w 'games'); MW3_CATALOG_START = 'none'
+                     MW3_NO_IMPORT = '1'; MW3_COUNTS_TO = 'http://127.0.0.1:9/hit'; APPDATA = (Join-Path $w 'appdata'); REKIT_OWN_TRAFFIC = '1'
+                     MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_APP_ID = $TL; MW3_STAGE_AS_VERSION = '9.0.0'
+                     MW3_LAUNCHER_FRAMES = '300'; MW3_LAUNCHER_FRAMES_HOLD = 'checks,background'; SDL_VIDEO_DRIVER = 'dummy'; SDL_AUDIO_DRIVER = 'dummy' }
+          $saved = @{}
+          foreach ($k in $envs.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k, 'Process'); [Environment]::SetEnvironmentVariable($k, $envs[$k], 'Process') }
+          try { $code = Start-Restricted $exe @('--write-dir', $wd, '--window', '640x480', '--nosound') $w 'launcher' 180 }
+          finally { foreach ($k in $envs.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k], 'Process') } }
+          Start-Sleep -Seconds 5
+          $log = Join-Path $wd 'mw3launcher.log'
+          $text = if (Test-Path -LiteralPath $log) { Get-Content -Raw -Encoding UTF8 -LiteralPath $log } else { '' }
+          $key = "HKLM:\$Uninstall\{$TL}_is1"
+          Expect-All '24 the launcher as a standard user (all users)' ([ordered]@{
+            'the token is a standard user''s (Administrators deny-only, Medium)' = $tokenOk
+            'break: it cannot write a file in {app}' = $noWrite
+            'the launcher ran and quit by itself (0)' = ($code -eq 0)
+            'its log in its write folder' = ($text.Length -gt 0)
+            'the newer launcher found' = $text.Contains('UPDATE AVAILABLE 9.0.1')
+            'not staged, said why' = $text.Contains('not staged: an all-users install')
+            'no Setup started' = -not $text.Contains('Setup started silently at exit')
+            'nothing in {app} changed' = ((& $listing) -eq $appBefore)
+            'still its version' = ((Get-ItemProperty $key).DisplayVersion -eq $Version) }) $text }
       # A number with no case (2026-11-28: "-File ... -Cases 18,19,20" reaches PowerShell 5.1 as one number, 181920,
       # and the run said "0 cases, 0 failed"): a failure, never a silent skip.
       default { Log "case ${c}: no such case (a list given through -File arrives as one number: call the script with &)"
