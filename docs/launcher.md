@@ -644,7 +644,7 @@ or later points at it.
 
 ### Fetched (2026-11-26, launcher-split.md b7)
 
-A newer catalog comes from the addresses sources.json lists (Where the
+A newer catalog comes from the addresses family.json's "sources" lists (Where the
 launcher looks, below: reverse-engineered.com, then the hub's main on
 GitHub and the mirror), each asked and checked against its signature, the
 higher `revision` winning, with no word about the player sent. It is
@@ -849,7 +849,7 @@ where to look, each trusted for what it holds:
   every repo's releases, the games and their `original`, and
   `catalog_sources`, its own addresses. The launcher keeps the last good
   catalog (the cache); the next start asks the cached catalog's
-  `catalog_sources` first, then sources.json's, each once
+  `catalog_sources` first, then family.json's "sources", each once
   (`sdlfe::catalog::addresses`), so the catalog can move without a
   launcher release. All are asked at once, each catalog with its `.sig`
   (BT-96); the newest signed one is cached with its `.sig` (the first on a
@@ -870,8 +870,8 @@ where to look, each trusted for what it holds:
   address asked. A signed catalog may name `next_keys` (up to 4): they are
   learned (kept in `<write dir>/catalog/keys.txt`, read at each start), so
   a later catalog signed only by the next key is taken (key rotation; a
-  launcher that never saw the vouching catalog needs its sources.json to
-  list the new key). A signed catalog may also name `revoked_keys` (up to 8,
+  launcher that never saw the vouching catalog needs family.json's
+  "sources" to list the new key, at a launcher release). A signed catalog may also name `revoked_keys` (up to 8,
   shipped or learned): once it is taken they never verify again, are
   dropped from the learned keys and never learned again, and are kept in
   keys.txt as `revoked <key>`, so a leaked key cannot mint itself
@@ -884,7 +884,7 @@ where to look, each trusted for what it holds:
   and a signed catalog of any revision replaces it.
 - **Release sums.** A release may carry `SHA256SUMS.sig` beside
   `SHA256SUMS`. Signed sums are taken from any home; unsigned ones only
-  from a list sources.json names in `unsigned_sums` (GitHub's), so a
+  from a list family.json's "sources" names in `unsigned_sums` (GitHub's), so a
   mirror or another home can serve a file only when its sums are signed,
   or when GitHub's line vouches for it (`sdlfe::download_checked`). A
   refusal is said: `The release's SHA256SUMS could not be trusted (its
@@ -908,7 +908,7 @@ where to look, each trusted for what it holds:
 - **Signing** (`tools/package/sign.py`, Python's `cryptography`): the
   private key never goes in a repo; `MW3_SIGNING_KEY` names its file
   (several, `:`-separated, sign with each). `sign.py <file>` writes
-  `<file>.sig`, `--public` prints the public keys for sources.json,
+  `<file>.sig`, `--public` prints the public keys for family.json's "sources",
   `--new-key <path>` makes one, `--check <file> <key>` checks.
   `sums.py` signs `SHA256SUMS` when the variable is set;
   `publish_catalog.py <folder>` signs `catalog/games.json` (its `.sig`
@@ -963,7 +963,7 @@ in a fresh write dir, signed by both; `catalog_sources` asked first on the
 next start; 1.7.1's unsigned cache at revision 3 and 5 not used, then
 replaced by a signed revision 3; the shipped key revoked, a catalog by it
 refused and its successor not learned, a learned key revoked, its successor
-taken; sources.json missing: the built-in copy, nothing taken, its real
+taken; a check run's sources file (`MW3_SOURCES_FILE`) missing: the built-in copy, nothing taken, its real
 addresses not asked) and `sdl_program_launcher_checks_for_updates` (an
 unsigned newest on the backup: shown, not downloaded). Tests not about
 signing have their catalogs signed by test key 1 (`spawn_launcher`); test
@@ -2426,7 +2426,7 @@ MechWarrior 3 Rebuild folder and registration are compared before and after. Cas
 the launcher's window, so they run in the desktop session (a one-off scheduled task, `-Cases 18,19,20 -KitStub
 <kit_stub.exe>`, the script called with `&`: through `powershell -File` PowerShell 5.1 reads the list as one
 number, and a number with no case fails), never over ssh, against file:// fixtures (`MW3_UPDATE_API`, a
-sources.json taking the fixture's unsigned SHA256SUMS, no catalog fetched, counts to a closed port):
+sources file (`MW3_SOURCES_FILE`) taking the fixture's unsigned SHA256SUMS, no catalog fetched, counts to a closed port):
 18, the launcher before 2.3.0 updating itself through CHECK FOR UPDATES (`MW3_LAUNCHER_NAV`,
 `MW3_LAUNCHER_UPDATE_GO`): the new Setup downloaded, checked and started, `MW3_UPDATE_SETUP_ARGS` (checks only:
 its arguments, one per line) making it silent, then the install checked as case 6 does; 19, the portable copy
@@ -2522,9 +2522,9 @@ or GitHub goes away.
   lists (`release_lists`, through `home_lists`) and so the download's
   fallback (`other_homes`, in the homes' order) take the catalog in
   use's list (`upgrades::update::active_homes`); the catalog's own
-  addresses are sources.json's and `catalog_sources` (Where the launcher
-  looks). Unsigned `SHA256SUMS` are taken only from a list sources.json
-  names (GitHub's). A move of the mirror is a catalog edit with its
+  addresses are family.json's "sources" and `catalog_sources` (Where the launcher
+  looks). Unsigned `SHA256SUMS` are taken only from a list family.json's
+  "sources" names (GitHub's). A move of the mirror is a catalog edit with its
   revision raised. Launchers 1.6.0 to 1.7.1 ignore `"homes"`,
   `"catalog_sources"` and `"next_keys"` (1.7.1's `read_catalog` looks
   each field up by name, so an unknown one is never read) and keep
