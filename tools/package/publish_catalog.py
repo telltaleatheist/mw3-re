@@ -9,6 +9,8 @@ copied there too; no address is kept in the repo.
     MW3_SIGNING_KEY=<key file> [MW3_ORIGINAL_SOURCES=<private sources file>] python3 -I tools/package/publish_catalog.py <folder>
 
 A game's "downloads" switch is applied first (catalog_switch.py): MW3_ORIGINAL_SOURCES is needed only when one was flipped.
+Then each game's newest release and the launcher's are written in (catalog_latest.py, BT-97: gh signed in, each
+release's SHA256SUMS checked against its .sig), the revision raised once when anything changed.
 """
 import hashlib
 import json
@@ -22,6 +24,7 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import catalog_switch  # noqa: E402
+import catalog_latest  # noqa: E402
 import sign  # noqa: E402
 
 
@@ -81,6 +84,15 @@ def main():
         doc = json.loads(switched)
     for n in notes:
         print(f'catalog_switch: {n}')
+    now = cat.read_text()  # each game's newest release, and the launcher's (catalog_latest.py, BT-97)
+    try:
+        latest, said = catalog_latest.apply(now, catalog_latest.launcher_keys(repo))
+    except catalog_latest.Refused as e:
+        sys.exit(f'catalog_latest: {e}: nothing signed')
+    for n in said:
+        print(f'catalog_latest: {n}')
+    if said:
+        cat.write_text(latest if switched != before else catalog_latest.raise_revision(latest), newline='\n')  # one raise a publish
     text = art_sums(cat, repo / 'catalog' / 'art')
     ks = sign.keys()
     sign.sign_file(cat, ks)
@@ -93,7 +105,7 @@ def main():
     for k in ks:
         if not sign.check(out / 'catalog.json', [sign.public_hex(k)]):
             sys.exit('the signature just written does not check')
-    print(f'{cat}.sig written (commit it with games.json and its art sums); {out}: catalog.json, catalog.json.sig, art/ (revision {doc.get("revision")})')
+    print(f'{cat}.sig written (commit it with games.json and its art sums); {out}: catalog.json, catalog.json.sig, art/ (revision {json.loads(text).get("revision")})')
     dest = os.environ.get('MW3_CATALOG_DEST')
     if dest:
         subprocess.run(['rsync', '-a', str(out) + '/', dest], check=True)

@@ -916,6 +916,39 @@ where to look, each trusted for what it holds:
   committed beside it on the hub's main) and stages `catalog.json`,
   `catalog.json.sig` and `art/` for the site's `/launcher/` path, served
   as plain files (DEPLOY.md).
+- **The newest release in the catalog** (BT-97). A fetched catalog may carry
+  each game's newest release, `"latest": {"tag", "notes", "files": [{"name",
+  "size", "sha256"}]}` (every file of the release but `SHA256SUMS` and its
+  `.sig`), and the launcher's own as a top line, `"launcher": {"latest": ...}`.
+  Each home may name `"downloads"`, a release file's address with `{repo}`,
+  `{tag}` and `{name}` once each
+  (`https://github.com/telltaleatheist/{repo}/releases/download/{tag}/{name}`).
+  A game whose entry has a latest with a file for this computer that a home can
+  serve is judged from it at the start, and nothing is asked
+  (`games: <key>: <tag> from the catalog, nothing asked`). Its DOWNLOAD or UPDATE
+  comes straight from the downloads addresses, the first home first, checked
+  against the catalog's sum (the catalog's signature vouches for it), with no
+  `SHA256SUMS` fetched. The launcher's own check works the same way
+  (`update check: <tag> from the catalog, nothing asked`). The releases lists
+  are still asked when the entry has no latest, has no file for this computer,
+  no home has a downloads address, or the installed copy is newer than the
+  latest (the catalog lagging a release). A latest is read only from a fetched
+  catalog whose revision is at least the built-in's. A bad one is left out and
+  the game kept. Launchers before this one ignore both keys. WHAT'S NEW gets
+  the newest release's notes from the catalog, merged into the notes cache. When
+  an update waits, opening the page asks that game's releases lists once a run
+  for the versions between (`page <key>: the notes since <tag> asked of its
+  releases lists`); the start never asks them. `tools/package/catalog_latest.py`
+  writes the entries (run by `publish_catalog.py`; DEPLOY.md, The catalog);
+  its `--live` checks the published catalogs against the newest releases, the
+  last step of every release. A file's own `<name>.sha256` beside it in a
+  release is not a download and is not listed.
+
+Checked (BT-97): `games_catalog_reads_the_latest_releases`,
+`games_catalog_latest_merges_and_makes_the_release`, `games_judged_from_the_catalogs_latest`,
+`whats_new_merges_the_catalogs_notes`, `games_catalog_old_launchers_take_every_entry` (a catalog with latest lines),
+`sdl_program_launcher_installs_from_the_catalogs_latest` (nothing asked, no `SHA256SUMS`, a wrong sum installing
+nothing), `sdl_program_launcher_whats_new_asks_the_lists_on_opening`, and `tools/package/test_catalog_latest.py`.
 
 Checked: `sources_read_shipped_and_built_in`,
 `games_catalog_sources_and_next_keys` (mw3tests),

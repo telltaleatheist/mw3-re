@@ -10,6 +10,7 @@
 #include "upgrades/update/json_reader.h"
 #include "upgrades/update/update.h"
 #include "upgrades/update/sources.h"
+#include "upgrades/update/whats_new.h"
 
 namespace u = upgrades::update;
 
@@ -598,7 +599,16 @@ TEST(games_catalog_old_launchers_take_every_entry) {
   std::ifstream in(live_path, std::ios::binary);
   const std::string live((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   EXPECT(!live.empty());
-  for (const auto& [name, text] : {std::pair<const char*, std::string>{"live", live}, {"built-in", u::builtin_catalog_text()}}) {
+  // The live one as publish_catalog.py writes it at each release (BT-97): a latest line in its first game's entry and
+  // the launcher's line, which launchers up to 2.5.3 never read.
+  std::string with_latest = live;
+  const size_t game_end = with_latest.find("\n    }", with_latest.find("\"games\""));
+  const std::string a_latest = "{\"tag\": \"v9.9.9\", \"notes\": \"n\", \"files\": [{\"name\": \"Mech3-v9.9.9-win64.zip\", \"size\": 5, \"sha256\": \"" + std::string(64, 'f') + "\"}]}";
+  if (game_end != std::string::npos) with_latest.insert(game_end, ",\n      \"latest\": " + a_latest);
+  if (const size_t at = with_latest.find("\n  \"catalog_sources\""); at != std::string::npos)
+    with_latest.insert(at, "\n  \"launcher\": {\"latest\": " + std::string("{\"tag\": \"v9.9.9\", \"files\": [{\"name\": \"BattleTech-Launcher-v9.9.9-mac.dmg\", \"size\": 5, \"sha256\": \"") + std::string(64, 'f') + "\"}]}},");
+  EXPECT(with_latest.size() > live.size() + 200);
+  for (const auto& [name, text] : {std::pair<const char*, std::string>{"live", live}, {"built-in", u::builtin_catalog_text()}, {"live with latest", with_latest}}) {
     d::Json root;
     d::Reader r(text);
     EXPECT(r.value(&root) && r.end());
@@ -623,6 +633,8 @@ TEST(games_catalog_old_launchers_take_every_entry) {
     std::string why;
     EXPECT(u::read_fetched_catalog(text, "2.3.0", &c, &ignored, &why) && ignored.empty() && c.games.size() == games->items.size());
     for (const std::string& i : ignored) std::printf("  %s left out: %s\n", name, i.c_str());
+    if (std::string(name) == "live with latest") EXPECT(!c.games.empty() && c.launcher_latest.tag == "v9.9.9" &&
+                                                         std::any_of(c.games.begin(), c.games.end(), [](const u::CatalogGame& g) { return g.latest.tag == "v9.9.9"; }));
     std::printf("  %s: %zu games, %d with files, every one taken\n", name, games->items.size(), with_files);
   }
 }
@@ -1203,4 +1215,153 @@ TEST(sources_read_shipped_and_built_in) {
   u::forget_keys();
   EXPECT(u::signing_keys() == std::vector<std::string>{std::string(64, 'a')});
   u::use_sources(keep);
+}
+
+// The newest releases in the catalog (BT-97, docs/launcher.md, The newest release in the catalog): a fetched
+// catalog's games' latest and the launcher's read, a bad one left out and its game kept, the homes' downloads
+// addresses read (a bad one refuses the homes, the built-in's kept); the built-in's latest never read; a fetched
+// catalog at the built-in's revision gives only its latest; the release built from a latest, each home with a
+// downloads address in order, every file with its size and sum.
+namespace {
+const char kLatestHomes[] =
+    "\"homes\": [{\"key\": \"gh\", \"releases\": \"https://api.github.com/repos/telltaleatheist/{repo}/releases?per_page={count}\", \"order\": 1, "
+    "\"downloads\": \"https://github.com/telltaleatheist/{repo}/releases/download/{tag}/{name}\"}, "
+    "{\"key\": \"mid\", \"releases\": \"https://mid.example/{repo}/releases\", \"order\": 2}, "
+    "{\"key\": \"om\", \"releases\": \"https://git.owenmorgan.com/api/v1/repos/telltaleatheist/{repo}/releases?limit=40\", \"order\": 3, "
+    "\"downloads\": \"https://git.owenmorgan.com/telltaleatheist/{repo}/releases/download/{tag}/{name}\"}]";
+std::string latest_json(const std::string& tag, const std::string& stem, const std::string& extra_file = "") {
+  return "{\"tag\": \"" + tag + "\", \"notes\": \"Notes of " + tag + ".\", \"files\": [{\"name\": \"" + stem + tag + "-win64.zip\", \"size\": 11, \"sha256\": \"" +
+         std::string(64, 'A') + "\"}, {\"name\": \"" + stem + tag + "-mac.dmg\", \"size\": 12, \"sha256\": \"" + std::string(64, 'b') +
+         "\"}, {\"name\": \"" + stem + tag + "-x86_64.AppImage\", \"size\": 13, \"sha256\": \"" + std::string(64, 'c') + "\"}" + extra_file + "]}";
+}
+std::string mw3_entry(const std::string& latest) {
+  return "{\"key\": \"mw3\", \"family\": \"mw3\", \"order\": 1, \"state\": \"released\", \"name\": \"MechWarrior 3\", \"title\": \"MECHWARRIOR 3\", "
+         "\"heading\": \"MECHWARRIOR 3\", \"button\": \"MECHWARRIOR 3\", \"description\": \"D\", \"repo\": \"mech3-re\", \"tag_prefix\": \"v\", "
+         "\"program\": \"mw3\", \"assets\": {\"windows\": \"MW3-alone-{tag}-win64.zip\", \"mac\": \"MW3-alone-{tag}-mac.dmg\", \"linux\": "
+         "\"MW3-alone-{tag}-x86_64.AppImage\"}, \"badge\": \"badge_mw3.png\", \"needs\": [], \"min_launcher\": \"1.5.2\"" +
+         (latest.empty() ? std::string() : ", \"latest\": " + latest) + "}";
+}
+std::string latest_catalog(int revision, const std::string& mw3_latest, const std::string& launcher, const std::string& homes = kLatestHomes) {
+  return "{\"catalog\": 1, \"revision\": " + std::to_string(revision) + ", " + homes + ", " +
+         (launcher.empty() ? std::string() : "\"launcher\": {\"latest\": " + launcher + "}, ") +
+         "\"families\": [{\"key\": \"mw3\", \"name\": \"MechWarrior 3\", \"order\": 1}], \"games\": [" + mw3_entry(mw3_latest) + "]}";
+}
+}  // namespace
+
+TEST(games_catalog_reads_the_latest_releases) {
+  u::Catalog c;
+  std::vector<std::string> ignored;
+  std::string why;
+  const std::string launcher = latest_json("v2.6.0", "BattleTech-Launcher-");
+  EXPECT(u::read_fetched_catalog(latest_catalog(5, latest_json("v1.13.0", "MW3-alone-"), launcher), "2.5.3", &c, &ignored, &why) && ignored.empty());
+  for (const std::string& i : ignored) std::printf("  left out: %s\n", i.c_str());
+  EXPECT(c.homes.size() == 3 && c.homes[0].downloads == "https://github.com/telltaleatheist/{repo}/releases/download/{tag}/{name}" &&
+         c.homes[1].downloads.empty() && !c.homes[2].downloads.empty());
+  EXPECT(c.games.size() == 1 && c.games[0].latest.tag == "v1.13.0" && c.games[0].latest.notes == "Notes of v1.13.0." && c.games[0].latest.files.size() == 3);
+  EXPECT(!c.games.empty() && c.games[0].latest.files[0].sha256 == std::string(64, 'a') && c.games[0].latest.files[2].size == 13);  // lower-cased
+  EXPECT(c.launcher_latest.tag == "v2.6.0" && c.launcher_latest.files.size() == 3);
+  // Each bad latest left out, the game kept.
+  for (const auto& [bad, said] : std::vector<std::pair<std::string, const char*>>{
+           {latest_json("pm-v1.13.0", "MW3-alone-"), "its tag pm-v1.13.0 is not v and a dotted version"},
+           {latest_json("v1.13", "MW3-alone-").replace(latest_json("v1.13", "MW3-alone-").find("\"size\": 11"), 10, "\"size\": 0"), "no size in bytes"},
+           {latest_json("v1.13.0", "MW3-alone-", ", {\"name\": \"../x\", \"size\": 1, \"sha256\": \"" + std::string(64, 'd') + "\"}"), "is not a plain file name"},
+           {latest_json("v1.13.0", "MW3-alone-", ", {\"name\": \"MW3-alone-v1.13.0-win64.zip\", \"size\": 1, \"sha256\": \"" + std::string(64, 'd') + "\"}"), "twice"},
+           {"{\"tag\": \"v1.13.0\", \"files\": []}", "not a list of 1 to 24"},
+           {"{\"tag\": \"v1.13.0\", \"notes\": \"" + std::string(16001, 'n') + "\", \"files\": [{\"name\": \"a\", \"size\": 1, \"sha256\": \"" + std::string(64, 'e') + "\"}]}", "longer than 16000"}}) {
+    EXPECT(u::read_fetched_catalog(latest_catalog(5, bad, ""), "2.5.3", &c, &ignored, &why) && c.games.size() == 1 && c.games[0].latest.tag.empty());
+    bool found = false;
+    for (const std::string& i : ignored) found = found || (i.find(said) != std::string::npos && i.find("(left out, the game kept)") != std::string::npos);
+    if (!found) std::printf("  not said: %s\n", said);
+    EXPECT(found);
+  }
+  // A downloads address without {name}: only that field left out, the home kept (BT-138).
+  std::string homes = kLatestHomes;
+  homes.replace(homes.find("/{name}"), 7, "");
+  EXPECT(u::read_fetched_catalog(latest_catalog(5, "", "", homes), "2.5.3", &c, &ignored, &why) && c.has_homes && c.homes.size() == 3 &&
+         c.homes[0].downloads.empty() && !c.homes[2].downloads.empty() && !ignored.empty() &&
+         ignored[0].find("{repo}, {tag} and {name} once each (left out, the home kept)") != std::string::npos);
+  // The built-in reading (strict) never reads a latest.
+  EXPECT(u::parse_catalog(latest_catalog(5, latest_json("v1.13.0", "MW3-alone-"), launcher), &c, &why) && c.games.size() == 1 &&
+         c.games[0].latest.tag.empty() && c.launcher_latest.tag.empty());
+}
+
+TEST(games_catalog_latest_merges_and_makes_the_release) {
+  u::Catalog builtin, fetched, older;
+  std::vector<std::string> ignored;
+  std::string why;
+  EXPECT(u::parse_catalog(latest_catalog(5, "", ""), &builtin, &why));
+  const std::string latest = latest_json("v1.13.0", "MW3-alone-"), launcher = latest_json("v2.6.0", "BattleTech-Launcher-");
+  EXPECT(u::read_fetched_catalog(latest_catalog(5, latest, launcher), "2.5.3", &fetched, &ignored, &why));
+  EXPECT(u::read_fetched_catalog(latest_catalog(4, latest, launcher), "2.5.3", &older, &ignored, &why));
+  const u::Catalog same = u::merged_catalog(builtin, fetched), low = u::merged_catalog(builtin, older);
+  EXPECT(same.revision == 5 && same.games.size() == 1 && same.games[0].latest.tag == "v1.13.0" && same.launcher_latest.tag == "v2.6.0");
+  EXPECT(low.games.size() == 1 && low.games[0].latest.tag.empty() && low.launcher_latest.tag.empty());  // an older catalog: nothing
+  const u::Release r = u::latest_release(same.games[0].latest, same.homes, "mech3-re");
+  EXPECT(r.tag == "v1.13.0" && r.notes == "Notes of v1.13.0." && r.first_home && r.assets.size() == 3 && r.other_homes.size() == 1 &&
+         r.other_homes[0].size() == 3 && r.other_unsigned_sums == std::vector<bool>{false});
+  EXPECT(r.assets.size() == 3 && r.assets[1].url == "https://github.com/telltaleatheist/mech3-re/releases/download/v1.13.0/MW3-alone-v1.13.0-mac.dmg" &&
+         r.assets[1].size == 12 && r.assets[1].sha256 == std::string(64, 'b'));
+  EXPECT(r.other_homes.size() == 1 && r.other_homes[0][0].url == "https://git.owenmorgan.com/telltaleatheist/mech3-re/releases/download/v1.13.0/MW3-alone-v1.13.0-win64.zip");
+  std::vector<u::CatalogHome> none = same.homes;
+  for (u::CatalogHome& h : none) h.downloads.clear();
+  EXPECT(u::latest_release(same.games[0].latest, none, "mech3-re").tag.empty());  // no home serves it
+}
+
+#if !defined(_WIN32)
+#include <sys/wait.h>
+#include <unistd.h>
+// A game's check and the launcher's own judged from the catalog in use (BT-97), asking nothing: a newer or the same
+// version, and false (the lists asked) when the installed copy is newer, the catalog lists none, no home serves it,
+// or it has no file for this computer. In a child: the catalog in use is the process's. (A revision above the test
+// built-in's, whose homes have no downloads addresses: games_catalog_latest_merges_and_makes_the_release has the same.)
+TEST(games_judged_from_the_catalogs_latest) {
+  const pid_t pid = fork();
+  if (pid == 0) {
+    check::failures = 0;
+    u::Catalog builtin = u::builtin_catalog(), fetched;
+    std::vector<std::string> ignored;
+    std::string why;
+    std::string launcher = latest_json("v2.6.0", "BattleTech-Launcher-");
+    launcher.replace(launcher.find("BattleTech-Launcher-v2.6.0-win64.zip"), 36, "BattleTech-Launcher-Setup-v2.6.0.exe");
+    EXPECT(u::read_fetched_catalog(latest_catalog(builtin.revision + 1, latest_json("v1.13.0", "MW3-alone-"), launcher), "2.5.3", &fetched, &ignored, &why));
+    EXPECT(u::replace_catalog(u::merged_catalog(builtin, fetched)));
+    const u::Game mw3 = u::game_at(0);
+    for (u::Platform p : {u::Platform::kWindows, u::Platform::kMac, u::Platform::kLinux}) {
+      u::GameCheck c;
+      EXPECT(u::judge_latest(mw3, "", p, &c) && c.kind == u::GameCheck::kNewer && c.from_catalog && c.release.tag == "v1.13.0" &&
+             c.words == "MechWarrior 3 1.13.0 can be installed." && c.notes.size() == 1 && c.notes[0].text == "Notes of v1.13.0.");
+      EXPECT(c.asset() && c.asset()->sha256.size() == 64);
+      EXPECT(u::judge_latest(mw3, "v1.12.4", p, &c) && c.kind == u::GameCheck::kNewer && c.words == "MechWarrior 3 1.13.0 is out (installed: 1.12.4).");
+      EXPECT(u::judge_latest(mw3, "v1.13.0", p, &c) && c.kind == u::GameCheck::kUpToDate);
+      EXPECT(!u::judge_latest(mw3, "v1.13.1", p, &c));  // the catalog lags the installed copy: the lists asked
+      u::Verdict v;
+      EXPECT(u::judge_launcher_latest("v2.5.3", p, &v) && v.kind == u::Verdict::kNewer && v.release.tag == "v2.6.0" && u::platform_asset(v.release, p));
+      EXPECT(u::judge_launcher_latest("v2.6.0", p, &v) && v.kind == u::Verdict::kUpToDate);
+      EXPECT(!u::judge_launcher_latest("v2.6.1", p, &v));
+    }
+    std::string mac_only = latest_json("v1.13.0", "MW3-alone-");  // no Windows file: Windows asks the lists
+    mac_only.replace(mac_only.find("MW3-alone-v1.13.0-win64.zip"), 27, "MW3-alone-v1.13.0-other.zip");
+    EXPECT(u::read_fetched_catalog(latest_catalog(builtin.revision + 1, mac_only, ""), "2.5.3", &fetched, &ignored, &why));
+    EXPECT(u::replace_catalog(u::merged_catalog(builtin, fetched)));
+    u::GameCheck c;
+    u::Verdict v;
+    EXPECT(!u::judge_latest(mw3, "", u::Platform::kWindows, &c) && u::judge_latest(mw3, "", u::Platform::kMac, &c));
+    EXPECT(!u::judge_launcher_latest("v2.5.3", u::Platform::kMac, &v));  // no launcher latest
+    EXPECT(u::replace_catalog(builtin));
+    EXPECT(!u::judge_latest(mw3, "", u::Platform::kMac, &c));  // the built-in: none
+    _exit(check::failures ? 1 : 0);
+  }
+  int status = 0;
+  EXPECT(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+#endif
+
+// WHAT'S NEW's cache with the catalog's newest notes put in (BT-97): the same tag replaced, a new one newest first.
+TEST(whats_new_merges_the_catalogs_notes) {
+  const std::vector<u::Notes> cache = {{"pm-v1.2.10", "ten"}, {"pm-v1.2.9", "nine"}};
+  const std::vector<u::Notes> a = u::merge_notes(cache, {{"pm-v1.2.11", "eleven"}});
+  EXPECT(a.size() == 3 && a[0].tag == "pm-v1.2.11" && a[1].tag == "pm-v1.2.10" && a[2].tag == "pm-v1.2.9");
+  const std::vector<u::Notes> b = u::merge_notes(cache, {{"pm-v1.2.10", "ten, again"}});
+  EXPECT(b.size() == 2 && b[0].text == "ten, again" && b[1].text == "nine");
+  EXPECT(u::merge_notes({}, {{"pm-v1.0.0", "one"}}).size() == 1);
 }
