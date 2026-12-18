@@ -226,6 +226,23 @@ btn.seg.off .divider { background: #5a616a; }
 .gamepage .links.empty { display: none; }
 .gamepage .links btn { height: 30dp; flex: 1; min-width: 0; }
 .gamepage .links btn .label { font-size: 15dp; }
+/* GAME FILES (BT-112): a row per set, ready (a green tick) or missing (an amber mark), its name, its state, one button */
+.gamepage .fhead { margin-top: 10dp; height: 14dp; color: #ffb040; font-size: 13dp; line-height: 14dp; }
+.gamepage .file { display: flex; align-items: center; width: 640dp; height: 31dp; margin-top: 4dp; padding: 0 6dp 0 10dp; border: 1dp #2c333d;
+                  border-radius: 2dp; background: #161b21; }
+.gamepage .file .sign { flex: none; width: 14dp; height: 14dp; margin-right: 9dp; border: 1.5dp #8fd18f; border-radius: 7dp; text-align: center; }
+.gamepage .file .sign img { width: 9dp; height: 8dp; margin-top: 3dp; image-color: #8fd18f; }
+.gamepage .file .sign .bang { display: none; font-size: 11dp; line-height: 14dp; color: #f0a020; }
+.gamepage .file.missing .sign { border-color: #f0a020; }
+.gamepage .file.missing .sign img { display: none; }
+.gamepage .file.missing .sign .bang { display: block; }
+.gamepage .file fit.fname { flex: none; width: 196dp; margin-right: 9dp; font-size: 13dp; line-height: 16dp; }
+.gamepage .file fit.fnote { flex: 1; min-width: 0; font-family: body; font-size: 11dp; line-height: 14dp; color: #b4bac4; }
+.gamepage .file.missing fit.fnote { color: #f0c46e; }
+.gamepage .file .buttons { flex: none; display: flex; }
+.gamepage .file btn { width: 122dp; height: 25dp; flex: none; margin-left: 8dp; }
+.gamepage .file btn .label { font-size: 13dp; }
+btn.flat.want { color: #ffb84d; }
 .gamepage .lines { position: absolute; top: 22dp; left: 80dp; width: 480dp; line-height: 18dp; }
 .gamepage .plates { top: 93dp; }
 .gamepage fit.title { top: 10dp; }
@@ -235,16 +252,22 @@ btn.seg.off .divider { background: #5a616a; }
 /* its message sits on BACK's row line and grows up: three lines under the rows, one under WHAT'S NEW's box */
 .gamepage > .status.over { left: 80dp; width: 480dp; top: auto; bottom: 49dp; line-height: 17dp; }
 /* its tabs (2.2.0): SETTINGS and WHAT'S NEW, and WHAT'S NEW's notes, scrolling */
-.gamepage .tabs { position: absolute; top: 4dp; left: 0; width: 640dp; display: flex; column-gap: 8dp; }
+/* BT-112 (the owner's option B): the two tabs as words, centered, the open one amber over a 3dp rule, a thin rule across */
+.gamepage .tabs { position: absolute; top: 4dp; left: 0; width: 640dp; height: 28dp; display: flex; justify-content: center; column-gap: 30dp;
+                  border-bottom: 1dp #2c333d; }
 .gamepage .tabs.empty { display: none; }
-.gamepage .tabs btn { width: 150dp; height: 28dp; flex: none; }
+.gamepage .tabs btn { width: 72dp; height: 27dp; flex: none; padding: 0; }
+.gamepage .tabs btn:last-child { width: 92dp; }
 .gamepage .tabs btn .label { font-size: 15dp; }
-btn.flat.tab.current { border-color: #ffb040; color: #ffb040; }
+btn.flat.tab { background: transparent; border-width: 0 0 3dp 0; border-color: transparent; color: #a9b1ba; }
+btn.flat.tab.hot { background: transparent; border-color: #8c6432; color: #e4e6e8; }
+btn.flat.tab.current { border-color: #f0a020; color: #ffb84d; }
 #page_notes { position: absolute; top: 40dp; left: 0; width: 640dp; height: 226dp; overflow: hidden auto; text-align: left; padding: 6dp 12dp 6dp 14dp;
   border: 1dp #3c424b; border-radius: 2dp; decorator: vertical-gradient(#2c313ac4 #1a1d22c4); }
 #page_notes .n { font-family: body; font-size: 12dp; line-height: 17dp; color: #e4e6e8; }
 #page_notes .n.version { font-family: title; color: #ffb040; font-size: 15dp; line-height: 21dp; }
 #page_notes .n.heading { font-family: title; color: #ffb040; font-size: 13dp; line-height: 19dp; }
+#page_notes .n.credit { color: #b4bac4; }
 #page_notes .n.item { padding-left: 10dp; margin-bottom: 3dp; }
 #page_notes .n.blank { height: 8dp; }
 #page_more { display: none; position: absolute; top: 268dp; right: 6dp; font-size: 11dp; color: #787c82; }

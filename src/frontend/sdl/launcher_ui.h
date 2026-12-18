@@ -82,10 +82,11 @@ struct UiModel {
   std::vector<UiPanel> panels;
   UiPanel banner;     // the main screen's picked game (2.5.0): its buttons are the group "banner", every cover the group "covers"
   std::string empty;  // said in the list's place when there is no panel ("": nothing)
-  std::vector<UiPanel> rows;              // a game's page: its game files, its copies
+  std::vector<UiPanel> rows;              // a game's page: its copies
+  std::vector<UiPanel> files;             // a game's page: its GAME FILES rows (BT-112: title, tag ready/missing, desc)
   std::vector<UiLine> page_notes;         // its WHAT'S NEW (2.2.0): kind version, heading, item, text or blank
   std::map<std::string, std::vector<UiButton>> buttons;  // by group: <x buttons="group"> in the document
-  bool operator==(const UiModel& o) const { return std::tie(screen, head, heading, heading_kind, game, badge, title, words, text, path, status, status_kind, package, stage, message, percent, picker, variant, fraction, notes_size, notes_width, notes_gap, notes_line, lines, items, notes, panels, banner, rows, page_notes, buttons) == std::tie(o.screen, o.head, o.heading, o.heading_kind, o.game, o.badge, o.title, o.words, o.text, o.path, o.status, o.status_kind, o.package, o.stage, o.message, o.percent, o.picker, o.variant, o.fraction, o.notes_size, o.notes_width, o.notes_gap, o.notes_line, o.lines, o.items, o.notes, o.panels, o.banner, o.rows, o.page_notes, o.buttons); }
+  bool operator==(const UiModel& o) const { return std::tie(screen, head, heading, heading_kind, game, badge, title, words, text, path, status, status_kind, package, stage, message, percent, picker, variant, fraction, notes_size, notes_width, notes_gap, notes_line, lines, items, notes, panels, banner, rows, files, page_notes, buttons) == std::tie(o.screen, o.head, o.heading, o.heading_kind, o.game, o.badge, o.title, o.words, o.text, o.path, o.status, o.status_kind, o.package, o.stage, o.message, o.percent, o.picker, o.variant, o.fraction, o.notes_size, o.notes_width, o.notes_gap, o.notes_line, o.lines, o.items, o.notes, o.panels, o.banner, o.rows, o.files, o.page_notes, o.buttons); }
 };
 
 class LauncherUi {

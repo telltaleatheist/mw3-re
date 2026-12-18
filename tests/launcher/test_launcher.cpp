@@ -772,7 +772,7 @@ TEST(sdl_program_launcher_never_asks_for_a_badge) {
   for (size_t a = 0; (a = log.find("picture asked: ", a)) != std::string::npos; ++a) asked += log.substr(a + 15, log.find('\n', a) - a - 15) + " ";
   std::printf("  pictures asked: %s\n", asked.c_str());
   EXPECT(has(log, "screen main: ") && has(log, "screen game: ") && has(log, "pressed PIRATE'S MOON SETTINGS"));
-  EXPECT(has(log, "catalog: the built-in one (revision 20)") && !has(asked, "cover_mcg.png "));
+  EXPECT(has(log, "catalog: the built-in one (revision 21)") && !has(asked, "cover_mcg.png "));
   EXPECT(has(asked, "cover_mw3.png ") && has(asked, "banner_pm.png ") && has(asked, "cover_pm.png "));  // pm picked by its gear
   EXPECT(!has(asked, "badge_") && !has(log, "not found\n"));
   bool cached = false;
@@ -857,6 +857,198 @@ TEST(sdl_program_launcher_banner_stays_still) {
     EXPECT(s.cx >= -2 && s.cx <= 2 && s.cy >= -2 && s.cy <= 2);  // within a pixel of its square's middle
     if (key == std::string("pm")) EXPECT(s.line == "MechWarrior 3's expansion: a new campaign against pirates on a remote moon.");
   }
+}
+
+// A game's page lists its GAME FILES (BT-112, the owner 2026-12-17): a row for its own files, then one per game it
+// needs, each linked or missing, with one button: CHANGE or LINK YOUR COPY (that game's find screen), DOWNLOAD (the
+// catalog's original files), OPEN ITS PAGE (a needed game not installed). On the live catalog, for each game and file
+// state: the rows, their words and the page's DOWNLOAD (dim while a needed game's files are missing; a game's own never
+// dims it). A row's LINK YOUR COPY goes to the find screen and back to the page, the row then linked. The SETTINGS and
+// WHAT'S NEW tabs centered on the page at 854, 1280 and 1708 wide.
+TEST(sdl_program_launcher_page_lists_its_game_files) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string base = std::string(MW3_TEST_TMP) + "/launcher_game_files";
+  fs::remove_all(base, ec);
+  auto read = [](const std::string& f) {
+    std::ifstream in(f);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  };
+  const std::string live = std::string(MW3_TEST_FIXTURES) + "/../../catalog/games.json";
+  const std::map<std::string, std::pair<std::string, std::string>> progs = {
+      {"mw3", {"mw3", "v1.12.0"}}, {"pm", {"mw3pm", "pm-v1.8.0"}}, {"mw1", {"mw1", "mw1-v1.6.0"}}, {"mw1r", {"mw1r", "mw1r-v1.3.0"}},
+      {"chi", {"chi", "chi-v1.3.1"}}, {"chr", {"chr", "chr-v1.2.0"}}, {"mcg", {"mcg", "mcg-v1.0.0"}}};
+  // A stand-in game: --status its files' state from <its folder>/st (where /Games/Originals/<key>); --setup --look and
+  // --install take any pick, the install marking it ready.
+  auto install = [&](const std::string& games, const std::string& key, const std::string& st) {
+    const auto& [prog, tag] = progs.at(key);
+    const std::string g = games + "/" + key;
+    fs::create_directories(g, ec);
+    std::ofstream sh(g + "/" + prog);
+    sh << "#!/bin/sh\nD=$(dirname \"$0\")\ncase \"$1 $2\" in\n"
+          "'--status '*) ST=$(cat \"$D/st\")\n"
+          "  echo '{\"kit\": 1, \"game\": \"x\", \"version\": \"" << tag.substr(tag.find('v') + 1) << "\", \"files\": {\"state\": \"'$ST'\", "
+          "\"where\": \"/Games/Originals/" << key << "\"}, \"first_run\": {\"pending\": []}, \"needs\": [], \"setup\": 1}';;\n"
+          "'--setup --describe') echo '{\"done\": true, \"ok\": true, \"title\": \"T\", \"pick_words\": \"a download\", \"find_sub\": "
+          "\"A download (.zip)\", \"find_words\": \"Show us your own copy.\"}';;\n"
+          "'--setup --look') echo '{\"done\": true, \"ok\": true, \"summary\": \"A copy.\"}';;\n"
+          "'--setup --install') echo ready > \"$D/st\"; echo '{\"done\": true, \"ok\": true, \"where\": \"/Games/Originals/" << key
+       << "\", \"summary\": \"Linked.\"}';;\nesac\nexit 0\n" << kVersionLine;
+    sh.close();
+    fs::permissions(g + "/" + prog, fs::perms::owner_all, ec);
+    std::ofstream(g + "/st") << st;
+    std::ofstream(g + "/rebuild-game.txt") << "# x\ngame=" << key << "\ntag=" << tag << "\nfile=x\nsha256=x\nfrom=github\n";
+  };
+  struct Case {
+    const char* name;
+    const char* page;
+    std::vector<std::pair<std::string, std::string>> games;  // installed: its files' state
+    bool mw3_set_up, pm_set_up;
+    const char* from;  // a files-from record: "<key>\t<source>\t<folder>"
+    std::vector<std::string> rows;
+    const char* download;  // the page's DOWNLOAD: lit, dim or "" (installed)
+  };
+  const std::string N = "MECHWARRIOR 1 (1989)", M = "MECHWARRIOR 3", P = "MECHWARRIOR 3: PIRATE'S MOON";
+  const Case cases[] = {
+      {"remake_nothing", "mw1", {}, false, false, "",
+       {N + " | linked | Downloaded with the game. | -", M + " | missing | Missing. Install MechWarrior 3 first. | OPEN ITS PAGE",
+        P + " | missing | Missing. Install MechWarrior 3: Pirate's Moon first. | OPEN ITS PAGE"}, "dim"},
+      {"remake_mw3_in", "mw1", {{"mw3", "missing"}}, false, false, "",
+       {N + " | linked | Downloaded with the game. | -", M + " | missing | Missing. Link your own copy. | LINK YOUR COPY",
+        P + " | missing | Missing. Install MechWarrior 3: Pirate's Moon first. | OPEN ITS PAGE"}, "dim"},
+      {"remake_mw3_set_up", "mw1", {{"mw1", "ready"}, {"mw3", "ready"}}, true, false, "",
+       {N + " | linked | Linked: /Games/Originals/mw1 | CHANGE", M + " | linked | Linked: /Games/Originals/mw3 | CHANGE",
+        P + " | missing | Missing. Install MechWarrior 3: Pirate's Moon first. | OPEN ITS PAGE"}, ""},
+      {"remake_all", "mw1", {{"mw1", "ready"}, {"mw3", "ready"}, {"pm", "ready"}}, true, true, "mw1\tthe Internet Archive\t/Games/Originals/mw1",
+       {N + " | linked | Linked: downloaded from the Internet Archive | CHANGE", M + " | linked | Linked: /Games/Originals/mw3 | CHANGE",
+        P + " | linked | Linked: /Games/Originals/pm | CHANGE"}, ""},
+      {"remake_needs_ready", "mw1", {{"mw3", "ready"}, {"pm", "ready"}}, true, true, "",
+       {N + " | linked | Downloaded with the game. | -", M + " | linked | Linked: /Games/Originals/mw3 | CHANGE",
+        P + " | linked | Linked: /Games/Originals/pm | CHANGE"}, "lit"},
+      {"chi_nothing", "chi", {}, false, false, "", {"THE CRESCENT HAWK'S INCEPTION (1988) | linked | Downloaded with the game. | -"}, ""},
+      {"chi_missing", "chi", {{"chi", "missing"}}, false, false, "",
+       {"THE CRESCENT HAWK'S INCEPTION (1988) | missing | Missing. Not downloaded yet. | DOWNLOAD"}, ""},
+      {"chi_moved", "chi", {{"chi", "ready"}}, false, false, "chi\treverse-engineered.com\t/elsewhere",
+       {"THE CRESCENT HAWK'S INCEPTION (1988) | linked | Linked: /Games/Originals/chi | CHANGE"}, ""},
+      {"mcg_nothing", "mcg", {}, false, false, "", {"MECHCOMMANDER GOLD | missing | Missing. Link your own copy after it installs. | -"}, "lit"},
+      {"mcg_missing", "mcg", {{"mcg", "missing"}}, false, false, "", {"MECHCOMMANDER GOLD | missing | Missing. Link your own copy. | LINK YOUR COPY"}, ""},
+      {"mw3_missing", "mw3", {{"mw3", "missing"}}, false, false, "", {"MECHWARRIOR 3 | missing | Missing. Link your own copy. | LINK YOUR COPY"}, ""},
+  };
+  auto lines = [](const std::string& log, const char* head) {
+    std::vector<std::string> out;
+    for (size_t a = 0; (a = log.find(head, a)) != std::string::npos; ++a) out.push_back(log.substr(a + strlen(head), log.find('\n', a) - a - strlen(head)));
+    return out;
+  };
+  auto lay = [&](const std::string& d, const Case& c) {
+    fs::create_directories(d + "/wd", ec), fs::create_directories(d + "/games", ec);
+    for (const auto& [k, st] : c.games) install(d + "/games", k, st);
+    std::string cfg;
+    if (c.mw3_set_up) fs::create_directories(d + "/wd/install", ec), cfg += "install=" + d + "/wd/install\n";
+    if (c.pm_set_up) fs::create_directories(d + "/wd/pm", ec), cfg += "pm_install=" + d + "/wd/pm\n";
+    if (!cfg.empty()) std::ofstream(d + "/wd/mw3.cfg") << cfg;
+    // Releases: the Remake's and MechCommander Gold's for this computer (the page's DOWNLOAD), no others.
+    fs::create_directories(d + "/api", ec);
+    for (const char* repo : {"mech3-re", "mech3-pm-re", "mech1-re", "inception-re", "inception-remake-re", "revenge-re"}) std::ofstream(d + "/api/" + repo + ".json") << "[]";
+#if defined(__APPLE__)
+    const std::string mw1_file = "MW1-Remake-mw1-v1.6.0-mac.dmg", mcg_file = "MCG-Rebuild-v1.0.0-mac.dmg";
+#elif defined(_WIN32)
+    const std::string mw1_file = "Mech1-Remake-v1.6.0-win64.zip", mcg_file = "MCG-Rebuild-v1.0.0-win64.zip";
+#else
+    const std::string mw1_file = "Mech1-Remake-v1.6.0-x86_64.AppImage", mcg_file = "MCG-Rebuild-v1.0.0-x86_64.AppImage";
+#endif
+    for (const auto& [repo, tag, file] : {std::tuple<const char*, const char*, std::string>{"mech1-remake-re", "mw1-v1.6.0", mw1_file},
+                                          {"mechcommander-re", "mcg-v1.0.0", mcg_file}})
+      std::ofstream(d + "/api/" + repo + ".json") << "[{\"tag_name\": \"" << tag << "\", \"draft\": false, \"prerelease\": false, \"body\": \"x\", "
+          << "\"assets\": [{\"name\": \"" << file << "\", \"size\": 1000, \"browser_download_url\": \"file://" << d << "/x\"}, "
+          << "{\"name\": \"SHA256SUMS\", \"size\": 10, \"browser_download_url\": \"file://" << d << "/s\"}]}]";
+    if (*c.from) {
+      const std::string f = c.from;
+      fs::create_directories(d + "/wd/files-from", ec);
+      std::ofstream(d + "/wd/files-from/" + f.substr(0, f.find('\t')) + ".txt") << f.substr(f.find('\t') + 1) << "\n";
+    }
+  };
+  auto env = [&](const std::string& d, const char* size) {
+    setenv("MW3_TODAY", "2026-12-17", 1), setenv("MW3_GAMES_DIR", (d + "/games").c_str(), 1), setenv("MW3_CATALOG_START", "none", 1);
+    setenv("MW3_LAUNCHER_SHOT_SIZE", size, 1), setenv("MW3_BUILTIN_CATALOG_FILE", live.c_str(), 1);
+    setenv("MW3_PM_WRITE_DIR", (d + "/pmwd").c_str(), 1), setenv("MW3_GAMES_API", ("file://" + d + "/api/{repo}.json").c_str(), 1);
+  };
+  auto unenv = [&]() {
+    for (const char* v : {"MW3_TODAY", "MW3_GAMES_DIR", "MW3_CATALOG_START", "MW3_LAUNCHER_SHOT_SIZE", "MW3_PM_WRITE_DIR", "MW3_LAUNCHER_SHOT_GAME", "MW3_GAMES_API"})
+      unsetenv(v);
+    setenv("MW3_BUILTIN_CATALOG_FILE", (std::string(MW3_TEST_FIXTURES) + "/builtin-catalog.json").c_str(), 1);
+  };
+  for (const Case& c : cases) {
+    const std::string d = base + "/" + c.name;
+    lay(d, c);
+    env(d, "1280x720");
+    const pid_t pid = spawn_launcher({"--write-dir", d + "/wd", "--launcher-shot", d + "/shot.bmp", "--launcher-screen", std::string("game:") + c.page},
+                                     d + "/shot.log");
+    unenv();
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    const std::string log = read(d + "/shot.log");
+    const size_t last = log.rfind("screen game: ");  // the page as drawn: its last layout's rows
+    const std::vector<std::string> rows = lines(last == std::string::npos ? std::string() : log.substr(last), "game files: ");
+    std::vector<std::string> got;
+    std::string download;
+    for (const std::string& r : rows) (r.rfind("DOWNLOAD ", 0) == 0 ? download : got.emplace_back()) = r.rfind("DOWNLOAD ", 0) == 0 ? r.substr(9) : r;
+    const bool ok = got == c.rows && download == c.download;
+    std::printf("  %s: %zu rows, DOWNLOAD %s%s\n", c.name, got.size(), download.empty() ? "none" : download.c_str(), ok ? "" : ":");
+    if (!ok)
+      for (const std::string& r : got) std::printf("    %s\n", r.c_str());
+    EXPECT(ok);
+  }
+  // LINK YOUR COPY: MechCommander Gold's find screen, a pick, and its page again with the row linked.
+  {
+    const Case c = {"mcg_link", "mcg", {{"mcg", "missing"}}, false, false, "", {}, ""};
+    const std::string d = base + "/" + c.name;
+    lay(d, c);
+    std::ofstream(d + "/MCG.zip") << "x";
+    env(d, "1280x720");
+    unsetenv("MW3_LAUNCHER_SHOT_SIZE");
+    setenv("MW3_LAUNCHER_PRESS", "MECHCOMMANDER GOLD ORIGINAL SETTINGS", 1), setenv("MW3_LAUNCHER_PRESS_THEN", "GAME FILES|PICK A FILE", 1);
+    setenv("MW3_LAUNCHER_PICKER", ("path:" + d + "/MCG.zip").c_str(), 1), setenv("MW3_LAUNCHER_GO", "1", 1), setenv("MW3_LAUNCHER_FRAMES", "900", 1);
+    const pid_t pid = spawn_launcher({"--write-dir", d + "/wd"}, d + "/run.log");
+    for (const char* v : {"MW3_LAUNCHER_PRESS", "MW3_LAUNCHER_PRESS_THEN", "MW3_LAUNCHER_PICKER", "MW3_LAUNCHER_GO", "MW3_LAUNCHER_FRAMES"}) unsetenv(v);
+    unenv();
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    const std::string log = read(d + "/run.log");
+    const size_t found = log.find("screen find: "), back = log.find("game files: MECHCOMMANDER GOLD | linked | Linked: /Games/Originals/mcg | CHANGE\n");
+    const size_t missing = log.find("game files: MECHCOMMANDER GOLD | missing | Missing. Link your own copy. | LINK YOUR COPY\n");
+    if (back == std::string::npos)
+      for (const char* what : {"pressed ", "screen ", "game files: ", "picker", "kit ", "status"})
+        for (size_t a = 0; (a = log.find(what, a)) != std::string::npos; ++a) std::printf("    %s\n", log.substr(a, log.find('\n', a) - a).c_str());
+    std::printf("  link: missing at %zd, find at %zd, linked at %zd\n", static_cast<ssize_t>(missing), static_cast<ssize_t>(found),
+                static_cast<ssize_t>(back));
+    EXPECT(missing != std::string::npos && found != std::string::npos && back != std::string::npos && missing < found && found < back);
+    EXPECT(has(read(d + "/games/mcg/st"), "ready") && log.find("screen game: ", found) < back && !has(log.substr(found, back - found), "screen main: "));
+  }
+  // The tabs: SETTINGS and WHAT'S NEW centered on the page, an underline under the open one, at three sizes.
+  for (const char* size : {"854x480", "1280x720", "1708x960"}) {
+    const std::string d = base + "/tabs" + size;
+    lay(d, cases[0]);
+    env(d, size);
+    setenv("MW3_LAUNCHER_SHOT_GAME", "mw1", 1);
+    const pid_t pid = spawn_launcher({"--write-dir", d + "/wd", "--launcher-shot", d + "/shot.bmp", "--launcher-screen", "game:mw1"}, d + "/shot.log");
+    unenv();
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    const std::string log = read(d + "/shot.log");
+    const std::vector<std::string> tabs = lines(log, "box .gamepage .tabs btn: "), bar = lines(log, "box .gamepage .tabs: ");
+    int l = 1 << 30, r = 0, bx = 0, bw = 0, dummy = 0;
+    bool current = false;
+    for (const std::string& t : tabs) {
+      int x = 0, w = 0;
+      std::sscanf(t.c_str() + t.rfind(' ', t.find(',')) + 1, "%d,%d,%d", &x, &dummy, &w);
+      l = std::min(l, x), r = std::max(r, x + w), current |= has(t, "current");
+    }
+    if (!bar.empty()) std::sscanf(bar[0].c_str() + bar[0].rfind(' ', bar[0].find(',')) + 1, "%d,%d,%d", &bx, &dummy, &bw);
+    const int width = std::atoi(size);
+    std::printf("  tabs at %s: %d..%d in %d..%d (window %d)\n", size, l, r, bx, bx + bw, width);
+    EXPECT(tabs.size() == 2 && bar.size() == 1 && current && std::abs((l + r) - (2 * bx + bw)) <= 2 && std::abs((2 * bx + bw) - width) <= 2);
+  }
+  if (!check::failures) fs::remove_all(base, ec);
 }
 
 // The covers and the banner's button (BT-110, the owner 2026-12-17: the MW1 Remake's cover read "GET MECHWARRIOR 3:
@@ -2786,7 +2978,7 @@ TEST(sdl_program_launcher_fetches_missing_original_files_and_names_what_blocks_a
     if (c.install) more.push_back({"MW3_LAUNCHER_GAME_INSTALL", "btech"}), more.push_back({"MW3_LAUNCHER_NEEDS_GO", "1"});
     const std::string log = run("launcher.log", more);
     std::printf("blocked, %s:\n", c.name);
-    for (const char* what : {"original: bt", "card BT", "needs: ", "pressed ", "games: bt"})
+    for (const char* what : {"original: bt", "card BT", "needs: ", "pressed ", "games: bt", "focus ", "screen game", "game files"})
       for (size_t a = 0; (a = log.find(what, a)) != std::string::npos; ++a) std::printf("    %s\n", log.substr(a, log.find('\n', a) - a).c_str());
     const size_t fetched = count(log, "original: btech: its game files are missing: fetched without a press");
     const std::string name = c.name;
@@ -2808,9 +3000,12 @@ TEST(sdl_program_launcher_fetches_missing_original_files_and_names_what_blocks_a
       EXPECT(has(log, "card BTECH: GET GAME FILES (Missing: its game files)"));
     } else if (name == "need") {
       EXPECT(has(log, "card BTECH: GET NEED REBUILD (Missing: Need Rebuild)") && has(log, "pressed BTECH"));
-      EXPECT(has(log, "needs: BattleTech Rebuild needs Need Rebuild. Install it? Up to "));
-      EXPECT(has(log, "games: btneed now btneed-v0.1.0 at ") && has(log, "original: btneed: set up at ") && fs::exists(dir + "/btneed-in", ec));
-      EXPECT(has(log, "card BTECH: PLAY\n"));  // nothing missing once it is in (its own files: no source, PLAY finds them)
+      // BT-112: its SET UP opens its page at the first missing GAME FILES row (its own: nothing of its files yet), the
+      // need's row under it with OPEN ITS PAGE; nothing is installed from the card.
+      EXPECT(has(log, "screen game: GAME FILES, T FILES, ") && has(log, "focus GAME FILES\n") && !has(log, "needs: BattleTech Rebuild needs"));
+      EXPECT(has(log, "game files: T | missing | Missing. Link your own copy. | LINK YOUR COPY\n") &&
+             has(log, "game files: T | missing | Missing. Install Need Rebuild first. | OPEN ITS PAGE\n"));
+      EXPECT(!has(log, "games: btneed now") && !fs::exists(dir + "/btneed-in", ec));
     } else if (name == "shared") {  // another game's install copied: nothing downloaded, nothing handed over
       EXPECT(fetched == 1 && has(log, "original: copied from another game's install at ") && fs::exists(dir + "/btech-in", ec));
       const std::string asked = read(dir + "/asked");

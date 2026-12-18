@@ -1009,9 +1009,33 @@ each thing, what it is and where, its buttons at its right, then two small
 buttons and BACK. (Until the evening of 2026-11-24 the page was a column of
 plates, and GAME FILES and ADD FROM FILE were on the games' bottom row.)
 
-- GAME FILES (`files_row`): the player's own copy in use and what it lacks;
-  CHANGE (logged GAME FILES) opens its find screen, whose BACK comes back
-  here (`open_files`, `files_page_`). Each needs its game installed (with games on demand)
+- GAME FILES (BT-112, since 2.5.3; `file_rows`): under the installed game and the two small buttons, a heading and
+  one row per set of game files the game uses: its own, then each game in its catalog entry's `needs` (the MW1
+  Remake: MechWarrior 1 (1989), MechWarrior 3, Pirate's Moon). A row has a sign (a green tick when linked, an amber
+  mark when missing), the catalog's `files_title` (else its title), one line and one button. The launcher does two
+  things with game files, kept apart in the words: it **links** them (the program told where a copy is) or
+  **downloads** them (the catalog's `original` files fetched, then linked). Which a row offers follows the catalog: a
+  game with an `original` source downloads; any other links the player's own copy.
+  - Linked: "Linked: <folder>", or "Linked: downloaded from <source>" while the folder the launcher downloaded into is
+    still the one in use (`<write dir>/files-from/<key>.txt`, "<source>\t<folder>", written when a download sets
+    up), with CHANGE: that game's find screen.
+  - Downloads, game not installed yet: "Downloaded with the game." (linked: DOWNLOAD fetches them).
+  - Downloads, installed, missing: DOWNLOAD (the card's GET GAME FILES); after a failed download "Missing. The
+    download failed: link your own copy." with LINK YOUR COPY.
+  - The player's own copy, installed: "Missing. Link your own copy." with LINK YOUR COPY. Not installed yet: "Missing.
+    Link your own copy after it installs." with no button (the owner, 2026-12-17: the game installs first, then its
+    files are set up).
+  - A needed game not installed: "Missing. Install <Name> first." with OPEN ITS PAGE (`kPageOpen`).
+  A program that hasn't said anything about its files shows what it is doing ("Checking its game files...") and no button.
+  While a needed game's files are missing, the page's DOWNLOAD is dim and its row says "Add the game files below
+  first"; the game's own files never dim it. CHANGE and LINK YOUR COPY (`kPageFiles`) open that game's find screen,
+  and a set-up there (or its BACK) comes back to this page with the row filled (`back_to_files_page`). The banner's
+  SET UP for a blocked game opens this page with the focus on its first missing row's button. The row buttons come
+  first in the keys' order, the own row's logged GAME FILES and a needed game's "<ITS FILES' NAME> FILES"; each row
+  is logged `game files: <name> | linked|missing | <line> | <button or ->`, and the page's DOWNLOAD
+  `game files: DOWNLOAD lit|dim`. Checks: `MW3_LAUNCHER_PRESS_THEN` ("|" between names) presses buttons in turn on
+  any screen after `MW3_LAUNCHER_PRESS`. Until 2.5.3 this was one GAME FILES row (`files_row`) whose CHANGE (logged
+  GAME FILES) opened its find screen, whose BACK came back here (`open_files`, `files_page_`). Each needs its game installed (with games on demand)
   (`can_open_files`; 2026-11-28: MechWarrior 3's was there without it, and
   after an UNINSTALL its CHANGE asked a program no longer here, "MechWarrior 3
   is not installed here."); an uninstalled game's page offers DOWNLOAD, LINK
@@ -1020,6 +1044,10 @@ plates, and GAME FILES and ADD FROM FILE were on the games' bottom row.)
   serve its setup shows the row alone: PLAY asks. One that does: with files
   in use it has PICK A FILE and PICK A FOLDER and no FIND THE GAME, as the
   search finds the copy in use, which is no answer.
+- The tabs (BT-112): SETTINGS and WHAT'S NEW, centered as words above the page, the open one amber with a 3 dp amber
+  underline, a thin rule beneath. WHAT'S NEW starts with the catalog's `credit` and its `credit_url` (shown without
+  https://; the launcher opens no links) when a game has one: the MechWarrior 1 Rebuild and Revenge credit Elthial's
+  SDL ports.
 - INSTALLED GAME: the copy PLAY starts (the launcher's or the linked one,
   the newer; the launcher's on a tie), its version and folder, or Not
   installed with DOWNLOAD. OTHER COPY: the other, when both are here.

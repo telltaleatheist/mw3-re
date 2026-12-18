@@ -95,6 +95,7 @@ struct Done {
   bool ok = false, cancelled = false;
   std::string words, program;  // program: the installed game's, when ok
   std::string where;           // get_original: the folder now holding the game's files, when ok
+  std::string from;            // get_original: downloaded, from its source's note or host (BT-112); "" another way
   u::Game game = u::Game::kMw3;
   bool github = false;  // install_release, ok: its package came from GitHub, not another home (2.1.0, counts)
   Moved moved;          // the launcher's work: an older copy's finish_move after an install into L

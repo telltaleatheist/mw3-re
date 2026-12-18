@@ -64,6 +64,9 @@ struct CatalogGame {
   // differs from the panel above it (2026-11-27).
   std::string section;
   std::string series;  // a cover's and the banner's series line (2.5.2, BT-110: "MECHWARRIOR"); "": its section
+  // Revision 20 (BT-112): its game files' row's name on a page ("MECHWARRIOR 1 (1989)"; "": its title), and a credit
+  // over its WHAT'S NEW ("Built on Elthial's MechWarrior SDL port.") with its https address.
+  std::string files_title, credit, credit_url;
   bool panel_before_release = true;  // false: no panel until a release is found or it is installed
   // "original" (2026-11-26): where the original game's files can be fetched from, the same file at each address,
   // tried in order. Read and checked (an https address, a 64-hex sha256, a size, a plain file name); absent, nothing

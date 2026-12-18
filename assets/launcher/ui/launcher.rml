@@ -109,6 +109,13 @@
           <div class="buttons" data-attr-buttons="r.buttons"/>
         </div>
         <div class="links" buttons="links"/>
+        <div class="fhead" data-if="files.size > 0">GAME  FILES</div>
+        <div data-for="f : files" data-attr-class="'file ' + f.tag">
+          <div class="sign"><img src="check.png?13"/><div class="bang">!</div></div>
+          <fit class="fname" least="10" data-attr-text="f.title"/>
+          <fit class="fnote" least="9" data-attr-text="f.desc"/>
+          <div class="buttons" data-attr-buttons="f.buttons"/>
+        </div>
       </div>
       <div class="col plates" buttons="plates"/>
       <div class="status over" data-attr-class="'status over ' + status_kind">{{status}}</div>

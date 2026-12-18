@@ -1422,6 +1422,14 @@ Done get_original(const std::string& bin, const std::vector<u::CatalogGame::Orig
   d.cancelled = done.cancelled;
   if (!said || !done.ok) return d.words = "its setup did not install the file" + (done.summary.empty() ? std::string() : ": " + done.summary), d;
   d.ok = true, d.words = done.summary, d.where = done.where;
+  const u::CatalogGame::Original* src = &sources.front();  // the source it came from (BT-112: its GAME FILES row says it)
+  for (const u::CatalogGame::Original& o : sources)
+    if (fs::path(o.url).filename() == got.filename()) src = &o;
+  d.from = src->note;
+  if (d.from.empty()) {
+    const size_t at = src->url.find("://");
+    d.from = at == std::string::npos ? src->url : src->url.substr(at + 3, src->url.find('/', at + 3) - at - 3);
+  }
   return d;
 }
 

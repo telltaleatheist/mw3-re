@@ -327,7 +327,7 @@ struct LauncherUi::Impl {
     c.Bind("fraction", &m.fraction);
     c.Bind("notes_size", &m.notes_size), c.Bind("notes_width", &m.notes_width);
     c.Bind("notes_gap", &m.notes_gap), c.Bind("notes_line", &m.notes_line);
-    c.Bind("lines", &m.lines), c.Bind("items", &m.items), c.Bind("notes", &m.notes), c.Bind("panels", &m.panels), c.Bind("rows", &m.rows);
+    c.Bind("lines", &m.lines), c.Bind("items", &m.items), c.Bind("notes", &m.notes), c.Bind("panels", &m.panels), c.Bind("rows", &m.rows), c.Bind("files", &m.files);
     c.Bind("page_notes", &m.page_notes);
     c.Bind("empty", &m.empty);
     model = c.GetModelHandle();
