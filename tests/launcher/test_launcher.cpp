@@ -83,6 +83,8 @@ int unsetenv(const char* name) { return _putenv_s(name, ""); }
 #include <archive_entry.h>
 #include "frontend/sdl/sdl_child.h"
 #include "frontend/sdl/sdl_update.h"
+#include "frontend/sdl/sdl_report.h"
+#include "rekit/update.h"
 #include "frontend/sdl/font_search.h"
 #include "frontend/sdl/launcher.h"
 #include "frontend/sdl/vulkan_check.h"
@@ -5143,6 +5145,143 @@ TEST(sdl_program_launcher_updates_games_in_the_background) {
   if (!check::failures) fs::remove_all(base, ec);
 }
 
+// BT-100 (docs/launcher.md, The report), with BT-143's mark: a stand-in report server (MW3_REPORT_TO), one installed
+// game, its PLAY pressed. "first": the start's report and the play's, every flag 1; the dates kept. "again", the same
+// UTC day: all 0. "new_year", 2027-01-01 after 2026-12-31: d and m, not w (the same ISO week). "own": REKIT_OWN_TRAFFIC=1
+// adds own=1 and the user agent's " own". "off": send_update_counts 0, nothing asked. "offline": nobody answers; the
+// launcher closes as ever and keeps no date.
+TEST(sdl_program_launcher_sends_its_report) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_report";
+  fs::remove_all(dir, ec);
+  auto read = [](const std::string& f) {
+    std::ifstream in(f, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  };
+  const int srv = socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in a{};
+  a.sin_family = AF_INET, a.sin_addr.s_addr = htonl(INADDR_LOOPBACK), a.sin_port = 0;
+  EXPECT(srv >= 0 && bind(srv, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0 && listen(srv, 8) == 0);
+  socklen_t al = sizeof a;
+  getsockname(srv, reinterpret_cast<sockaddr*>(&a), &al);
+  const int port = ntohs(a.sin_port);
+  std::mutex mu;
+  std::vector<std::string> asked, agents;
+  std::thread server([&] {
+    for (;;) {
+      const int c = accept(srv, nullptr, nullptr);
+      if (c < 0) return;
+      std::string req;
+      char buf[2048];
+      while (req.find("\r\n\r\n") == std::string::npos) {
+        const ssize_t got = recv(c, buf, sizeof buf, 0);
+        if (got <= 0) break;
+        req.append(buf, static_cast<size_t>(got));
+      }
+      {
+        std::lock_guard<std::mutex> l(mu);
+        asked.push_back(req.substr(0, req.find("\r\n")));
+        const size_t ua = req.find("User-Agent: ");
+        agents.push_back(ua == std::string::npos ? "" : req.substr(ua + 12, req.find("\r\n", ua) - ua - 12));
+      }
+      const char* reply = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
+      send(c, reply, std::strlen(reply), 0);
+      close(c);
+    }
+  });
+  const auto pipe_was = std::signal(SIGPIPE, SIG_IGN);
+  for (const char* d : {"/api", "/games", "/wd", "/tmp"}) fs::create_directories(dir + d, ec);
+  std::ofstream(dir + "/games/rebuild-games.txt") << "# the launcher's games folder\n";
+  for (const char* repo : {"mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re", "revenge-re", "btx-re"})
+    std::ofstream(dir + "/api/" + repo + ".json") << "[]";
+  const std::string L = dir + "/games/Game X";
+  fs::create_directories(L, ec);
+  std::ofstream(L + "/" + rekit::kGameFolderMark) << "game=btx\n";
+  std::ofstream(L + "/rebuild-game.txt") << "game=btx\ntag=btx-v0.1.0\nfrom=github\n";
+  std::ofstream(L + "/btx") << "#!/bin/sh\nif [ \"$1\" = --status ]; then echo '{\"kit\": 1, \"game\": \"btx\", \"version\": \"0.1.0\", \"files\": "
+                               "{\"state\": \"ready\", \"where\": \"" << dir << "\"}, \"first_run\": {\"pending\": []}, \"needs\": []}'; exit 0; fi\nexit 0\n";
+  fs::permissions(L + "/btx", fs::perms::owner_all);
+  std::ofstream(dir + "/catalog.json")
+      << "{\"catalog\": 1, \"revision\": 4, \"families\": [{\"key\": \"bt\", \"name\": \"BattleTech\", \"order\": 4}], \"games\": [{\"key\": \"btx\", "
+      << "\"family\": \"bt\", \"order\": 7, \"state\": \"released\", \"name\": \"Game X\", \"title\": \"GAME X\", \"heading\": \"H\", \"button\": \"GAME X\", "
+      << "\"description\": \"A line.\", \"repo\": \"btx-re\", \"tag_prefix\": \"btx-v\", \"program\": \"btx\", \"assets\": {\"windows\": \"{tag}-test.zip\", "
+      << "\"mac\": \"{tag}-test.zip\", \"linux\": \"{tag}-test.zip\"}, \"badge\": \"badge_mw3.png\", \"min_launcher\": \"1.5.2\"}]}";
+  std::ofstream(dir + "/api/launcher.json") << "[]";
+  const std::string state = dir + "/wd/" + sdlfe::report::kStateFile, os = sdlfe::report::os_name();
+  struct Case {
+    const char* name;
+    const char* today;
+    bool own = false, off = false, offline = false;
+  };
+  for (const Case& c : {Case{"first", "2026-12-31"}, Case{"again", "2026-12-31"}, Case{"new_year", "2027-01-01"}, Case{"own", "2027-01-01", true},
+                        Case{"off", "2027-01-02", false, true}, Case{"offline", "2027-01-02", false, false, true}}) {
+    const std::string name = c.name, state_before = read(state);
+    if (c.off) std::ofstream(dir + "/wd/launcher-settings.json") << "{\"format\": 1, \"send_update_counts\": 0}\n";
+    else fs::remove(dir + "/wd/launcher-settings.json", ec);
+    std::vector<std::pair<std::string, std::string>> env{
+        {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_URL", "file://" + dir + "/catalog.json"},
+        {"MW3_UPDATE_API", "file://" + dir + "/api/launcher.json"}, {"MW3_LAUNCHER_FRAMES", "120"}, {"MW3_LAUNCHER_FRAMES_HOLD", "checks"},
+        {"MW3_NO_IMPORT", "1"}, {"TMPDIR", dir + "/tmp"}, {"MW3_PM_BIN", ""}, {"MW3_MW1_BIN", ""}, {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""},
+        {"MW3_CHIRM_BIN", ""}, {"MW3_LAUNCHER_PRESS", "GAME X"}, {"MW3_REPORT_TODAY", c.today}, {"MW3_DOWNLOAD_LOCAL_HTTP", "1"},
+        {"MW3_REPORT_TO", "http://127.0.0.1:" + std::to_string(c.offline ? 9 : port) + "/launcher/report"}, {"MW3_COUNTS_TO", "http://127.0.0.1:9/hit"}};
+    if (c.own) env.push_back({"REKIT_OWN_TRAFFIC", "1"});
+    size_t before;
+    {
+      std::lock_guard<std::mutex> l(mu);
+      before = asked.size();
+    }
+    const char* tmp_was = std::getenv("TMPDIR");
+    const std::string tmp_keep = tmp_was ? tmp_was : "";
+    for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
+    const auto t0 = std::chrono::steady_clock::now();
+    const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--window", "640x480", "--nosound", "--hidden"}, dir + "/launcher-" + name + ".log");
+    for (const auto& [k, v] : env) unsetenv(k.c_str());
+    if (tmp_was) setenv("TMPDIR", tmp_keep.c_str(), 1);
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    const long long secs = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - t0).count();
+    const std::string log = read(dir + "/launcher-" + name + ".log");
+    std::vector<std::string> got, ua;
+    {
+      std::lock_guard<std::mutex> l(mu);
+      got.assign(asked.begin() + static_cast<long>(before), asked.end());
+      ua.assign(agents.begin() + static_cast<long>(before), agents.end());
+    }
+    std::printf("report, %s (%lld s):\n", c.name, secs);
+    for (size_t i = 0; i < got.size(); ++i) std::printf("    %s  [%s]\n", got[i].c_str(), ua[i].c_str());
+    for (size_t at = 0; (at = log.find("report: ", at)) != std::string::npos; ++at) std::printf("    | %s\n", log.substr(at, log.find('\n', at) - at).c_str());
+    const auto asked_for = [&](const std::string& e, const std::string& tail) {
+      for (const std::string& g : got)
+        if (g.rfind("GET /launcher/report?r=1&e=" + e + "&launcher=", 0) == 0 && g.find("&os=" + os + tail + " HTTP/1.1") != std::string::npos) return true;
+      return false;
+    };
+    const std::string own = c.own ? "&own=1" : "";
+    if (name == "first") {
+      EXPECT(got.size() == 2 && asked_for("start", "&d=1&w=1&m=1&g=btx.0.1.0.000") && asked_for("play", "&d=1&w=1&m=1&g=btx.0.1.0.000"));
+      EXPECT(has(read(state), "launcher=2026-12-31\n") && has(read(state), "game.btx=2026-12-31\n"));
+      for (const std::string& u : ua) EXPECT(u.rfind("MW3-Rebuild-launcher/", 0) == 0 && !has(u, " own"));
+    } else if (name == "again") {
+      EXPECT(got.size() == 2 && asked_for("start", "&d=0&w=0&m=0&g=btx.0.1.0.000") && asked_for("play", "&d=0&w=0&m=0&g=btx.0.1.0.000"));
+    } else if (name == "new_year") {
+      EXPECT(got.size() == 2 && asked_for("start", "&d=1&w=0&m=1&g=btx.0.1.0.000") && asked_for("play", "&d=1&w=0&m=1&g=btx.0.1.0.000"));
+      EXPECT(has(read(state), "launcher=2027-01-01\n") && has(read(state), "game.btx=2027-01-01\n"));
+    } else if (name == "own") {
+      EXPECT(got.size() == 2 && asked_for("start", "&d=0&w=0&m=0&g=btx.0.1.0.000&own=1") && asked_for("play", "&d=0&w=0&m=0&g=btx.0.1.0.000&own=1"));
+      for (const std::string& u : ua) EXPECT(u.rfind("MW3-Rebuild-launcher/", 0) == 0 && u.size() > 4 && u.compare(u.size() - 4, 4, " own") == 0);
+    } else if (name == "off") {
+      EXPECT(got.empty() && has(log, "report: the start's not sent (send_update_counts is off)") && has(log, "report: btx's play not sent (send_update_counts is off)"));
+      EXPECT(read(state) == state_before);
+    } else {
+      EXPECT(got.empty() && has(log, "report: not sent (") && read(state) == state_before && secs < 30);
+    }
+  }
+  std::signal(SIGPIPE, pipe_was);
+  shutdown(srv, SHUT_RDWR), close(srv);
+  server.join();
+  if (!check::failures) fs::remove_all(dir, ec);
+}
+
 // BT-136: the staged program's --version probe, as the release launcher answers it, writes nothing: no data folder,
 // no log, nothing in its home.
 TEST(sdl_program_launcher_version_writes_nothing) {
@@ -7185,6 +7324,72 @@ TEST(sdl_games_finds_a_copy_in_the_family_folder) {
   if (!check::failures) fs::remove_all(home, ec);
 }
 #endif
+
+// BT-100 (docs/launcher.md, The report): the flags across UTC day, ISO week and calendar month edges, the ISO weeks of
+// a year's edges, and the URLs exactly as the site takes them (its fields in order; a game that fails the value rule
+// left out; the games list cut at 1,500 characters; own=1 only when set).
+TEST(launcher_report_flags_and_addresses) {
+  namespace r = sdlfe::report;
+  const auto d = [](int y, int m, int dd) { return r::Date{y, m, dd}; };
+  EXPECT(r::flags("", d(2026, 12, 18)) == "111" && r::flags("not a date", d(2026, 12, 18)) == "111");
+  EXPECT(r::flags("2026-12-18", d(2026, 12, 18)) == "000");
+  EXPECT(r::flags("2026-12-14", d(2026, 12, 18)) == "100");  // Monday to Friday
+  EXPECT(r::flags("2026-12-13", d(2026, 12, 14)) == "110");  // Sunday to Monday
+  EXPECT(r::flags("2026-12-31", d(2027, 1, 1)) == "101");    // Thursday to Friday: ISO week 2026-W53 still
+  EXPECT(r::flags("2027-01-03", d(2027, 1, 4)) == "110");    // Sunday 2026-W53 to Monday 2027-W01
+  EXPECT(r::flags("2026-03-31", d(2026, 4, 1)) == "101");    // Tuesday to Wednesday, a new month
+  EXPECT(r::flags("2025-12-18", d(2026, 12, 18)) == "111");  // a year later, the same date
+  int y = 0, w = 0;
+  r::iso_week(d(2021, 1, 3), &y, &w);
+  EXPECT(y == 2020 && w == 53);
+  r::iso_week(d(2024, 12, 30), &y, &w);
+  EXPECT(y == 2025 && w == 1);
+  r::iso_week(d(2026, 12, 31), &y, &w);
+  EXPECT(y == 2026 && w == 53);
+  r::iso_week(d(2026, 12, 18), &y, &w);
+  EXPECT(y == 2026 && w == 51);
+  r::Date pd;
+  EXPECT(r::parse_date("2026-02-28", &pd) && pd == d(2026, 2, 28) && !r::parse_date("2026-13-01", &pd) && !r::parse_date("2026-1-01", &pd));
+  EXPECT(r::value_ok("mw3") && r::value_ok("1.12.0-rc_1") && !r::value_ok("") && !r::value_ok("a b") && !r::value_ok("ä") &&
+         !r::value_ok(std::string(41, 'a')) && r::value_ok(std::string(40, 'a')));
+  const std::string os = r::os_name(), base = "https://example.invalid/launcher/report";
+  EXPECT(r::start_url(base, "2.5.4", "101", {{"mw3", "1.12.0"}, {"bad key", "1.0"}, {"pm", "1.4.0"}}, false) ==
+         base + "?r=1&e=start&launcher=2.5.4&os=" + os + "&d=1&w=0&m=1&g=mw3.1.12.0.000,pm.1.4.0.000");
+  EXPECT(r::start_url(base, "2.5.4", "000", {}, true) == base + "?r=1&e=start&launcher=2.5.4&os=" + os + "&d=0&w=0&m=0&own=1");
+  EXPECT(r::play_url(base, "2.5.4", "110", {"chr", "1.10.0"}, true) == base + "?r=1&e=play&launcher=2.5.4&os=" + os + "&d=1&w=1&m=0&g=chr.1.10.0.000&own=1");
+  EXPECT(r::play_url(base, "2.5.4", "110", {"chr", "1.10 beta"}, false).empty() && r::start_url(base, "2.5.4 dev", "111", {}, false).empty());
+  std::vector<r::Game> many;
+  for (int i = 0; i < 200; ++i) many.push_back({"k" + std::to_string(i), "1.0.0"});
+  const std::string u = r::start_url(base, "2.5.4", "111", many, false);
+  const std::string g = u.substr(u.find("&g=") + 3);
+  EXPECT(g.size() <= r::kMaxGamesList && g.size() > r::kMaxGamesList - 20 && g.back() == '0' && g.find(",k0.") == std::string::npos && g.rfind("k0.", 0) == 0);
+  // The catalog's "report": an https address taken; another refused by a strict read, left out (said) by a fetched one's.
+  const std::string cat = "{\"catalog\": 1, \"revision\": 3, \"report\": \"%s\", \"families\": [], \"games\": []}";
+  const auto with = [&](const char* addr) {
+    std::string s = cat;
+    return s.replace(s.find("%s"), 2, addr);
+  };
+  rekit::Catalog c;
+  std::string why;
+  std::vector<std::string> ignored;
+  EXPECT(rekit::read_catalog(with("https://example.invalid/launcher/report"), &c, &why, nullptr) && c.report == "https://example.invalid/launcher/report");
+  c = {};
+  EXPECT(!rekit::read_catalog(with("http://example.invalid/r"), &c, &why, nullptr) && why.find("report: http://example.invalid/r is not an https:// address") != std::string::npos);
+  c = {};
+  EXPECT(rekit::read_catalog(with("http://example.invalid/r"), &c, &why, &ignored) && c.report.empty() && ignored.size() == 1 && ignored[0].find("(left out)") != std::string::npos);
+  // BT-143: REKIT_OWN_TRAFFIC=1 marks both senders' counts and user agents; anything else marks nothing.
+  const auto ends = [](const std::string& s, const std::string& e) { return s.size() >= e.size() && s.compare(s.size() - e.size(), e.size(), e) == 0; };
+  for (const char* v : {"1", "0", ""}) {
+    setenv("REKIT_OWN_TRAFFIC", v, 1);
+    const bool own = std::string(v) == "1";
+    const std::string lc = sdlfe::count_url(base, "update", "mw3", "1.0.0", "1.1.0", "launcher", "github");
+    const std::string kc = rekit::count_url(base, "update", "mw3", "1.0.0", "1.1.0", "game", "game", "github");
+    EXPECT(ends(lc, "&src=github&own=1") == own && ends(kc, "&src=github&own=1") == own && ends(lc, "&src=github") != own);
+    EXPECT(ends(sdlfe::user_agent(), " own") == own && ends(rekit::kit_user_agent(), " own") == own);
+    EXPECT(rekit::kit_user_agent().rfind("re-setup-kit/", 0) == 0 && rekit::kit_user_agent().find("unknown") == std::string::npos);
+  }
+  unsetenv("REKIT_OWN_TRAFFIC");
+}
 
 // The launcher's settings file (2026-11-27, docs/launcher-config.md): the shipped file is the table's text (every key at
 // its default; MW3_WRITE_SETTINGS=1 writes it); a player's values clamped to their ranges, wrong types and unknown keys

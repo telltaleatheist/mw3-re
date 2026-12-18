@@ -811,9 +811,18 @@ so I can count installs and updates: the game, the old and new version
 numbers, what did it (the launcher, or you installing a newer launcher
 yourself) and where the download came from (GitHub, the mirror, or none).
 Nothing else: no name, account, computer id or folder. A message that can't
-get through is dropped and never holds anything up. To turn it off, set
-`"send_update_counts": false` in `launcher-settings.json` in the folder
-above. Each game sends the same for what it does itself, with its own
+get through is dropped and never holds anything up.
+
+Since 2.5.4 it also sends a short report when it starts and when you press
+PLAY, so I can count how many people use the launcher and each game per day,
+week and month: the launcher's version, your system (Mac, Windows or Linux),
+the games installed and their versions (or, at PLAY, the one game), and
+whether this is the first start (or that game's first play) today, this week
+and this month. To work that out the launcher keeps only the date it last
+sent each report; there's no id, and the site keeps no address.
+
+To turn all of it off, set `"send_update_counts": false` in
+`launcher-settings.json` in the folder above: then nothing is sent. Each game sends the same for what it does itself, with its own
 switch (its README says how).
 
 ## Known issues

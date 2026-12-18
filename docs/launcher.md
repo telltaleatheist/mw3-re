@@ -2257,6 +2257,51 @@ Checks: `sdl_update_stages_and_puts_in_place_at_start` (Mac, Linux), `sdl_update
 `sdl_program_launcher_updates_games_in_the_background` (closed, running, off), and `setup_cases.ps1` case 22 (the
 Setup at exit, a start while it runs, the all-users install left alone).
 
+## The report (BT-100, 2.5.4)
+
+Who uses the launcher and each game, per UTC day, ISO week and calendar
+month, with no ID: the launcher keeps only the last UTC date it sent each
+report on (`launcher-report.txt` in its data folder: `launcher=<date>`,
+`game.<key>=<date>`), and a date is written only when the site answered.
+
+`GET <catalog "report">?r=1&e=start|play&launcher=<ver>&os=mac|windows|linux&d=0|1&w=0|1&m=0|1[&g=<key>.<ver>.<dwm>,...][&own=1]`
+
+- The address is the signed catalog's top-level field `report` (a new
+  catalog revision; launchers before 2.5.4 ignore it). No field: no report.
+  It is apart from `counts`.
+- `r`: the report's format, 1.
+- `e`: which report.
+  - `e=start`, at each launcher start (once the catalog in use names the
+    address, or the start's fetch ends without one): `d`, `w`, `m` are the
+    launcher's own flags (first start this UTC day, ISO week, calendar month;
+    1 or 0). `g` lists every installed game, each with flags `000`: key,
+    version, flags.
+  - `e=play`, when PLAY starts a game (not at its exit: a crash or a closed
+    launcher would lose that report): `d`, `w`, `m` are that game's own flags
+    (its first play this UTC day, ISO week, calendar month), and `g` names
+    that one game, with flags `000`.
+- `g` items: key, version, then three digits; the last dot-part is the
+  digits, the version may hold dots (`mw3.1.12.0.000`). A game whose key or
+  version doesn't fit the value rule is left out.
+- `own=1`: a run marked as ours (Counts, above).
+- Every value is `[A-Za-z0-9._-]{1,40}` (the `g` list at most 1,500
+  characters; games past it left out). The site takes a GET with the fields
+  in exactly this order, `g` and `own` only when present, nothing else.
+- A new field means a new format, `r=2`; the site keeps taking `r=1`.
+- Sent on its own thread, 5 s at most, never retried, never kept for later
+  when offline, never waited on. The site answers 204 and keeps no address.
+- **Off.** `send_update_counts` off sends nothing (Counts, above).
+- **Check runs** send only to `MW3_REPORT_TO` (a stand-in server);
+  `MW3_REPORT_TODAY=YYYY-MM-DD` stands in for the UTC date.
+- Checked by `launcher_report_flags_and_addresses` (the flags across day,
+  week, month and year edges, ISO weeks, the URLs, the value rule, the
+  1,500-character cut, BT-143's marks) and
+  `sdl_program_launcher_sends_its_report` (a stand-in server: the first
+  start and PLAY, the same day again, a new year in the same ISO week, our
+  own run, the switch off, offline). `tools/package/check_old_launchers_take_report.py`
+  runs each released Mac launcher from 2.3.0 on a signed catalog with and
+  without `report` and checks it takes both alike.
+
 ## The launcher's Setup (2026-11-28)
 
 Until 2.3.0 the launcher's Windows Setup and MechWarrior 3 alone's (mech3-re) shared one AppId,
@@ -2951,7 +2996,13 @@ same fields.
   site can stop it without a release. Older launchers ignore the field.
 - **Off.** `"send_update_counts": false` (or 0) in the player's
   `launcher-settings.json` (docs/launcher-config.md) sends nothing, installs
-  included (the key's name kept from 2.1.0).
+  included (the key's name kept from 2.1.0), and since 2.5.4 no report
+  either (The report, below): one switch for everything sent.
+- **Our own runs (BT-143, 2.5.4).** With `REKIT_OWN_TRAFFIC=1` in the
+  environment a count carries `&own=1` at its end and every User-Agent ends
+  in ` own` (`MW3-Rebuild-launcher/2.5.4 own`); the setup kit's fetches send
+  `re-setup-kit/<its commit>` and ` own` the same way. They still send, so
+  the site counts our traffic apart and a broken mark shows.
 - **Check runs.** A hidden or `--launcher-shot` start sends only to
   `MW3_COUNTS_TO` (a stand-in server), never to the catalog's address: each
   check's fresh data folder would be an install.

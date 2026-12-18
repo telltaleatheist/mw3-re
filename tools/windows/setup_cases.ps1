@@ -342,9 +342,10 @@ function Run-Launcher([string]$exe, [string]$w, [string]$wd, [hashtable]$envs, [
   foreach ($repo in 'mech3-re', 'mech3-pm-re', 'mech1-remake-re', 'mech1-re', 'inception-re', 'inception-remake-re', 'revenge-re') {
     [IO.File]::WriteAllText((Join-Path $w "api\$repo.json"), '[]', $Utf8)
   }
-  # APPDATA its own: the family settings and record a twin launcher writes never reach the player's.
+  # APPDATA its own: the family settings and record a twin launcher writes never reach the player's. REKIT_OWN_TRAFFIC:
+  # its fetch of the live catalog marked as ours (BT-143, docs/launcher.md, Counts).
   $all = @{ MW3_GAMES_API = (File-Url (Join-Path $w 'api')) + '/{repo}.json'; MW3_GAMES_DIR = (Join-Path $w 'games'); MW3_CATALOG_START = 'none'
-            MW3_NO_IMPORT = '1'; MW3_COUNTS_TO = 'http://127.0.0.1:9/hit'; APPDATA = (Join-Path $w 'appdata') }
+            MW3_NO_IMPORT = '1'; MW3_COUNTS_TO = 'http://127.0.0.1:9/hit'; APPDATA = (Join-Path $w 'appdata'); REKIT_OWN_TRAFFIC = '1' }
   foreach ($k in $envs.Keys) { $all[$k] = $envs[$k] }
   New-Item -ItemType Directory -Force $all['APPDATA'] | Out-Null
   $before = @{}
