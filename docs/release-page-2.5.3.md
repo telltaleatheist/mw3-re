@@ -23,6 +23,11 @@ Game files on each game's page.
 
 ### Changed
 
+- **The launcher opens faster.** It checks every game for updates at once instead of one after another, and a very high
+  open-file limit no longer slows each game's start.
+- **Mac installs and updates are about 2.5 seconds faster.** The launcher already checks each download against the
+  signed list, so the disk image isn't checked a second time.
+- **Starting a game on the Mac no longer fails now and then on the first try.**
 - **A game's settings page shows the rebuild first.** The game I build, straight from its GitHub release, sits in a
   panel of its own at the top: its version, whether an update is waiting, and where it is. LOCATE points the launcher
   at a copy you already installed, or installs from a release file you downloaded.
