@@ -7,8 +7,8 @@ Game files on each game's page.
 - **The launcher keeps itself and your games up to date on its own.** A new version of the launcher downloads in the
   background while it's open and goes in at its next start (on Windows, as you close it). A game's update downloads in
   the background too and goes in once the game isn't running, so it never stops you playing. Either can be turned off
-  in the launcher's settings: [LABEL: "Update the launcher automatically" and "Update games automatically", final once
-  the settings screen is]. A Windows install for all users, which needs an administrator to update, keeps its UPDATE
+  under the gear at the top of the launcher: "Update the launcher automatically" and "Update games
+  automatically". A Windows install for all users, which needs an administrator to update, keeps its UPDATE
   button as before.
 - **On Windows, the launcher's update goes in quietly as you close it.** If you start the launcher again while it's
   going in, the launcher opens by itself as soon as the update is done. Nothing of the launcher runs from a temporary
@@ -24,5 +24,5 @@ Game files on each game's page.
   sends its version, your system and which games you have installed with their versions, plus whether this is its
   first start today, this week and this month; pressing PLAY sends which game and the same three yes-or-no answers.
   There is no ID, so two reports can't be tied together. What's sent and what's kept is on the privacy page:
-  [link to the privacy page, BT-147]. In the launcher's settings, turn off [LABEL: "Send anonymous usage counts", final
-  once the settings screen is] and it sends nothing, install and update counts included.
+  [link to the privacy page, BT-147]. Under the gear at the top of the launcher, turn off "Send anonymous usage
+  counts" and it sends nothing, install and update counts included.

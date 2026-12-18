@@ -3,6 +3,7 @@
 #include <sstream>
 #include "frontend/sdl/launcher_job.h"
 #include "frontend/sdl/launcher_settings.h"
+#include "frontend/sdl/settings_list.h"
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -514,7 +515,7 @@ TEST(sdl_program_launcher_screens) {
     const char* hover;
     int edge_x, edge_y;
   };
-  for (const Shot& s : {Shot{"main", false, "screen main: MECHWARRIOR 3, MECHWARRIOR 3 SETTINGS, MECHWARRIOR 3 COVER, PIRATE'S MOON COVER, MECHWARRIOR 1 ORIGINAL COVER, MECHWARRIOR 1 COVER, INCEPTION ORIGINAL COVER, CHECK FOR UPDATES, QUIT\n", "hover MECHWARRIOR 3: edge\n", 440, 175},
+  for (const Shot& s : {Shot{"main", false, "screen main: MECHWARRIOR 3, MECHWARRIOR 3 SETTINGS, MECHWARRIOR 3 COVER, PIRATE'S MOON COVER, MECHWARRIOR 1 ORIGINAL COVER, MECHWARRIOR 1 COVER, INCEPTION ORIGINAL COVER, LAUNCHER SETTINGS, CHECK FOR UPDATES, QUIT\n", "hover MECHWARRIOR 3: edge\n", 440, 175},
                         Shot{"setup", true, "screen find: FIND THE GAME, PICK A FILE, PICK A FOLDER, BACK\n", "hover FIND THE GAME: edge\n", 427, 222},
                         Shot{"pick", true, "screen find: FIND THE GAME, PICK A FILE, PICK A FOLDER, BACK\n", "hover FIND THE GAME: edge\n", 427, 222},
                         Shot{"work", false, "launcher: Found MechWarrior 3", "hover CANCEL: edge\n", 427, 372},
@@ -1834,7 +1835,7 @@ TEST(sdl_program_launcher_family_cards) {
   EXPECT(entry("INCEPTION ORIGINAL") == "entry INCEPTION ORIGINAL: Ready \xc2\xb7 0.1.0: /games/chi");
   EXPECT(entry("INCEPTION REMAKE").rfind("entry INCEPTION REMAKE: Not installed: DOWNLOAD gets 0.1.0", 0) == 0);
   EXPECT(has(shot, "games: chi: status ready"));
-  EXPECT(has(shot, "INCEPTION ORIGINAL COVER, INCEPTION REMAKE COVER, CHECK FOR UPDATES"));  // the remake's cover, its release out
+  EXPECT(has(shot, "INCEPTION ORIGINAL COVER, INCEPTION REMAKE COVER, LAUNCHER SETTINGS, CHECK FOR UPDATES"));  // the remake's cover, its release out
   // Run: Inception's PLAY starts the stand-in plain. By keys (2.5.0): to MW3's PLAY in the banner, past its gear and
   // the covers before Inception's, pressed (Inception in the banner, the focus on its PLAY), pressed again. (The remake's own panel comes when its repo answers, on a thread: the shot above checks it.)
   const LauncherRun r = run_launcher_with("launcher_families_run", "exit 0", nullptr,
@@ -1944,7 +1945,7 @@ TEST(sdl_program_launcher_takes_a_fetched_catalog) {
   EXPECT(line(fetched, "entry INCEPTION ORIGINAL") == "entry INCEPTION ORIGINAL: Ready \xc2\xb7 0.1.0: /games/chi");
   const std::string main_screen = line(fetched, "screen main: ");
   std::printf("  %s\n", main_screen.c_str());
-  EXPECT(has(main_screen, "INCEPTION ORIGINAL COVER, INCEPTION REMAKE COVER, BATTLETECH COVER, CHECK FOR UPDATES"));
+  EXPECT(has(main_screen, "INCEPTION ORIGINAL COVER, INCEPTION REMAKE COVER, BATTLETECH COVER, LAUNCHER SETTINGS, CHECK FOR UPDATES"));
   EXPECT(!main_screen.empty() && !has(main_screen, "MECHWARRIOR 1 ORIGINAL"));  // removed, not installed: no panel
   EXPECT(fs::exists(dir + "/wd/catalog/games.json") && fs::exists(dir + "/wd/catalog/cover_bt.png") && !fs::exists(dir + "/wd/catalog/badge_bt.png"));
   EXPECT(!has(fetched, "not found\n"));  // its cover drawn from the cache, no badge asked for
@@ -1955,7 +1956,7 @@ TEST(sdl_program_launcher_takes_a_fetched_catalog) {
   const std::string none = shot(dir + "/wd2", "file://" + dir + "/missing.json", "builtin");
   std::printf("  offline, no cache: %s\n", line(none, "catalog: the built-in").c_str());
   std::printf("  %s\n", line(none, "screen main: ").c_str());
-  EXPECT(has(none, "catalog: the built-in one (revision 1)") && has(line(none, "screen main: "), "MECHWARRIOR 1 ORIGINAL COVER, MECHWARRIOR 1 COVER, INCEPTION ORIGINAL COVER, CHECK FOR UPDATES"));
+  EXPECT(has(none, "catalog: the built-in one (revision 1)") && has(line(none, "screen main: "), "MECHWARRIOR 1 ORIGINAL COVER, MECHWARRIOR 1 COVER, INCEPTION ORIGINAL COVER, LAUNCHER SETTINGS, CHECK FOR UPDATES"));
   EXPECT(!has(none, "BATTLETECH") && !has(line(none, "screen main: "), "INCEPTION REMAKE"));  // coming_soon, no release: no panel
   // Inception, removed but installed, still plays: its PLAY, by keys (MW3's PLAY, its gear, the covers to Inception's,
   // pressed: Inception in the banner, its PLAY pressed).
@@ -3760,7 +3761,7 @@ TEST(sdl_program_launcher_takes_a_catalog_while_open) {
     const Run r = run("open", {{"MW3_CATALOG_START", "late"}}, 2, "600");
     EXPECT(r.exited && has(r.log, "catalog: the built-in one (revision 1)") && has(r.log, "catalog: fetched again (the start)"));
     EXPECT(has(r.log, "catalog: revision 2 in use (fetched while open"));
-    EXPECT(!has(line(r.log, "screen main: "), "BATTLETECH") && has(line(r.log, "screen main: ", true), "BATTLETECH COVER, CHECK FOR UPDATES"));
+    EXPECT(!has(line(r.log, "screen main: "), "BATTLETECH") && has(line(r.log, "screen main: ", true), "BATTLETECH COVER, LAUNCHER SETTINGS, CHECK FOR UPDATES"));
     std::printf("    %s\n", line(r.log, "games: btech: ", true).c_str());
     EXPECT(has(r.log, "/api/battletech-re.json: answered") && has(r.log, "games: btech: "));  // its releases asked once it is known
   }
@@ -3770,14 +3771,14 @@ TEST(sdl_program_launcher_takes_a_catalog_while_open) {
     const size_t set_up = at(r.log, "BattleTech is set up."), used = at(r.log, "catalog: revision 3 in use (fetched while open");
     EXPECT(r.exited && has(r.log, "catalog: revision 2, fetched"));  // the start's (a check run's, before the window)
     EXPECT(waits != std::string::npos && set_up != std::string::npos && used != std::string::npos && waits < set_up && set_up < used);
-    EXPECT(has(line(r.log, "screen main: ", true), "BATTLETECH COVER, BATTLETECH TWO COVER, CHECK FOR UPDATES"));
+    EXPECT(has(line(r.log, "screen main: ", true), "BATTLETECH COVER, BATTLETECH TWO COVER, LAUNCHER SETTINGS, CHECK FOR UPDATES"));
   }
   {  // check: nothing at the start; CHECK FOR UPDATES fetches and adds the card
     const Run r = run("check", {{"MW3_CATALOG_START", "none"}, {"MW3_LAUNCHER_NAV", "next,prev,prev,press"}}, 2, "600");
     EXPECT(r.exited && has(r.log, "focus CHECK FOR UPDATES\n") && !has(r.log, "catalog: fetched again (the start)"));
     EXPECT(has(r.log, "catalog: fetched again (CHECK FOR UPDATES)") && has(r.log, "catalog: revision 2 in use (fetched while open"));
     EXPECT(at(r.log, "catalog: fetched again (CHECK FOR UPDATES)") < at(r.log, "catalog: revision 2 in use (fetched while open"));
-    EXPECT(!has(line(r.log, "screen main: "), "BATTLETECH") && has(line(r.log, "screen main: ", true), "BATTLETECH COVER, CHECK FOR UPDATES"));
+    EXPECT(!has(line(r.log, "screen main: "), "BATTLETECH") && has(line(r.log, "screen main: ", true), "BATTLETECH COVER, LAUNCHER SETTINGS, CHECK FOR UPDATES"));
   }
 #if defined(__APPLE__) || defined(__linux__)
   {  // relaunch: the launcher's own update installed and started; the new one shows the catalog newer than at the update
@@ -3851,7 +3852,7 @@ TEST(sdl_program_launcher_takes_a_catalog_while_open) {
     // The update counted by the new launcher (2.1.0): the old one's note taken once; 98.1.0 is not this build, so dropped.
     EXPECT(has(log, "counts: an update note to 98.1.0, but this is ") && !fs::exists(dir + "/wd/launcher-updated.txt", ec));
     EXPECT(has(log, "catalog: revision 2 in use (fetched while open") && !has(line(log, "screen main: "), "BATTLETECH") &&
-           has(line(log, "screen main: ", true), "BATTLETECH COVER, CHECK FOR UPDATES"));
+           has(line(log, "screen main: ", true), "BATTLETECH COVER, LAUNCHER SETTINGS, CHECK FOR UPDATES"));
   }
 #endif
   if (!check::failures) fs::remove_all(base, ec);
@@ -7496,7 +7497,182 @@ TEST(launcher_settings_clamp_and_fall_back) {
   st::reset();
 }
 
+// BT-152: a value set from the launcher is in use at once and written to the player's file: a new file holds the
+// version and that key; a player's file keeps its other keys, notes, unknown keys and order, true/false stays so; a
+// file that does not read is kept as .bad and a new one started; what is saved reads back the same.
+TEST(launcher_settings_save_keeps_the_players_file) {
+  namespace st = sdlfe::settings;
+  namespace fs = std::filesystem;
+  const std::string d = std::string(MW3_TEST_TMP) + "/launcher_settings_save", file = d + "/" + st::kFileName;
+  fs::remove_all(d);
+  const auto read = [&](const std::string& p) {
+    std::ifstream f(p, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  };
+  std::vector<std::string> l;
+  st::reset();
+  EXPECT(st::save(st::kSendUpdateCounts, 0, d, &l) && st::get(st::kSendUpdateCounts) == 0 && !st::on(st::kSendUpdateCounts));
+  EXPECT(read(file) == "{\n  \"version\": 1,\n  \"send_update_counts\": 0\n}\n");
+  // A player's file: its notes and other keys kept in order, a key it wrote as true/false written so again.
+  std::ofstream(file, std::ios::binary) << R"({"_note": "mine \"too\"", "vsync": 0, "update_games_automatically": true,
+    "catalog_url": "https://x.example", "list": [1, "a", {"b": null}], "frames_without_vsync": 30.0})";
+  l.clear();
+  EXPECT(st::save(st::kAutoUpdateGames, 0, d, &l) && st::get(st::kAutoUpdateGames) == 0);
+  EXPECT(st::save(st::kAutoUpdateLauncher, 7, d, &l) && st::get(st::kAutoUpdateLauncher) == 1);  // clamped as apply does
+  for (const std::string& s : l) std::printf("  %s\n", s.c_str());
+  EXPECT(read(file) == "{\n  \"_note\": \"mine \\\"too\\\"\",\n  \"vsync\": 0,\n  \"update_games_automatically\": false,\n"
+                       "  \"catalog_url\": \"https://x.example\",\n  \"list\": [1, \"a\", {\"b\": null}],\n  \"frames_without_vsync\": 30.0,\n"
+                       "  \"update_launcher_automatically\": 1\n}\n");
+  EXPECT(!fs::exists(file + ".part"));
+  // It reads back: the shipped defaults, then the player's.
+  st::reset();
+  fs::create_directories(d + "/shipped");
+  std::ofstream(d + "/shipped/" + st::kFileName) << st::shipped_text();
+  st::load(d + "/shipped", d);
+  EXPECT(st::get(st::kAutoUpdateGames) == 0 && st::get(st::kAutoUpdateLauncher) == 1 && st::get(st::kVsync) == 0 &&
+         st::get(st::kFramesWithoutVsync) == 30 && st::get(st::kSendUpdateCounts) == 1);
+  // A file that does not read: kept beside it, a new one started; the line says so.
+  std::ofstream(file, std::ios::binary | std::ios::trunc) << R"({"vsync": 0,)";
+  l.clear();
+  EXPECT(st::save(st::kSendUpdateCounts, 0, d, &l) && read(file + ".bad") == R"({"vsync": 0,)");
+  EXPECT(read(file) == "{\n  \"version\": 1,\n  \"send_update_counts\": 0\n}\n");
+  EXPECT(l.size() == 2 && l[0].find("does not read: kept as launcher-settings.json.bad") != std::string::npos);
+  // No data folder: in use, not saved.
+  l.clear();
+  EXPECT(!st::save(st::kSendUpdateCounts, 1, "", &l) && st::get(st::kSendUpdateCounts) == 1 && l.size() == 1);
+  st::reset();
+  fs::remove_all(d);
+}
+
+// BT-152: the settings list: three switch rows in the mock-up's order and words (Q695), each showing the value in use;
+// a row flipped is in use and saved, and a file without the key shows the default (on).
+TEST(launcher_settings_list_rows_flip_and_save) {
+  namespace st = sdlfe::settings;
+  namespace sl = sdlfe::settings_list;
+  namespace fs = std::filesystem;
+  const std::string d = std::string(MW3_TEST_TMP) + "/launcher_settings_list", file = d + "/" + st::kFileName;
+  fs::remove_all(d), fs::create_directories(d + "/shipped");
+  std::ofstream(d + "/shipped/" + st::kFileName) << st::shipped_text();
+  st::reset();
+  st::load(d + "/shipped", d);  // no player's file: the defaults
+  std::vector<sdlfe::UiButton> b = sl::buttons(40);
+  EXPECT(b.size() == 3 && sl::rows().size() == 3);
+  EXPECT(b[0].i == 40 && b[1].i == 41 && b[2].i == 42);
+  EXPECT(b[0].label == "Update the launcher automatically" && b[1].label == "Update games automatically" && b[2].label == "Send anonymous usage counts");
+  EXPECT(b[0].sub == "New versions download in the background and install the next time you open the launcher.");
+  EXPECT(sl::buttons(0, true)[2].sub == "Versions and how many played. Nothing about you.");
+  for (const sdlfe::UiButton& x : b) EXPECT(x.kind == "switch set" && x.right == "ON" && x.on);
+  // The player's file says games off: that row shows OFF.
+  std::ofstream(file) << R"({"update_games_automatically": false})";
+  st::reset(), st::load(d + "/shipped", d);
+  b = sl::buttons(0);
+  EXPECT(b[0].kind == "switch set" && b[1].kind == "switch" && b[1].right == "OFF" && b[2].kind == "switch set");
+  // Flip the counts off and games back on: in use, and in the file.
+  std::vector<std::string> l;
+  EXPECT(sl::flip(2, d, &l) && !st::on(st::kSendUpdateCounts) && sl::buttons(0)[2].kind == "switch");
+  EXPECT(sl::flip(1, d, &l) && st::on(st::kAutoUpdateGames) && sl::buttons(0)[1].kind == "switch set");
+  EXPECT(!sl::flip(3, d, &l) && l.size() == 2);
+  st::reset(), st::load(d + "/shipped", d);
+  EXPECT(!st::on(st::kSendUpdateCounts) && st::on(st::kAutoUpdateGames) && st::on(st::kAutoUpdateLauncher));
+  st::reset();
+  fs::remove_all(d);
+}
+
 #if !defined(_WIN32)  // the program runner (posix_spawn)
+// BT-152 (Owen's layout B, decision 881): the top bar's gear, left of CHECK FOR UPDATES in its flat style, drops the
+// launcher's three switches over the games. Drawn: the gear in the top bar, the box under it at QUIT's right edge, a
+// row each with its name and line whole. Keys (a pad's d-pad, A and B are the same steps): the gear reached from the
+// top bar's end, pressed open on the first row, a row flipped, Back puts it away on the gear. The mouse: the gear
+// opens it, a switch flips, a click in the box's margin keeps it, a click outside or on the gear puts it away. Each
+// flip is in the player's file.
+TEST(sdl_program_launcher_settings_gear_panel) {
+  namespace fs = std::filesystem;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_settings_gear";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  for (const char* d : {"/wd", "/games", "/shot"}) fs::create_directories(dir + d, ec);
+  const std::vector<std::pair<std::string, std::string>> env{
+      {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_START", "none"}, {"MW3_NO_IMPORT", "1"}, {"MW3_MW1_BIN", ""},
+      {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""}};
+  auto run = [&](const std::vector<std::string>& args, const std::vector<std::pair<std::string, std::string>>& more, const std::string& log) {
+    for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
+    for (const auto& [k, v] : more) setenv(k.c_str(), v.c_str(), 1);
+    const pid_t pid = spawn_launcher(args, log);
+    for (const auto& [k, v] : env) unsetenv(k.c_str());
+    for (const auto& [k, v] : more) unsetenv(k.c_str());
+    int status = 0;
+    const bool ok = waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    std::ifstream f(log);
+    return std::make_pair(ok, std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>()));
+  };
+  // "<class> x,y,w,h" of a box line, the words after " | " with the doubled spaces taken out.
+  struct Box {
+    int x = -1, y = -1, w = 0, h = 0;
+    std::string words;
+  };
+  auto boxes = [](const std::string& log, const std::string& sel) {
+    std::vector<Box> out;
+    const std::string key = "box " + sel + ": ";
+    for (size_t at = 0; (at = log.find(key, at)) != std::string::npos; ++at) {
+      const std::string l = log.substr(at + key.size(), log.find('\n', at) - at - key.size());
+      Box b;
+      const size_t sp = l.rfind(' ', l.find(" | "));
+      std::sscanf(l.c_str() + (sp == std::string::npos ? 0 : sp + 1), "%d,%d,%d,%d", &b.x, &b.y, &b.w, &b.h);
+      if (const size_t bar = l.find(" | "); bar != std::string::npos)  // a small font's spaces are drawn as two (a no-break one first)
+        for (std::string w = l.substr(bar + 3); !w.empty();) {
+          const size_t nb = w.find("\xc2\xa0");
+          b.words += w.substr(0, nb), w = nb == std::string::npos ? std::string() : w.substr(nb + 2);
+        }
+      out.push_back(b);
+    }
+    return out;
+  };
+  // Drawn: the shot of the panel open.
+  const auto [shot_ok, shot] = run({"--write-dir", dir + "/shot", "--launcher-shot", dir + "/settings.bmp", "--launcher-screen", "settings"}, {}, dir + "/shot.log");
+  for (size_t at = 0; (at = shot.find("launcher: box ", at)) != std::string::npos; ++at) std::printf("  %s\n", shot.substr(at, shot.find('\n', at) - at).c_str());
+  EXPECT(shot_ok && has(shot, " COVER, LAUNCHER SETTINGS, CHECK FOR UPDATES, QUIT, Update the launcher automatically [on], "
+                              "Update games automatically [on], Send anonymous usage counts [on]\n"));
+  const std::vector<Box> row = boxes(shot, "#row btn"), box = boxes(shot, "#drop .box"), sw = boxes(shot, "#drop btn.switch");
+  const std::vector<Box> label = boxes(shot, "#drop btn.switch fit.label"), sub = boxes(shot, "#drop btn.switch fit.sub");
+  EXPECT(row.size() == 3 && box.size() == 1 && sw.size() == 3 && label.size() == 3 && sub.size() == 3);
+  if (row.size() == 3 && box.size() == 1 && sw.size() == 3 && label.size() == 3 && sub.size() == 3) {
+    EXPECT(row[0].x + row[0].w < row[1].x && row[0].h == row[1].h && row[0].y == row[1].y && row[0].w < 40);  // the gear: left of it, its height
+    EXPECT(box[0].y >= row[0].y + row[0].h && box[0].x + box[0].w == row[2].x + row[2].w);  // under the bar, at QUIT's right edge
+    for (size_t i = 0; i < 3; ++i) {
+      EXPECT(sw[i].x > box[0].x && sw[i].x + sw[i].w < box[0].x + box[0].w && sw[i].y > box[0].y && sw[i].y + sw[i].h < box[0].y + box[0].h);
+      EXPECT(i == 0 || sw[i].y >= sw[i - 1].y + sw[i - 1].h);
+    }
+    EXPECT(label[0].words == "Update the launcher automatically" && label[1].words == "Update games automatically" && label[2].words == "Send anonymous usage counts");
+    EXPECT(sub[0].words == "Installs new versions the next time you open it." && sub[1].words == "Installs game updates when the game isn't running." &&
+           sub[2].words == "Versions and how many played. Nothing about you.");
+  }
+  // Keys, then the mouse (at the layout's 854x480: the gear at 585-617 x 10-39, the third switch's ON/OFF at 727-805 x 173-195).
+  const auto [ok, log] = run({"--write-dir", dir + "/wd", "--window", "854x480", "--nosound", "--hidden"},
+                             {{"MW3_LAUNCHER_FRAMES", "120"}, {"MW3_LAUNCHER_NAV", "prev,prev,prev,press,next,press,back"},
+                              {"MW3_LAUNCHER_MOUSE", "click 600,24;click 766,184;click 433,100;click 600,300;click 600,24;click 600,24"}},
+                             dir + "/launcher.log");
+  for (const char* what : {"focus ", "settings ", "setting ", "mouse: "})
+    for (size_t at = 0; (at = log.find(what, at)) != std::string::npos; ++at) std::printf("  %s\n", log.substr(at, log.find('\n', at) - at).c_str());
+  auto in_order = [&](const std::vector<std::string>& lines) {
+    size_t at = 0;
+    for (const std::string& l : lines)
+      if ((at = log.find("mw3: launcher: " + l + (l.back() == ' ' ? "" : "\n"), at)) == std::string::npos) return false;  // a space: its start
+    return true;
+  };
+  EXPECT(ok);
+  EXPECT(in_order({"focus QUIT", "focus CHECK FOR UPDATES", "focus LAUNCHER SETTINGS", "settings open", "focus Update games automatically [on]",
+                   "setting Update games automatically: off, saved", "settings closed"}));
+  EXPECT(in_order({"settings closed", "mouse: click 600,24, over ", "settings open", "setting Send anonymous usage counts: off, saved",
+                   "mouse: click 433,100, over ", "mouse: click 600,300, over ", "settings closed", "settings open", "settings closed"}));
+  EXPECT(log.find("settings open", log.find("mouse: click 433,100")) > log.find("mouse: click 600,300") &&
+         log.find("settings closed", log.find("mouse: click 433,100")) > log.find("mouse: click 600,300"));  // the margin's click kept it
+  std::ifstream f(dir + "/wd/launcher-settings.json");
+  const std::string file((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  std::printf("  the file: %s", file.c_str());
+  EXPECT(file == "{\n  \"version\": 1,\n  \"update_games_automatically\": 0,\n  \"send_update_counts\": 0\n}\n");
+  fs::remove_all(dir, ec);
+}
+
 // The program reads the player's file from its data folder at the start: vsync off and 30 frames a second, a value
 // clamped, an address ignored; the log says each.
 TEST(sdl_program_launcher_reads_its_settings) {

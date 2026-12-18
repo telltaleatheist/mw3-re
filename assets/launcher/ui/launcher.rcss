@@ -26,6 +26,10 @@ p { margin: 0; }
 #row btn { width: 60dp; height: 29dp; flex: none; margin-left: 7dp; }
 #row btn.updates { width: 140dp; }  /* CHECK FOR UPDATES, UPDATE ALL (N): one width, QUIT never moves; .pulse its color by the clock (launcher_ui.cpp) */
 #row btn .label { font-size: 13dp; }
+#row btn.gear { width: 32dp; }  /* the launcher's settings (BT-152): the top bar's flat style and height, not a game's */
+#row btn.gear img { width: 17dp; height: 17dp; }
+#row btn.gear.open { border-color: #ffb040; }
+#row btn.gear.open img { image-color: #ffb84d; }
 
 #view { flex: 1; position: relative; min-height: 0; }
 #list { position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow: hidden auto; padding: 0 17dp 0 32dp; }
@@ -94,6 +98,11 @@ btn.cover fit.series { width: 100%; font-family: body; font-size: 8dp; line-heig
 #legal .package { font-size: 10dp; line-height: 13dp; color: #bebeb4; }
 #legal .fan { font-size: 8dp; line-height: 11dp; color: #8f98a2; }
 
+/* The launcher's settings (BT-152): under the top bar, right-aligned under its gear; the games below dimmed */
+#drop { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
+#drop .shade { position: absolute; top: 50dp; left: 0; right: 0; bottom: 0; background: #06070ab0; }
+#drop .box { position: absolute; top: 46dp; right: 23dp; width: 404dp; padding: 10dp 12dp 4dp 12dp; border: 1dp #ffb040; border-radius: 2dp;
+             decorator: vertical-gradient(#2c313a #1a1d22); }
 #cover { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; background: #06070ac8; }
 #cover .box { width: 480dp; padding: 18dp 20dp 20dp 20dp; text-align: left; font-size: 14dp; line-height: 22dp; border: 1dp #ffb040; border-radius: 2dp; decorator: vertical-gradient(#2c313a #1a1d22); }
 #cover .title { color: #ffb040; font-size: 20dp; line-height: 34dp; padding-bottom: 6dp; margin-bottom: 8dp; border-bottom: 1dp #3c424b; }
@@ -134,6 +143,20 @@ btn.plate.off { background: #22252a; border-color: #3a3f46; color: #787c82; }
 btn.two .label { line-height: 1.0; }
 btn.plate .sub { font-size: 12dp; color: #b4bac4; line-height: 15dp; }
 btn.plate.off .sub { color: #787c82; }
+
+/* A setting's row (BT-152, settings_list.h): its name and the line under it, OFF and ON at its right end (set: ON lit
+   amber, else OFF lit gray); the screen that shows the rows gives them their width */
+btn.switch { flex-direction: row; align-items: center; text-align: left; height: 46dp; padding: 0 12dp; margin-bottom: 6dp;
+             background: #141920; border: 1dp #29313b; }
+btn.switch.hot { background: #1b222b; border-color: #ffb040; }
+btn.switch .words { flex: 1; min-width: 0; }
+btn.switch .label { font-size: 13dp; line-height: 17dp; }
+btn.switch .sub { font-family: body; font-size: 10dp; line-height: 14dp; color: #8f98a2; }
+btn.switch .toggle { flex: none; display: flex; flex-direction: row; margin-left: 14dp; border: 1dp #454c55; }
+btn.switch .toggle div { width: 38dp; height: 20dp; line-height: 20dp; text-align: center; font-size: 10dp; color: #787c82; font-effect: none; }
+btn.switch .toggle .no { background: #2a2e36; color: #e4e6e8; }
+btn.switch.set .toggle .no { background: transparent; color: #787c82; }
+btn.switch.set .toggle .yes { background: #f5b445; color: #1a1206; }
 
 btn.amber, btn.seg { background: #f0a020; border: 1dp #f0a020; color: #14100a; font-effect: none; padding: 0 7dp; }
 btn.amber.hot, btn.seg.hot { background: #ffb84d; border-color: #ffb040; }

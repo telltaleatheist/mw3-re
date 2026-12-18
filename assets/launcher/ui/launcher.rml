@@ -62,6 +62,13 @@
     </div>
   </div>
 
+  <!-- The launcher's settings (BT-152, Owen's layout B): dropped down from the top bar's gear over the games, which wait;
+       the shade takes a click outside the box (it puts the panel away) -->
+  <div id="drop" data-if="screen == 'main' &amp;&amp; drop != ''">
+    <div class="shade"/>
+    <div class="box" buttons="settings"/>
+  </div>
+
   <!-- Every other screen: the steel bands, the header, its part below -->
   <div id="page" data-if="screen != 'main'">
     <div class="band top"/>
