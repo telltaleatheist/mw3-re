@@ -5045,10 +5045,21 @@ TEST(sdl_update_finds_a_program_running) {
   fs::remove_all(dir, ec);
 }
 
+// BT-151: a stand-in game's --update notes "from-there" when the --from it was given is a file at that moment.
+static const char* const kFromThere = "p=; for a in \"$@\"; do [ \"$p\" = --from ] && [ -f \"$a\" ] && echo from-there >> \"$R/asked\"; p=$a; done; ";
+// BT-151: no file of that name left anywhere under `dir` (the launcher's download removed once the game had it).
+static bool none_left(const std::string& dir, const std::string& name) {
+  std::error_code ec;
+  for (auto it = std::filesystem::recursive_directory_iterator(dir, ec); !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec))
+    if (it->path().filename() == name) return false;
+  return true;
+}
+
 // BT-136 (docs/launcher.md, Updates on their own): an installed game with 0.2.0 out downloads it in the background
 // (MW3_GAMES_AUTO_UPDATE: a check run takes part), PLAY live the whole time. "closed": put in place at once. "running":
 // its PLAY pressed first; the update waits, the game untouched while it runs, and goes in once it exits. "off":
-// update_games_automatically 0, nothing downloaded.
+// update_games_automatically 0, nothing downloaded. "asks" (BT-151): its status serves "update": 2, so it updates
+// itself, given the launcher's checked download (--from), removed afterwards.
 TEST(sdl_program_launcher_updates_games_in_the_background) {
   namespace fs = std::filesystem;
   std::error_code ec;
@@ -5058,7 +5069,7 @@ TEST(sdl_program_launcher_updates_games_in_the_background) {
     std::ifstream in(f, std::ios::binary);
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   };
-  for (const char* name : {"closed", "running", "off"}) {
+  for (const char* name : {"closed", "running", "off", "asks"}) {
     const std::string c = name, dir = base + "/" + c, k = "btx";
     for (const char* d : {"/api", "/games", "/wd/music", "/tmp", "/rel"}) fs::create_directories(dir + d, ec);
     std::ofstream(dir + "/wd/music/track02.wav") << "x";
@@ -5066,6 +5077,11 @@ TEST(sdl_program_launcher_updates_games_in_the_background) {
     for (const char* repo : {"mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re", "revenge-re"})
       std::ofstream(dir + "/api/" + repo + ".json") << "[]";
     const auto program = [&](const std::string& v) {
+      if (c == "asks")
+        return "#!/bin/sh\nR='" + dir + "'\necho \"$*\" >> \"$R/asked\"\nif [ \"$1\" = --status ]; then echo '{\"kit\": 1, \"game\": \"btx\", \"version\": \"'$(cat \"$R/ver\" 2>/dev/null || echo " + v +
+               ")'\", \"files\": {\"state\": \"ready\", \"where\": \"" + dir + "\"}, \"first_run\": {\"pending\": []}, \"needs\": [], \"update\": 2}'; exit 0; fi\n"
+               "if [ \"$1\" = --update ]; then " + kFromThere + "echo 0.2.0 > \"$R/ver\"; printf 'game=btx\\ntag=btx-v0.2.0\\nfrom=github\\n' > '" + dir +
+               "/games/Game X/rebuild-game.txt'; echo '{\"done\": true, \"ok\": true, \"version\": \"0.2.0\"}'; exit 0; fi\nexit 0\n";
       return "#!/bin/sh\nif [ \"$1\" = --status ]; then echo '{\"kit\": 1, \"game\": \"btx\", \"version\": \"" + v + "\", \"files\": "
              "{\"state\": \"ready\", \"where\": \"" + dir + "\"}, \"first_run\": {\"pending\": []}, \"needs\": []}'; exit 0; fi\n"
              ": > '" + dir + "/btx-started'\nwhile [ ! -f '" + dir + "/stop' ]; do sleep 0.1; done\nexit 0\n";
@@ -5136,6 +5152,13 @@ TEST(sdl_program_launcher_updates_games_in_the_background) {
       for (size_t a = 0; (a = log.find("btx", a)) != std::string::npos; a = log.find('\n', a)) std::printf("    | %s\n", log.substr(log.rfind('\n', a) + 1, log.find('\n', a) - log.rfind('\n', a) - 1).c_str());
     if (c == "off") {
       EXPECT(!has(log, "downloads in the background") && has(record, "tag=btx-v0.1.0"));
+      continue;
+    }
+    if (c == "asks") {
+      const std::string asked = read(dir + "/asked");
+      EXPECT(has(log, "games: btx: btx-v0.2.0 downloads in the background") && has(log, "games: btx: background update: Game X is updated to 0.2.0."));
+      EXPECT(has(asked, "--update --to btx-v0.2.0") && has(asked, ("--from " + dir + "/tmp/").c_str()) && has(asked, "btx-v0.2.0-test.zip") && has(asked, "from-there"));
+      EXPECT(has(record, "tag=btx-v0.2.0") && none_left(dir + "/tmp", "btx-v0.2.0-test.zip"));
       continue;
     }
     EXPECT(has(log, "games: btx: btx-v0.2.0 downloads in the background") && has(log, "games: btx: background update: Game X 0.2.0 is installed."));
@@ -7041,14 +7064,17 @@ TEST(sdl_games_asks_a_game_to_uninstall_itself) {
 #if !defined(_WIN32)
 // The card's UPDATE on a linked copy (G3): one whose status says it serves --update is asked to update itself (the
 // tag passed, nothing downloaded or installed by the launcher, no count of its own), then read again at its new
-// version; one whose status does not is updated as before, the release into the launcher's folder.
+// version; one whose status does not is updated as before, the release into the launcher's folder. BT-151: the game
+// is given the launcher's checked download (--from), removed afterwards; "badsum": the download fails its check, so the
+// game is asked without one (it downloads the release itself).
 TEST(sdl_program_launcher_asks_a_linked_copy_to_update_itself) {
   namespace fs = std::filesystem;
   std::error_code ec;
   const std::string base = std::string(MW3_TEST_TMP) + "/launcher_asks_update";
   fs::remove_all(base, ec);
-  for (const bool serves : {true, false}) {
-    const std::string dir = base + (serves ? "/serves" : "/older");
+  for (const int pass : {0, 1, 2}) {
+    const bool serves = pass != 1, badsum = pass == 2;
+    const std::string dir = base + (badsum ? "/badsum" : serves ? "/serves" : "/older");
     for (const char* d : {"/api", "/games", "/wd", "/tmp", "/rel", "/linked"}) fs::create_directories(dir + d, ec);
     for (const char* repo : {"mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re", "revenge-re"})
       std::ofstream(dir + "/api/" + repo + ".json") << "[]";
@@ -7059,7 +7085,7 @@ TEST(sdl_program_launcher_asks_a_linked_copy_to_update_itself) {
       sh << "#!/bin/sh\nR='" << dir << "'\necho \"$*\" >> \"$R/asked\"\ncase \"$1\" in\n"
          << "--status) echo '{\"kit\": 1, \"game\": \"btech\", \"version\": \"'$(cat \"$R/ver\")'\", \"files\": {\"state\": \"ready\", \"where\": \"'\"$R\"'\"}, "
             "\"first_run\": {\"pending\": []}, \"needs\": [], \"setup\": 1" << (serves ? ", \"update\": 1" : "") << "}';;\n"
-         << "--update) echo 0.2.0 > \"$R/ver\"; echo '{\"done\": false, \"step\": \"download\", \"fraction\": 0.500000, \"words\": \"Downloading the update\"}'\n"
+         << "--update) " << kFromThere << "echo 0.2.0 > \"$R/ver\"; echo '{\"done\": false, \"step\": \"download\", \"fraction\": 0.500000, \"words\": \"Downloading the update\"}'\n"
             "  echo '{\"done\": true, \"ok\": true, \"version\": \"0.2.0\"}';;\n"
          << "*) : > \"$R/played\";;\nesac\nexit 0\n";
     }
@@ -7067,7 +7093,8 @@ TEST(sdl_program_launcher_asks_a_linked_copy_to_update_itself) {
     std::ofstream(dir + "/wd/mw3.cfg") << "link_btech=" << bin << "\n";
     const std::string pkg = dir + "/rel/BT-btech-v0.2.0-test.zip", body = "not unpacked by this test";
     std::ofstream(pkg, std::ios::binary) << body;
-    std::ofstream(dir + "/rel/SHA256SUMS") << rekit::sha256_hex(reinterpret_cast<const uint8_t*>(body.data()), body.size()) << "  BT-btech-v0.2.0-test.zip\n";
+    std::ofstream(dir + "/rel/SHA256SUMS") << (badsum ? std::string(64, '0') : rekit::sha256_hex(reinterpret_cast<const uint8_t*>(body.data()), body.size()))
+                                           << "  BT-btech-v0.2.0-test.zip\n";
     std::ofstream(dir + "/api/battletech-re.json")
         << "[{\"tag_name\": \"btech-v0.2.0\", \"draft\": false, \"prerelease\": false, \"body\": \"x\", \"assets\": [{\"name\": \"BT-btech-v0.2.0-test.zip\", "
            "\"size\": " << body.size() << ", \"browser_download_url\": \"file://" << pkg << "\"}, {\"name\": \"SHA256SUMS\", \"size\": 10, "
@@ -7094,7 +7121,7 @@ TEST(sdl_program_launcher_asks_a_linked_copy_to_update_itself) {
     const std::string log((std::istreambuf_iterator<char>(lf)), std::istreambuf_iterator<char>());
     std::ifstream af(dir + "/asked");
     const std::string asked((std::istreambuf_iterator<char>(af)), std::istreambuf_iterator<char>());
-    std::printf("asks update, %s:\n", serves ? "serves --update" : "an older game");
+    std::printf("asks update, %s:\n", badsum ? "the launcher's download fails its check" : serves ? "serves --update" : "an older game");
     for (const char* what : {"games: btech", "updates itself", "updated itself", "is updated to", "count"})
       for (size_t a = 0; (a = log.find(what, a)) != std::string::npos; ++a) std::printf("    %s\n", log.substr(a, log.find('\n', a) - a).c_str());
     if (serves) {
@@ -7102,6 +7129,9 @@ TEST(sdl_program_launcher_asks_a_linked_copy_to_update_itself) {
       EXPECT(has(log, ("games: btech: linked 0.2.0 at " + bin).c_str()) || has(log, ("games: btech: linked btech-v0.2.0 at " + bin).c_str()));
       EXPECT(!has(log, "games: btech now ") && !fs::exists(dir + "/games/BattleTech Rebuild", ec));  // nothing installed by the launcher
       EXPECT(!has(log, "kind=update"));  // the game counts it, not the launcher
+      if (badsum) EXPECT(!has(asked, "--from") && has(log, "btech btech-v0.2.0: no download of the launcher's, the game downloads it"));
+      else EXPECT(has(asked, ("--from " + dir + "/tmp/").c_str()) && has(asked, "BT-btech-v0.2.0-test.zip") && has(asked, "from-there"));
+      EXPECT(none_left(dir + "/tmp", "BT-btech-v0.2.0-test.zip"));
     } else {
       EXPECT(!has(asked, "--update") && !has(log, "updates itself"));
     }
@@ -7160,7 +7190,7 @@ TEST(sdl_program_launcher_asks_its_own_copy_to_update_itself) {
          << "--status) echo '{\"kit\": 1, \"game\": \"btech\", \"version\": \"'$(cat \"$R/ver\")'\", \"files\": {\"state\": \"ready\", \"where\": \"'\"$R\"'\"}, "
             "\"first_run\": {\"pending\": []}, \"needs\": [], \"setup\": 1, \"update\": " << c.update << "}';;\n"
          << (c.refuses ? "--update) echo '{\"done\": true, \"ok\": false, \"why\": \"The game said no.\"}'; exit 2;;\n"
-                       : "--update) echo 0.2.0 > \"$R/ver\"; [ -f \"$R/games/btech/rebuild-game.txt\" ] && printf 'game=btech\\ntag=btech-v0.2.0\\nfile=f\\nsha256=s\\nfrom=github\\n' > \"$R/games/btech/rebuild-game.txt\"\n"
+                       : std::string("--update) ") + kFromThere + "echo 0.2.0 > \"$R/ver\"; [ -f \"$R/games/btech/rebuild-game.txt\" ] && printf 'game=btech\\ntag=btech-v0.2.0\\nfile=f\\nsha256=s\\nfrom=github\\n' > \"$R/games/btech/rebuild-game.txt\"\n"
                          "  echo '{\"done\": true, \"ok\": true, \"version\": \"0.2.0\"}';;\n")
          << "*) : > \"$R/played\";;\nesac\nexit 0\n";
     }
@@ -7204,6 +7234,8 @@ TEST(sdl_program_launcher_asks_its_own_copy_to_update_itself) {
       EXPECT(has(log, c.own ? "btech: the launcher's copy updates itself (its status serves --update)" : "btech: the linked copy updates itself (its status serves --update)"));
       EXPECT(!has(log, "counts: update btech") && !has(log, "games: btech now "));  // the game counts it; nothing installed by the launcher
       EXPECT(asked.find("--update") == asked.rfind("--update"));  // asked once, no retry
+      EXPECT(has(asked, ("--from " + dir + "/tmp/").c_str()) && none_left(dir + "/tmp", "BT-btech-v0.2.0-test.zip"));  // BT-151
+      if (!c.refuses) EXPECT(has(asked, "from-there"));
       if (c.own && !c.refuses) EXPECT(has(log, "games: btech: installed btech-v0.2.0 (github) at "));  // the record the game rewrote, read again
     }
     if (c.refuses) EXPECT(has(log, "The game said no.") && std::string(std::istreambuf_iterator<char>(std::ifstream(dir + "/ver").rdbuf()), {}) == "0.1.0");
