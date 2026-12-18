@@ -15,6 +15,7 @@
 #
 # Case 21 (the silent self-update) runs over ssh in an administrator shell: no window is waited on.
 # Case 22 (BT-136, the update at exit) too, its launchers with SDL's dummy video and audio.
+# Case 23 (BT-129) builds 2.5.3's Setup from the checkout's v2.5.3 commit (e7086289f).
 #   setup_cases.ps1 -Work <empty scratch folder> -New <package folder: ...\BattleTech-Launcher-<v>-win64\BattleTech>
 #                   -Version <v> [-Cases 1,2,...] [-Mw3Setup <MechWarrior 3 alone's Setup (mech3-re) built with
 #                   /DStem=MW3-alone /DSharedAppId=<$TS below> /DAloneAppId=<-Mw3AppId>> -Mw3AppId <its stand-in>]
@@ -225,6 +226,24 @@ Log "built: $SetupNew, $SetupFail, $SetupOld, $Setup124, $SetupAlone"
 if ($Cases -contains 21 -or $Cases -contains 22) {
   $SetupNext = Build 'new.iss' "$S\next" @('/DAppVersion=9.0.1', "/DDist=$New", "/DLauncherAppId=$TL", "/DSharedAppId=$TS", "/DTwin=$Twin", "/DFamilyRootStandIn=$FamilyRoot")
   Log "built: $SetupNext (case 21's update)"
+}
+if ($Cases -contains 23) {
+  # 2.5.3's Setup, the twin of its own text, over a package that still ships assets\launcher\sources.json; and the
+  # break: this Setup without its [InstallDelete] line for that file.
+  $ErrorActionPreference = 'Continue'
+  $text253 = & git -C $Repo show 'e7086289f:tools/windows/installer.iss'
+  $ErrorActionPreference = 'Stop'
+  if ($LASTEXITCODE) { throw 'git show e7086289f failed' }
+  [IO.File]::WriteAllText((Join-Path $Iss 'v253.iss'), (Twin-Iss ($text253 -join "`r`n") $TwinDir -ByMode))
+  $Dist253 = Dist '253' @()
+  [IO.File]::WriteAllText((Join-Path $Dist253 'assets\launcher\sources.json'), '{"stand-in": "2.5.3 shipped this file"}', (New-Object Text.UTF8Encoding $false))
+  $Setup253 = Build 'v253.iss' "$S\v253" @('/DAppVersion=2.5.3', "/DDist=$Dist253", "/DLauncherAppId=$TL", "/DSharedAppId=$TS", "/DTwin=$Twin", "/DFamilyRootStandIn=$FamilyRoot")
+  $newText = [IO.File]::ReadAllText((Join-Path $Iss 'new.iss'))
+  $delLine = 'Type: files; Name: "{app}\assets\launcher\sources.json"'
+  if (-not $newText.Contains($delLine)) { throw "new.iss has no line: $delLine" }
+  [IO.File]::WriteAllText((Join-Path $Iss 'nodelete.iss'), $newText.Replace($delLine, ''))
+  $SetupNoDelete = Build 'nodelete.iss' "$S\nodelete" @("/DAppVersion=$Version", "/DDist=$New", "/DLauncherAppId=$TL", "/DSharedAppId=$TS", "/DTwin=$Twin", "/DFamilyRootStandIn=$FamilyRoot")
+  Log "built: $Setup253, $SetupNoDelete (case 23)"
 }
 
 # --- Running and cleaning ----------------------------------------------------------------------------------
@@ -812,6 +831,22 @@ try {
               'break: never started beside the Setup' = -not $second.Contains('update check at the start') }) $all
           }
         }
+      23 { Log 'case 23: 2.5.3 (its sources.json in assets\launcher), just me, then the new Setup: the file deleted (BT-129)'
+          $src = Join-Path $NewMe 'assets\launcher\sources.json'
+          Run-Setup $Setup253 'CURRENTUSER' '' | Out-Null
+          $had = Test-Path -LiteralPath $src
+          $was253 = (Get-ItemProperty "HKCU:\$Uninstall\{$TL}_is1").DisplayVersion -eq '2.5.3'
+          $r = Run-Setup $SetupNew 'CURRENTUSER' ''
+          Expect '23 the new Setup over 2.5.3' @('-Hive', 'HKCU', '-Dir', $NewMe, '-Version', $Version, '-Desktop', '-OldGone', '-Recorded')
+          $gone = -not (Test-Path -LiteralPath $src)
+          Uninstall-All
+          Run-Setup $Setup253 'CURRENTUSER' '' | Out-Null
+          Run-Setup $SetupNoDelete 'CURRENTUSER' '' | Out-Null
+          Expect-All '23 sources.json deleted' ([ordered]@{
+            '2.5.3 installed with its sources.json' = $had -and $was253
+            'gone after the new Setup' = $gone
+            'the launcher still there' = (Test-Path -LiteralPath (Join-Path $NewMe 'mw3launcher.exe'))
+            'break: a Setup without the line keeps it' = (Test-Path -LiteralPath $src) }) '' }
       # A number with no case (2026-11-28: "-File ... -Cases 18,19,20" reaches PowerShell 5.1 as one number, 181920,
       # and the run said "0 cases, 0 failed"): a failure, never a silent skip.
       default { Log "case ${c}: no such case (a list given through -File arrives as one number: call the script with &)"
