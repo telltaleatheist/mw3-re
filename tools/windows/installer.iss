@@ -222,16 +222,16 @@ end;
 // A start of the launcher came while this Setup ran (BT-136): it left /REOPENIF's note and quit. Taken once.
 function ReopenAsked: Boolean;
 var
-  Note: String;
+  ReopenNote: String;
 begin
   Result := False;
   if not WizardSilent then Exit;
 #ifdef NoReopen
   Exit;  { the check's break: the note never taken }
 #endif
-  Note := ExpandConstant('{param:REOPENIF|}');
-  if (Note = '') or not FileExists(Note) then Exit;
-  DeleteFile(Note);
+  ReopenNote := ExpandConstant('{param:REOPENIF|}');
+  if (ReopenNote = '') or not FileExists(ReopenNote) then Exit;
+  DeleteFile(ReopenNote);
   Say('a start of the launcher came while this Setup ran: it opens again');
   Result := True;
 end;
