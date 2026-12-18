@@ -769,6 +769,17 @@ TEST(games_catalog_rev18_over_the_old_built_in) {
          u::catalog_asset_names(g, "mcg-v1.0.0", u::Platform::kLinux).front() == "MCG-Rebuild-v1.0.0-x86_64.AppImage");
 }
 
+namespace {
+void set_env(const char* k, const char* v) {  // set, or unset with nullptr
+#if defined(_WIN32)
+  _putenv_s(k, v ? v : "");
+#else
+  if (v) setenv(k, v, 1);
+  else unsetenv(k);
+#endif
+}
+}  // namespace
+
 // The featured game and the covers (2.5.0, BT-102, docs/launcher.md The covers): the live catalog's list, the first
 // entry whose end date has not passed (its last day included) and whose game is shown; a bad list refuses the built-in
 // catalog and is left out of a fetched one; a bad screenshots list likewise, the game kept.
@@ -806,11 +817,11 @@ TEST(games_catalog_featured_follows_its_dates) {
   EXPECT(u::featured_key(c.featured, "2027-01-18", all) == "mw3");
   EXPECT(u::featured_key(c.featured, "2026-12-17", no_mcg) == "mw3");
   EXPECT(u::featured_key(c.featured, "2026-12-17", none).empty() && u::featured_key({}, "2026-12-17", all).empty());
-  setenv("MW3_TODAY", "2027-02-01", 1);
+  set_env("MW3_TODAY", "2027-02-01");
   EXPECT(u::today_date() == "2027-02-01");
-  setenv("MW3_TODAY", "2027-2-1", 1);  // not a date: the clock's
+  set_env("MW3_TODAY", "2027-2-1");  // not a date: the clock's
   EXPECT(u::today_date().size() == 10 && u::today_date() != "2027-2-1");
-  unsetenv("MW3_TODAY");
+  set_env("MW3_TODAY", nullptr);
   auto swapped = [&](const std::string& from, const std::string& to) {
     std::string text = live;
     const size_t at = text.find(from);
@@ -997,17 +1008,6 @@ TEST(games_catalog_art_sums) {
 
 // "original" (2026-11-26): a list of sources of the original game's files. Read and checked (https, a 64-hex sha256,
 // lower-cased, a size, a plain file name); a bad one left out with its game kept.
-namespace {
-void set_env(const char* k, const char* v) {  // set, or unset with nullptr
-#if defined(_WIN32)
-  _putenv_s(k, v ? v : "");
-#else
-  if (v) setenv(k, v, 1);
-  else unsetenv(k);
-#endif
-}
-}  // namespace
-
 TEST(games_catalog_original_read_and_unused) {
   auto with_original = [](const std::string& original) {
     std::string c = fetched_catalog(2);
