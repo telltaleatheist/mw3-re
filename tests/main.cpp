@@ -22,6 +22,8 @@
 #include "check.h"
 #include "own_home.h"
 #include "platform/pointer_hands_off.h"
+#include "frontend/sdl/launcher_folder.h"
+#include "frontend/sdl/launcher_pins.h"
 
 namespace check {
 std::vector<Test>& registry() {
@@ -86,6 +88,44 @@ int main() {
   // makes, changes or removes anything there fails, naming it (the kit's own_home.h, BT-119). A program running beside
   // the tests that writes there shows the same way.
   std::vector<rekit_test::RealPlace> real = rekit_test::watch({"MechWarrior 3", "Pirate's Moon", "MechWarrior 1 Remake"});
+  // BT-135: what APPDATA doesn't move on Windows (note 877), pointed into the run's folder for this program and every
+  // launcher it starts: the taskbar pins (MW3_PINS_DIR; the real ones watched, deep, as the Start menu's), a stand-in
+  // Setup AppId (MW3_LAUNCHER_APP_ID), SDL's pref path (MW3_PREF_ROOT). A test that sets its own puts these back.
+  {
+    namespace fs = std::filesystem;
+    const fs::path guard = fs::path(mw3_test_tmp()) / "guard";
+    const std::string pins_real = sdlfe::pins::start_dir();  // the user's own (empty but on Windows)
+    if (!pins_real.empty()) real.push_back(rekit_test::look(fs::u8path(pins_real), true));
+#if defined(_WIN32)
+    for (const char* v : {"APPDATA", "ProgramData"}) {
+      const char* base = std::getenv(v);
+      if (base && *base) real.push_back(rekit_test::look(fs::u8path(base) / "Microsoft" / "Windows" / "Start Menu" / "Programs", true));
+    }
+#endif
+    std::error_code ec;
+    fs::create_directories(guard / "pins", ec), fs::create_directories(guard / "pref", ec);
+    const std::pair<const char*, std::string> vars[] = {{"MW3_PINS_DIR", (guard / "pins").u8string()},
+                                                        {"MW3_LAUNCHER_APP_ID", "5EC0FFEE-B135-4000-8000-000000000135"},
+                                                        {"MW3_PREF_ROOT", (guard / "pref").u8string()}};
+    for (const auto& [n, v] : vars) {
+#if defined(_WIN32)
+      _putenv_s(n, v.c_str());
+#else
+      setenv(n, v.c_str(), 1);
+#endif
+    }
+    // Refused when a place still resolves outside it (a launcher that took another way to the real ones).
+    const std::string root = guard.u8string();
+    std::vector<std::string> places = {sdlfe::own::usual_folder()};
+#if defined(_WIN32)
+    places.push_back(sdlfe::pins::start_dir());  // none to look at elsewhere
+#endif
+    for (const std::string& p : places)
+      if (p.empty() || fs::u8path(p).lexically_normal().u8string().rfind(fs::u8path(root).lexically_normal().u8string(), 0) != 0) {
+        std::printf("launchertests: refused: %s is outside the run's folder %s (BT-135)\n", p.empty() ? "(none)" : p.c_str(), root.c_str());
+        return 2;
+      }
+  }
   // Ours (MW1's FIXES 30): no test touches the system's pointer, nor do the programs a test starts (they inherit
   // the variable): pointer_hands_off.h.
   platform::set_pointer_hands_off(true);

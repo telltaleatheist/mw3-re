@@ -6376,6 +6376,26 @@ TEST(sdl_program_launcher_asks_a_linked_copy_to_update_itself) {
 }
 #endif
 
+#include "frontend/sdl/launcher_folder.h"
+#include "frontend/sdl/launcher_pins.h"
+// BT-135: the test main's guard (tests/main.cpp, docs/testing.md, Real folders): SDL's pref path, the taskbar pins and
+// the Setup AppId point into the run's folder, for this program and for a launcher it starts.
+TEST(launcher_tests_keep_the_real_places_away) {
+  namespace fs = std::filesystem;
+  const std::string root = fs::path(MW3_TEST_TMP).lexically_normal().generic_string();
+  const auto inside = [&](const std::string& p) { return !p.empty() && fs::u8path(p).lexically_normal().generic_string().rfind(root, 0) == 0; };
+  const char* pins = std::getenv("MW3_PINS_DIR");
+  const char* id = std::getenv("MW3_LAUNCHER_APP_ID");
+  const char* pref = std::getenv("MW3_PREF_ROOT");
+  const std::string usual = sdlfe::own::usual_folder(), pm = sdlfe::own::usual_folder("Pirate's Moon");
+  std::printf("  pins %s, app id %s, pref %s\n  usual %s\n  pm %s\n", pins ? pins : "-", id ? id : "-", pref ? pref : "-", usual.c_str(), pm.c_str());
+  EXPECT(pins && inside(pins) && pref && inside(pref) && id && std::string(id).find("B135") != std::string::npos);
+  EXPECT(inside(usual) && inside(pm) && fs::path(usual).filename() == "MechWarrior 3");
+#if defined(_WIN32)
+  EXPECT(inside(sdlfe::pins::start_dir()));
+#endif
+}
+
 // A picked folder for every game of the catalog, its seventh too (2026-11-28: a fixed table of six was read past its
 // end for Revenge Rebuild): an empty one is the game's, one marked for it is the game's, any other gets the game's
 // own folder inside it, named as the kit's family folder names it (its catalog name, "Pirate's Moon" with its ').

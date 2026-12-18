@@ -3,6 +3,20 @@
 `build/launchertests` runs the launcher's tests; they need no game files. `MW3_TEST=a,b` runs only the
 tests whose names contain one of those, `MW3_SKIP` leaves some out.
 
+## Real folders
+
+`tests/main.cpp` keeps the tests out of the player's own places (BT-119, BT-135):
+- Before any test runs it notes the real ones: the family folders, the record, the settings folder, each game's
+  user folder, and on Windows the taskbar pins and both Start menus' Programs. After each test it looks again. A
+  test that made, changed or removed anything there fails with `FAILED <test> touched a real folder: <path> was
+  made|changed|removed`.
+- A real launcher, or a game, left open beside the tests writes there too: its log in its user folder is enough
+  (12-18: an open launcher 2.5.2 failed three tests that way). Quit it, or read the path the failure names.
+- For this program and every launcher it starts, it points what `APPDATA` doesn't move on Windows into the run's
+  folder: `MW3_PINS_DIR` (the taskbar pins), `MW3_LAUNCHER_APP_ID` (a stand-in Setup AppId) and `MW3_PREF_ROOT`
+  (SDL's pref path, which `usual_folder` reads). It refuses to run, exit 2, when the usual folder (or, on Windows,
+  the pins folder) still resolves outside that folder. A test that sets its own puts these back after.
+
 ## The test ledger
 
 A test that passed is not run again on the same code (2026-11-27).
