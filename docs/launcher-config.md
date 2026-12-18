@@ -163,7 +163,7 @@ than today. Agreed, with these points:
 ## Step 2, built (2026-11-27)
 
 The layout as approved: `assets/launcher/launcher-settings.json` ships with
-the launcher (every package copies it beside `sources.json`; Windows'
+the launcher (every package copies it; Windows'
 `check_dist.ps1` checks it is there) and holds every key at its default, a
 `"_<key>"` line beside each giving its range, unit and use (JSON has no
 comments; keys starting with `_` are skipped). The player's own

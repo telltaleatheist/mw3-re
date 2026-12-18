@@ -129,6 +129,8 @@ Type: files; Name: "{autoprograms}\{#OldReadmeShortcut}.lnk"; Check: not AloneSh
 ; programs go, so the launcher does not start an old copy beside it; it downloads each game into its own folder
 ; (docs/launcher.md, Games on demand). Settings, pilots, saves, mods and the copied game files are in %APPDATA% and
 ; stay.
+; sources.json, read by launchers before BT-94 and no longer shipped (BT-129).
+Type: files; Name: "{app}\assets\launcher\sources.json"
 Type: files; Name: "{app}\mw3.exe"
 Type: files; Name: "{app}\mw3import.exe"
 Type: files; Name: "{app}\mw3indeo.exe"

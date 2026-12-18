@@ -825,23 +825,22 @@ setup's own fractions.
 Nothing the launcher fetches from is fixed in its code. Three files say
 where to look, each trusted for what it holds:
 
-- **sources.json** (`assets/launcher/sources.json`, shipped beside the
-  badges, and since the launcher moved into the setup kit (BT-94) the
-  `sources` object of `assets/launcher/family.json`, built in):
-  `{"sources": 1, "catalog": [...], "keys": [...],
+- **sources.json**, the `sources` object of `assets/launcher/family.json`,
+  built in (BT-94; before it a file of that name shipped beside the
+  badges): `{"sources": 1, "catalog": [...], "keys": [...],
   "unsigned_sums": [...]}`. `catalog` is the catalog's addresses in order
   (reverse-engineered.com's `/launcher/catalog.json`, the hub's main on
   GitHub, the mirror's copy; up to 6, https and a plain host), `keys` the
   public Ed25519 keys (64 hex digits, up to 8) that sign the catalog and
   the releases' sums, and `unsigned_sums` the releases lists (address
-  prefixes) whose unsigned `SHA256SUMS` are still taken: GitHub's. It is
-  the source of truth: the build embeds family.json's copy
-  (`rekit_add_launcher` writes it into `<target>_family/family_json.cpp`),
-  and from BT-94 the launcher reads only that (`sources: the built-in
-  copy` in the log; a build whose embedded copy does not read stops at
-  the start). The shipped sources.json is still packaged but never read:
-  launchers up to 2.5.x read it beside the program, and BT-129 drops it
-  from the packages. The two must say the same until then. CMake warns while `keys` is empty: such a build takes no fetched
+  prefixes) whose unsigned `SHA256SUMS` are still taken: GitHub's. The
+  build embeds it (`rekit_add_launcher` writes it into
+  `<target>_family/family_json.cpp`), and the launcher reads only that
+  (`sources: the built-in copy` in the log; a build whose embedded copy
+  does not read stops at the start). Launchers up to 2.5.3 read a
+  sources.json shipped beside the program; the packages stopped shipping
+  it (BT-129), and the Windows Setup deletes the one an earlier install
+  left. CMake warns while `keys` is empty: such a build takes no fetched
   catalog (`catalog: sources.json lists no key`), and its built-in catalog
   is used. A check run reads `MW3_SOURCES_FILE` instead (file:// taken
   there; one missing or unreadable falls back to the built-in copy,

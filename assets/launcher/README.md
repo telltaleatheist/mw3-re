@@ -39,7 +39,6 @@ github.com/google/fonts `ofl/sairacondensed`. These are not ours.
 ## The rest
 
 - `ui/launcher.rml` and `ui/launcher.rcss`: the screens and their look (docs/launcher.md, How it is drawn).
-- `sources.json`: where the launcher looks for its catalog, and the signing keys (docs/launcher.md, Where the launcher looks).
 - `launcher-settings.json`: the settings' defaults (docs/launcher-config.md).
 
 ## Before 2.5.0

@@ -4,7 +4,7 @@ catalog. publish_catalog.py runs it before signing.
 
 For each released game (and the launcher: repo mw3-re, tags vX.Y.Z) the newest release whose tag is the prefix and a
 dotted version, no draft or prerelease, is read from its releases list; its SHA256SUMS must check against its
-SHA256SUMS.sig with a key the launcher knows (assets/launcher/sources.json), and every other file of the release
+SHA256SUMS.sig with a key the launcher knows (assets/launcher/family.json's "sources"), and every other file of the release
 must have a line in it, or nothing is written (a file's own <name>.sha256 beside it is passed over). Each game's entry gets one line, "latest": {"tag", "notes", "files":
 [{"name", "size", "sha256"}]}, after its last field; the launcher's is a top line, "launcher": {"latest": ...}. The
 rest of the text is kept as it is. A game with no release yet has none.
@@ -14,7 +14,7 @@ The releases lists come from `gh api` (signed in: GitHub's hourly limit does not
 
     python3 -I tools/package/catalog_latest.py [--check]   write them (or only say what would change)
     python3 -I tools/package/catalog_latest.py --live [<address or file>...]
-        the live check, the last step of every release: each catalog address the launcher asks (sources.json's
+        the live check, the last step of every release: each catalog address the launcher asks (family.json's "sources"
         "catalog", or those named) fetched with its .sig, the signature checked, and every latest entry compared
         with the repo's newest release; fails naming each game (or the launcher) it lags or lists other files for.
         Notes that differ (a release page edited later) are said, not failed.
@@ -264,14 +264,18 @@ def live(addresses, publics):
     return 1 if bad else 0
 
 
+def launcher_sources(repo):
+    return json.loads((repo / 'assets' / 'launcher' / 'family.json').read_text())['sources']
+
+
 def launcher_keys(repo):
-    return json.loads((repo / 'assets' / 'launcher' / 'sources.json').read_text()).get('keys', [])
+    return launcher_sources(repo).get('keys', [])
 
 
 def main():
     repo = HERE.parent.parent
     if sys.argv[1:2] == ['--live']:
-        addresses = sys.argv[2:] or json.loads((repo / 'assets' / 'launcher' / 'sources.json').read_text()).get('catalog', [])
+        addresses = sys.argv[2:] or launcher_sources(repo).get('catalog', [])
         sys.exit(live(addresses, launcher_keys(repo)))
     check_only = sys.argv[1:] == ['--check']
     if sys.argv[1:] and not check_only:

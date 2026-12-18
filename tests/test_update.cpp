@@ -1156,12 +1156,6 @@ TEST(sources_read_shipped_and_built_in) {
          s.catalog[1].rfind("https://raw.githubusercontent.com/", 0) == 0 && s.catalog[2].rfind("https://git.owenmorgan.com/", 0) == 0);
   EXPECT(s.unsigned_sums.size() == 1 && s.unsigned_sums[0] == "https://api.github.com/repos/telltaleatheist/");
   EXPECT(s.keys.size() == 1 && s.keys[0] == "4e2d26a76ab9f92876ca86aa915b9d61de1ed93b854610be07c70179136bfced");  // the release key
-  {  // the built-in copy (family.json's "sources", BT-94) reads as the shipped file (unread since BT-94, BT-129)
-    std::ifstream f(fs::path(MW3_ASSETS_FOR_TESTS) / "launcher" / "sources.json", std::ios::binary);
-    u::Sources shipped;
-    EXPECT(u::read_sources(std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()), false, &shipped, &why));
-    EXPECT(shipped.catalog == s.catalog && shipped.keys == s.keys && shipped.unsigned_sums == s.unsigned_sums);
-  }
   const std::string k(64, 'C');
   const auto doc = [&](const std::string& catalog, const std::string& keys, const std::string& more = "") {
     return "{\"sources\": 1, \"catalog\": " + catalog + ", \"keys\": " + keys + more + "}";

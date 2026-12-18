@@ -59,8 +59,6 @@ copy /y assets\launcher\ui\* "%DIST%\assets\launcher\ui\" >nul || exit /b 1
 copy /y assets\launcher\*.png "%DIST%\assets\launcher\" >nul || exit /b 1
 copy /y assets\launcher\font.ttf "%DIST%\assets\launcher\" >nul || exit /b 1
 copy /y assets\launcher\font_body.ttf "%DIST%\assets\launcher\" >nul || exit /b 1
-rem Where the launcher looks (docs\launcher.md): the catalog's addresses and the signing keys.
-copy /y assets\launcher\sources.json "%DIST%\assets\launcher\" >nul || exit /b 1
 copy /y assets\launcher\launcher-settings.json "%DIST%\assets\launcher\" >nul || exit /b 1
 copy /y tools\windows\dist\THIRD-PARTY.txt "%DIST%\" >nul || exit /b 1
 if exist LICENSE copy /y LICENSE "%DIST%\LICENSE.txt" >nul

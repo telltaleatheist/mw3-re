@@ -1,13 +1,13 @@
 """Ed25519 signatures for what the launcher fetches (docs/launcher.md, Signed data): a file's detached <file>.sig,
 one line of 128 hex digits per key, each a signature of the whole file. The launcher (and the setup kit) check them
-against the public keys in assets/launcher/sources.json.
+against the public keys in assets/launcher/family.json's "sources".
 
 The private key never goes in a repo: MW3_SIGNING_KEY names its file (a PEM, as `--new-key` writes and
 `openssl genpkey -algorithm ed25519` does). Several files, separated by the system's path separator (':' or ';'),
 sign with each: the old key and the next while keys move.
 
     python3 -I tools/package/sign.py <file> [<file> ...]   write each <file>.sig
-    python3 -I tools/package/sign.py --public              the keys' public halves, for sources.json's "keys"
+    python3 -I tools/package/sign.py --public              the keys' public halves, for family.json's sources "keys"
     python3 -I tools/package/sign.py --new-key <path>      a new private key at <path> (refuses an existing file)
     python3 -I tools/package/sign.py --check <file> <public key hex> [...]   whether <file>.sig checks
 

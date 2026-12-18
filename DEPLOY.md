@@ -106,7 +106,7 @@ The launcher's own update (the setup kit's launcher/src/upgrades/update and src/
    the package's SHA-256 matches its line. A missing line, a mismatch or a cut
    download installs nothing. From the next launcher on, `SHA256SUMS` from a
    home other than GitHub is taken only with its `SHA256SUMS.sig` checking
-   against a key in the launcher's `sources.json` (docs/launcher.md, Where
+   against a key in the launcher's sources (docs/launcher.md, Where
    the launcher looks, and signed data).
 5. Installs it each platform's normal way: Windows runs the new Setup over
    the install; the Mac copies the new app beside the old one and swaps it
@@ -236,15 +236,15 @@ A catalog that is not signed, or signed by a key the launcher does not know,
 is passed over by every launcher from the next release on; released ones
 (1.7.1 and older) read the hub's file unsigned, so it stays where it is.
 
-**The keys.** The public keys are in `assets/launcher/sources.json`
-(`"keys"`, `sign.py --public` prints them); CMake warns while it lists none,
+**The keys.** The public keys are in `assets/launcher/family.json`'s
+`"sources"` (`"keys"`, built into the launcher; `sign.py --public` prints them); CMake warns while it lists none,
 and such a build takes no fetched catalog. The private key is kept by the
 lead outside every repo, with a backup. To move to a new key: list it in a
-signed catalog's `next_keys` and in sources.json at the next launcher
+signed catalog's `next_keys` and in family.json's sources at the next launcher
 release, sign with both (`MW3_SIGNING_KEY=old:new`) until every launcher in
 use has it, then drop the old one. A leaked key: publish a catalog signed by
 a key that stays (with that key in `next_keys` of an earlier catalog, or in
-sources.json) whose `revoked_keys` names the leaked one; every launcher that
+family.json's sources) whose `revoked_keys` names the leaked one; every launcher that
 takes it stops trusting the leaked key for good.
 
 After a release: issue replies announcing it are the project owner's to
