@@ -1004,36 +1004,54 @@ copy whose status does not say `update` is updated as before. Tests:
 game (not COMING SOON) has a gear, a square left of its button
 (`Button::gear`, `kGear + game`), after PLAY and UPDATE in the focus order so
 a pad's first press is still PLAY; the log calls it "<GAME> SETTINGS". It
-opens the game's page (`kGamePage`, headed with the game's name): a row for
-each thing, what it is and where, its buttons at its right, then two small
-buttons and BACK. (Until the evening of 2026-11-24 the page was a column of
-plates, and GAME FILES and ADD FROM FILE were on the games' bottom row.)
+opens the game's page (`kGamePage`, headed with the game's name): THE REBUILD, then GAME FILES, then BACK. (Until
+the evening of 2026-11-24 the page was a column of plates, and GAME FILES and ADD FROM FILE were on the games' bottom
+row. Until 2.5.3 it had an INSTALLED GAME row and two small buttons, LINK A COPY ALREADY INSTALLED and INSTALL FROM A
+DOWNLOADED FILE, where THE REBUILD is now.)
 
-- GAME FILES (BT-112, since 2.5.3; `file_rows`): under the installed game and the two small buttons, a heading and
-  one row per set of game files the game uses: its own, then each game in its catalog entry's `needs` (the MW1
-  Remake: MechWarrior 1 (1989), MechWarrior 3, Pirate's Moon). A row has a sign (a green tick when linked, an amber
-  mark when missing), the catalog's `files_title` (else its title), one line and one button. The launcher does two
-  things with game files, kept apart in the words: it **links** them (the program told where a copy is) or
-  **downloads** them (the catalog's `original` files fetched, then linked). Which a row offers follows the catalog: a
-  game with an `original` source downloads; any other links the player's own copy.
+- THE REBUILD (BT-117, since 2.5.3; the owner, 2026-12-17: "the rebuild should have some kind of clear difference from
+  the others since thats downloaded from github directly"): a heading with a small tag "OUR GAME · FROM ITS GITHUB
+  RELEASE", then one taller panel set apart from the rows under it (an amber edge, a warm tint): the game's cover, its
+  name, a state line and a second line.
+  - Not installed: "Not installed. Version X is on GitHub." (or that GitHub is being asked, can't be reached, or has
+    no download for this computer), and in amber what must be located first ("Locate MechWarrior 3 and MechWarrior 3:
+    Pirate's Moon below first.") while a needed game's files are missing. LOCATE and DOWNLOAD; DOWNLOAD is dim while
+    a needed game's files are missing (the game's own files never dim it).
+  - The launcher's copy: "Version X, up to date." or "Version X. Update Y is ready.", "Linked: <its folder>", LOCATE
+    and UNINSTALL. A linked copy: its version, "Linked: <folder>", LOCATE and UNLINK. A copy beside the launcher: its
+    version and folder, no buttons.
+  - LOCATE (`kGameLocate`, logged LOCATE THE REBUILD) opens the picker for either a copy already installed or a
+    release's file. A file named as any catalog game's release (its `files` or `assets` pattern, the version or tag
+    left open; `release_file`) is installed from: checked against a SHA256SUMS beside it, then the "where" screen
+    (INSTALL), then unpacked inside the picked folder (so the move never crosses disks; `install_file`'s `stage_in`)
+    and put in place there. Anything else is linked as LINK A COPY did (below).
+  Logged `rebuild: <name> | <state> | <second line> | <buttons, (dim) after a dim one>`.
+
+- GAME FILES (BT-112 and BT-117, since 2.5.3; `file_rows`): under THE REBUILD, a heading ("the original games it
+  needs") and one row per set of game files the game uses: its own, then each game in its catalog entry's `needs` (the
+  MW1 Remake: MechWarrior 1 (1989), MechWarrior 3, Pirate's Moon). A row has a sign (a green tick when linked, an
+  amber mark when missing), the catalog's `files_title` (else its title), one line and its buttons. The launcher does
+  two things with game files, kept apart in the words: it **locates** them (the program told where the player's copy
+  is) or **downloads** them (the catalog's `original` files fetched, then linked). Every row has LOCATE; a row whose
+  game has an `original` source also has DOWNLOAD (the owner, 2026-12-17: "maybe each line has a 'locate' button and an
+  automatic download button if one is available"). A button the row can't use yet is there, dim.
   - Linked: "Linked: <folder>", or "Linked: downloaded from <source>" while the folder the launcher downloaded into is
     still the one in use (`<write dir>/files-from/<key>.txt`, "<source>\t<folder>", written when a download sets
-    up), with CHANGE: that game's find screen.
-  - Downloads, game not installed yet: "Downloaded with the game." (linked: DOWNLOAD fetches them).
-  - Downloads, installed, missing: DOWNLOAD (the card's GET GAME FILES); after a failed download "Missing. The
-    download failed: link your own copy." with LINK YOUR COPY.
-  - The player's own copy, installed: "Missing. Link your own copy." with LINK YOUR COPY. Not installed yet: "Missing.
-    Link your own copy after it installs." with no button (the owner, 2026-12-17: the game installs first, then its
-    files are set up).
-  - A needed game not installed: "Missing. Install <Name> first." with OPEN ITS PAGE (`kPageOpen`).
-  A program that hasn't said anything about its files shows what it is doing ("Checking its game files...") and no button.
-  While a needed game's files are missing, the page's DOWNLOAD is dim and its row says "Add the game files below
-  first"; the game's own files never dim it. CHANGE and LINK YOUR COPY (`kPageFiles`) open that game's find screen,
-  and a set-up there (or its BACK) comes back to this page with the row filled (`back_to_files_page`). The banner's
-  SET UP for a blocked game opens this page with the focus on its first missing row's button. The row buttons come
-  first in the keys' order, the own row's logged GAME FILES and a needed game's "<ITS FILES' NAME> FILES"; each row
-  is logged `game files: <name> | linked|missing | <line> | <button or ->`, and the page's DOWNLOAD
-  `game files: DOWNLOAD lit|dim`. Checks: `MW3_LAUNCHER_PRESS_THEN` ("|" between names) presses buttons in turn on
+    up). LOCATE: that game's find screen; DOWNLOAD dim (its files are there).
+  - Downloads, game not installed yet: "Downloaded with the game." (linked), both dim.
+  - Downloads, installed, missing: "Missing. Not downloaded yet." DOWNLOAD asks where (below), then fetches as the
+    card's GET GAME FILES; after a failed download "Missing. The download failed: locate your own copy."
+  - The player's own copy, installed: "Missing. Locate your own copy." Not installed yet: "Missing. Locate your own
+    copy after it installs.", LOCATE dim (the owner, 2026-12-17: the game installs first, then its files are set up).
+  - A needed game not installed: "Missing. <Name> isn't installed yet." LOCATE opens its page (`kPageOpen`).
+  A program that hasn't said anything about its files shows what it is doing ("Checking its game files...").
+  LOCATE (`kPageFiles`) opens that game's find screen, and a set-up there (or its BACK) comes back to this page with
+  the row filled (`back_to_files_page`). The banner's SET UP for a blocked game opens this page with the focus on its
+  first missing row's first button that can be pressed. The keys (d-pad, Tab) go down the page as drawn: the tabs, THE REBUILD's LOCATE
+  then DOWNLOAD or UNINSTALL, each files row, BACK (until BT-117 the row buttons came first). The own row's
+  LOCATE is logged GAME FILES and a needed game's "<ITS FILES' NAME> FILES", each DOWNLOAD that name and " DOWNLOAD";
+  each row is logged `game files: <name> | linked|missing | <line> | <buttons, (dim) after a dim one>`, and the
+  rebuild's DOWNLOAD `game files: DOWNLOAD lit|dim`. Checks: `MW3_LAUNCHER_PRESS_THEN` ("|" between names) presses buttons in turn on
   any screen after `MW3_LAUNCHER_PRESS`. Until 2.5.3 this was one GAME FILES row (`files_row`) whose CHANGE (logged
   GAME FILES) opened its find screen, whose BACK came back here (`open_files`, `files_page_`). Each needs its game installed (with games on demand)
   (`can_open_files`; 2026-11-28: MechWarrior 3's was there without it, and
@@ -1048,9 +1066,8 @@ plates, and GAME FILES and ADD FROM FILE were on the games' bottom row.)
   underline, a thin rule beneath. WHAT'S NEW starts with the catalog's `credit` and its `credit_url` (shown without
   https://; the launcher opens no links) when a game has one: the MechWarrior 1 Rebuild and Revenge credit Elthial's
   SDL ports.
-- INSTALLED GAME: the copy PLAY starts (the launcher's or the linked one,
-  the newer; the launcher's on a tie), its version and folder, or Not
-  installed with DOWNLOAD. OTHER COPY: the other, when both are here.
+- THE REBUILD shows the copy PLAY starts (the launcher's or the linked one, the newer; the launcher's on a tie); when
+  both are here its state line adds "Another copy is linked too." (Until 2.5.3 an OTHER COPY row.)
 - UNINSTALL, for the launcher's copy: a confirm with UNINSTALL (the game
   only) and, when allowed, UNINSTALL AND REMOVE GAME FILES; KEEP IT (and
   Escape) goes back. The folder goes only when it carries the launcher's
@@ -1070,7 +1087,7 @@ plates, and GAME FILES and ADD FROM FILE were on the games' bottom row.)
   program loose in a folder (what else is in there is not ours to say), one
   in a package with another game of ours or with this launcher; the row says
   so. Asked again at the removal; the answer is whether the program is gone.
-- LINK A COPY ALREADY INSTALLED (LINK ANOTHER COPY): the picker; the game's
+- LOCATE's link (until 2.5.3 LINK A COPY ALREADY INSTALLED): the picker; the game's
   program in what was picked (the program, its folder, a .app, an AppImage;
   `program_of_pick`), checked as above, a development build allowed. Not the
   game: for one that serves its setup the pick is looked at as its game files
@@ -1094,8 +1111,8 @@ plates, and GAME FILES and ADD FROM FILE were on the games' bottom row.)
   the last one as a file name). Looked up only when the system's picker opens: a check's `MW3_LAUNCHER_PICKER`
   reads nothing of the computer's. Check: `launcher_pick_start_places_in_order` (each platform's places with
   stand-in folders, a stand-in registry and LaunchServices list, each added above the last and taking over).
-- INSTALL FROM A DOWNLOADED FILE: a game's own download (any game's: the file
-  says which), as ADD FROM FILE did.
+- INSTALL FROM A DOWNLOADED FILE (the main screen's; on the page until 2.5.3, now LOCATE with a release's file): a
+  game's own download (any game's: the file says which), as ADD FROM FILE did.
 
 `--launcher-screen game:<key>` and `game:<key>:uninstall` draw it. Checks:
 `sdl_program_launcher_links_and_uninstalls` (found by its record, a
@@ -2839,11 +2856,20 @@ the movies again, once, there.
   game files is laid out the same, `add_go`, 2026-11-24), the default being the games folder above. The program went under
   the picked folder as under the games folder (`<folder>/<key>`; from 2.3.0
   directly in `<folder>/<Game>`, The game's folder below), and the
-  folder is kept in mw3.cfg as `games_<key>=` (mw3, pm, mw1), read at every
-  start (in a game's own setup too). UPDATE goes where the game is, unasked.
-  INSTALL FROM A DOWNLOADED FILE still installs into the games folder and forgets a picked
-  one (its unpacking is staged inside the games folder, and a rename does not
-  cross drives).
+  folder is kept in mw3.cfg as `games_<key>=` (every catalog game, kit games included; the owner, 2026-12-17: "i want
+  people to be able to pick their install location"), read at every start (in a game's own setup too). UPDATE goes
+  where the game is, unasked. A new or empty folder picked is the game's folder itself; any other gets the game's
+  folder inside it (`game_folder_in`), and one that holds someone else's files is refused (`claim_game_folder`).
+  The main screen's INSTALL FROM A DOWNLOADED FILE still installs into the games folder and forgets a picked one (its
+  unpacking is staged inside the games folder, and a rename does not cross drives). The page's LOCATE with a release's
+  file (BT-117) asks where (confirm 7 with INSTALL, "INSTALL <GAME> FROM <FILE>?"), stages inside the picked folder and
+  keeps it as `games_<key>=`.
+- **A files row's DOWNLOAD** (BT-117) asks where the original files go the same way ("DOWNLOAD <FILES' NAME>?"), the
+  default beside the game (its folder); the kit's `--setup --install <file> --folder <it>` puts them in its
+  `install/`. Kept in mw3.cfg as `files_<key>=` ("" for the game's own folder) for the next download and the card's
+  own GET GAME FILES; until 2.5.3 they went into the game's folder (else the program's default) unasked. Check:
+  `MW3_LAUNCHER_FILES_PLACE` (that folder picked, "" the one shown, then DOWNLOAD). Test:
+  `sdl_program_launcher_downloads_go_where_asked`.
 - **"Use these game files?"** has CHANGE FOLDER beside INSTALL, in the
   launcher and in each game's own setup (`mw3 --setup`, `mw3pm`). The game
   files go into `<folder>/install` (mw3.cfg `install=`, `pm_install=` as

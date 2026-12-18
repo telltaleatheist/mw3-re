@@ -735,7 +735,8 @@ bool can_place(const std::string& folder, u::Game g, std::string* why) {
   bool unreadable = false;
   if (fs::exists(dir / u::game_info(g).key, ec) && !is_ours(dir / u::game_info(g).key, g))
     return *why = folder + " holds " + u::game_info(g).key + ", which is not the launcher's (a copy installed another way)", false;
-  const std::string other = rekit::first_stranger(folder, "", {"install", "music", "video", rekit::kPortableData, kPart, kAside, kOlder, u::game_info(g).key}, &unreadable);
+  const std::string other =  // kIncoming: an install from a file unpacked in it (BT-117)
+      rekit::first_stranger(folder, "", {"install", "music", "video", rekit::kPortableData, kPart, kAside, kOlder, kIncoming, u::game_info(g).key}, &unreadable);
   if (unreadable) return *why = folder + " could not be read through", false;
   if (!other.empty()) return *why = folder + " holds " + other + ", which is not the launcher's (a copy installed another way)", false;
   return true;
@@ -947,14 +948,14 @@ FileCheck check_file(const std::string& file) {
 }
 
 Done install_file(const std::string& root, const std::function<std::string(u::Game)>& folder_of, const std::string& file,
-                  const std::string& sha256, const Progress& progress) {
+                  const std::string& sha256, const Progress& progress, const std::string& stage_in) {
   Done d;
   std::string error;
   std::error_code ec;
   const std::string name = fs::path(file).filename().string();
   if (!fs::is_regular_file(file, ec)) return d.words = name + " is not there.", d;
   if (!own_root(root, &error)) return d.words = "Nothing was installed: " + error + ".", d;
-  const fs::path staged = fs::path(root) / kIncoming;
+  const fs::path staged = fs::path(stage_in.empty() ? root : stage_in) / kIncoming;
   if (!clear_ours(staged, kStagingMark, &error)) return d.words = "Nothing was installed: " + error + ".", d;
   if (progress) progress(0.1, "Unpacking " + name);
   auto fail = [&](const std::string& words) {

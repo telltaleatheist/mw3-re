@@ -227,8 +227,24 @@ btn.seg.off .divider { background: #5a616a; }
 .gamepage .links btn { height: 30dp; flex: 1; min-width: 0; }
 .gamepage .links btn .label { font-size: 15dp; }
 /* GAME FILES (BT-112): a row per set, ready (a green tick) or missing (an amber mark), its name, its state, one button */
-.gamepage .fhead { margin-top: 10dp; height: 14dp; color: #ffb040; font-size: 13dp; line-height: 14dp; }
-.gamepage .file { display: flex; align-items: center; width: 640dp; height: 31dp; margin-top: 4dp; padding: 0 6dp 0 10dp; border: 1dp #2c333d;
+/* THE REBUILD (BT-117): our program, from GitHub, set apart from the original games' files: a warm panel with an amber
+   edge, its cover, name, state and folder, LOCATE and its big button */
+.gamepage .rhead { margin-top: 6dp; height: 14dp; color: #ffb040; font-size: 12dp; line-height: 14dp; }
+.gamepage .rhead .rtag, .gamepage .fhead .ftag { margin-left: 8dp; font-family: body; font-size: 8dp; line-height: 11dp; }
+.gamepage .rhead .rtag { padding: 0 5dp; color: #c8b27a; border: 1dp #5a4a26; border-radius: 2dp; }
+.gamepage .fhead .ftag { color: #8f98a2; }
+.gamepage .row.rebuild { height: 67dp; margin-top: 5dp; margin-bottom: 0; padding: 0 9dp 0 8dp; border: 1dp #6b5424; border-radius: 3dp;
+                         decorator: horizontal-gradient(#221c11 #171b21); }
+.gamepage .row.rebuild .rcover { flex: none; width: 51dp; height: 51dp; margin-right: 11dp; border: 1dp #3a3220; }
+.gamepage .row.rebuild fit.rname { display: block; width: 100%; color: #e4e6e8; font-size: 15dp; line-height: 16dp; }
+.gamepage .row.rebuild .text { font-size: 10dp; line-height: 13dp; }
+.gamepage .row.rebuild .path, .gamepage .row.rebuild .amber { font-size: 9dp; line-height: 12dp; }
+.gamepage .row.rebuild .amber { font-family: body; white-space: nowrap; color: #f0c46e; }
+.gamepage .row.rebuild btn { width: 87dp; height: 31dp; margin-left: 8dp; }
+.gamepage .row.rebuild btn:last-child { width: 113dp; }
+.gamepage .row.rebuild btn .label { font-size: 14dp; }
+.gamepage .fhead { margin-top: 12dp; height: 14dp; color: #ffb040; font-size: 12dp; line-height: 14dp; }
+.gamepage .file { display: flex; align-items: center; width: 640dp; height: 35dp; margin-top: 4dp; padding: 0 6dp 0 10dp; border: 1dp #2c333d;
                   border-radius: 2dp; background: #161b21; }
 .gamepage .file .sign { flex: none; width: 14dp; height: 14dp; margin-right: 9dp; border: 1.5dp #8fd18f; border-radius: 7dp; text-align: center; }
 .gamepage .file .sign img { width: 9dp; height: 8dp; margin-top: 3dp; image-color: #8fd18f; }
@@ -240,9 +256,11 @@ btn.seg.off .divider { background: #5a616a; }
 .gamepage .file fit.fnote { flex: 1; min-width: 0; font-family: body; font-size: 11dp; line-height: 14dp; color: #b4bac4; }
 .gamepage .file.missing fit.fnote { color: #f0c46e; }
 .gamepage .file .buttons { flex: none; display: flex; }
-.gamepage .file btn { width: 122dp; height: 25dp; flex: none; margin-left: 8dp; }
+.gamepage .file btn { width: 80dp; height: 25dp; flex: none; margin-left: 6dp; }
+.gamepage .file btn.want { width: 93dp; }
 .gamepage .file btn .label { font-size: 13dp; }
 btn.flat.want { color: #ffb84d; }
+btn.flat.want.off { color: #787c82; }
 .gamepage .lines { position: absolute; top: 22dp; left: 80dp; width: 480dp; line-height: 18dp; }
 .gamepage .plates { top: 93dp; }
 .gamepage fit.title { top: 10dp; }

@@ -235,6 +235,7 @@ enum Id {
   kGameLink = 180,   // the page's LINK AN INSTALL (a picker), UNLINK, UNINSTALL, BACK
   kGameUnlink, kGameUninstall, kGameBack,
   kGameRemove,  // UNINSTALL of the linked copy (2026-11-24)
+  kGameLocate,  // the rebuild row's LOCATE (BT-117): a copy already installed (linked), or a release's file (installed)
   kFixGet = 210,     // + the needed game: a blocked card's GET <GAME> (2026-11-28): its DOWNLOAD, the needs question first
   kFixSetUp = 220,   // + the needed game: SET UP <GAME>, its files screen (its game files are not set up)
   kFixFiles = 230,   // + the game: GET GAME FILES, its catalog's original files fetched now (after a failure: its files screen)
@@ -674,6 +675,9 @@ class Launcher {
   // keeping pilots, saves, settings and mods. mw3.cfg's games_<key>=; empty: the games folder (program) and the
   // user folder (game files), as before.
   std::string games_place_[upgrades::update::kMaxGames];
+  // Where a page's files DOWNLOAD put game i's original files (BT-117, mw3.cfg files_<key>=): the kit's --folder L, its
+  // install/ in it; "" the game's own folder.
+  std::string files_place_[upgrades::update::kMaxGames];
   // The game's folder L in the family folder (2026-11-28, sdl_games::family_place): where a new copy goes; `why` its
   // fallback (shown on INSTALL TO). An older launcher's copy in games_root_/<key> is used and updated there only while
   // L can't take it, and moved into L at its next UPDATE.
@@ -690,6 +694,9 @@ class Launcher {
   void finish_move(int i, const sdlfe::games::Moved& m);
   sdlfe::games::Repoint repoint(int i);
   int place_game_ = -1;   // the card whose INSTALL asked where (confirm 7)
+  bool place_file_ = false;  // confirm 7 asks where a release's file goes (BT-117: the rebuild row's LOCATE)
+  bool place_files_ = false;  // confirm 7 asks where a game's original files go (BT-117: a files row's DOWNLOAD)
+  int locate_game_ = -1;     // the page whose LOCATE picked a release's file (BT-117); its folder asked once checked
   std::string place_;     // that INSTALL's folder: the game's, the picked one, or "" for the games folder
   std::string files_into_;  // "Use these game files?"'s folder (CHANGE FOLDER); "" the user folder
   std::string files_words_, confirm_into_;  // what was found, and where it goes (drawn fitted to one line)
@@ -1010,7 +1017,8 @@ using sdlfe::games::program_version;
 void Launcher::resolve_games() {
   games_on_ = !o_.setup_only && !o_.pm;
   for (int i = 0; i < upgrades::update::game_count() && !o_.write_dir.empty(); ++i)  // a game's own setup too: its folder as the launcher's INSTALL picked it
-    games_place_[i] = cfg_path(o_.write_dir, std::string("games_") + upgrades::update::game_info(upgrades::update::game_at(i)).key);
+    games_place_[i] = cfg_path(o_.write_dir, std::string("games_") + upgrades::update::game_info(upgrades::update::game_at(i)).key),
+    files_place_[i] = cfg_path(o_.write_dir, std::string("files_") + upgrades::update::game_info(upgrades::update::game_at(i)).key);
   if (!games_on_) {
     for (int i = 0; i < upgrades::update::game_count(); ++i) kit_refresh(i);
     return;
@@ -1250,55 +1258,69 @@ void Launcher::open_files(int i) {
   layout();
 }
 
-// The page's GAME FILES (BT-112, the owner 2026-12-17): a row for its own game files, then one for each game it needs
-// (the catalog's "needs"), each linked or missing, with one button. Two actions, kept apart in the words: linking (the
-// program told where a copy is: LINK YOUR COPY, then CHANGE, both that game's find screen and this page again) and
-// downloading (the catalog's "original" files fetched, then linked: DOWNLOAD). Which a row offers follows the catalog:
-// a game with an original source downloads, any other links the player's own copy, once its program is installed.
-// A needed game not installed: OPEN ITS PAGE. The row is general (link_row): a name, linked or not, a line, a button.
-static UiPanel link_row(const std::string& title, bool linked, const std::string& note, int id, const std::string& label) {
+// The page's GAME FILES (BT-112 and BT-117, the owner 2026-12-17): a row for its own game files, then one for each
+// game it needs (the catalog's "needs"), each linked or missing. Two actions on every row, kept apart in the words:
+// LOCATE (the player's copy pointed to: that game's find screen, then this page again; a needed game not installed:
+// its page) and, where the catalog has an "original" source, DOWNLOAD (fetched where the player says, then linked).
+// A button the row can't use yet is shown dim. The row is general (link_row): a name, linked or not, a line, buttons.
+static UiPanel link_row(const std::string& title, bool linked, const std::string& note) {
   UiPanel p;
   p.title = title, p.tag = linked ? "linked" : "missing", p.desc = note;
-  p.lines = {{label, std::to_string(id)}};  // its button, added with the page's (an id of 0: none)
   return p;
 }
+
+// A row's button: its label, its id (kind) and whether it can be pressed now (keep 1).
+static void row_button(UiPanel* p, const std::string& label, int id, bool on) { p->lines.push_back({label, std::to_string(id), on ? 1 : 0}); }
 
 std::vector<UiPanel> Launcher::file_rows(int i, bool* need_missing, int* first_missing) {
   using namespace upgrades::update;
   std::vector<UiPanel> out;
   *need_missing = false, *first_missing = 0;
-  auto add = [&](int g, bool linked, const std::string& note, int id, const std::string& label) {
-    const CatalogGame& e = catalog_game(game_at(g));
-    out.push_back(link_row(e.files_title.empty() ? e.title : e.files_title, linked, note, id, label));
-    out.back().buttons = "f" + std::to_string(out.size() - 1);
-    if (!linked && id && !*first_missing) *first_missing = id;
-  };
   auto quiet = [&](int g) {  // its program has said nothing of its files yet
     if (!kit_known_[g]) return std::string(checking(g) ? "Checking its game files..." : "Its program did not answer: PLAY asks again");
     return std::string("Update it to set up its game files");
   };
-  // One game's files: linked (downloaded, or the player's copy), else what to do. `own`: the page's game itself.
+  // One game's files: linked (downloaded, or the player's copy), else what is missing. `own`: the page's game itself.
   auto files_row = [&](int g, bool own) {
     const CatalogGame& e = catalog_game(game_at(g));
     const std::string key = game_info(game_at(g)).key;
     const bool installed = !game_bin(g).empty() || (g < 2 && beside_[g]);
     const std::string where = g == 2 && own ? (mw1_remake_ ? mw1_game_ : std::string()) : need_where(g);
     const bool downloads = !e.original.empty() || !e.compact.empty();
-    const int change = can_open_files(g) ? kPageFiles + g : 0;
+    const bool finds = installed && can_open_files(g);
+    std::string note;
+    bool linked = false;
     if (!where.empty()) {
       const std::string from = files_from(key, where);
-      return add(g, true, from.empty() ? "Linked: " + where : "Linked: downloaded from " + from, change, "CHANGE"), true;
+      note = from.empty() ? "Linked: " + where : "Linked: downloaded from " + from, linked = true;
+    } else if (!own && !installed) {
+      note = "Missing. " + e.name + " isn't installed yet.";
+    } else if (downloads && !installed) {
+      note = "Downloaded with the game.", linked = true;  // a page's own, not there yet
+    } else if (downloads && !original_failed_[g].empty()) {
+      note = "Missing. The download failed: locate your own copy.";
+    } else if ((installed && kit_game(g) && (!kit_known_[g] || kit_status_[g].setup < rekit::kServedSetup) && !kit_set_up(g)) ||
+               (installed && g <= 1 && !status_for(g))) {
+      note = quiet(g);
+    } else if (downloads && can_fetch_original(g)) {
+      note = "Missing. Not downloaded yet.";
+    } else if (finds) {
+      note = "Missing. Locate your own copy.";
+    } else if (installed) {
+      note = "Missing. PLAY finds them.";
+    } else {
+      note = "Missing. Locate your own copy after it installs.";  // the owner's (A): the game first
     }
-    if (!own && !installed) return add(g, false, "Missing. Install " + e.name + " first.", kPageOpen + g, "OPEN ITS PAGE"), false;
-    if (downloads && !installed) return add(g, true, "Downloaded with the game.", 0, ""), true;  // a page's own, not there yet
-    if (downloads && !original_failed_[g].empty())
-      return add(g, false, "Missing. The download failed: link your own copy.", change, "LINK YOUR COPY"), false;
-    if (installed && kit_game(g) && (!kit_known_[g] || kit_status_[g].setup < rekit::kServedSetup) && !kit_set_up(g)) return add(g, false, quiet(g), 0, ""), false;
-    if (installed && g <= 1 && !status_for(g)) return add(g, false, quiet(g), 0, ""), false;
-    if (downloads && can_fetch_original(g)) return add(g, false, "Missing. Not downloaded yet.", kFixFiles + g, "DOWNLOAD"), false;
-    if (change) return add(g, false, "Missing. Link your own copy.", change, "LINK YOUR COPY"), false;
-    if (installed) return add(g, false, "Missing. PLAY finds them.", 0, ""), false;
-    return add(g, false, "Missing. Link your own copy after it installs.", 0, ""), false;  // the owner's (A): the game first
+    UiPanel p = link_row(e.files_title.empty() ? e.title : e.files_title, linked, note);
+    p.buttons = "f" + std::to_string(out.size());
+    const bool opens_page = !own && !installed;
+    row_button(&p, "LOCATE", opens_page ? kPageOpen + g : kPageFiles + g, opens_page || finds);
+    if (downloads) row_button(&p, "DOWNLOAD", kFixFiles + g, !linked && installed && can_fetch_original(g) && original_failed_[g].empty());
+    if (!linked && !*first_missing)
+      for (const UiLine& b : p.lines)
+        if (b.keep && !*first_missing) *first_missing = std::atoi(b.kind.c_str());
+    out.push_back(p);
+    return linked;
   };
   files_row(i, true);
   for (const std::string& key : catalog_game(game_at(i)).needs) {
@@ -1322,6 +1344,27 @@ std::string Launcher::files_from(const std::string& key, const std::string& wher
   if (where.empty() || !std::getline(f, line)) return std::string();
   const size_t tab = line.find('\t');
   return tab != std::string::npos && line.substr(tab + 1) == where ? line.substr(0, tab) : std::string();
+}
+
+// A file named as one of a catalog game's releases (its "files" or "assets" pattern, the version or tag left open): the
+// rebuild row's LOCATE installs it (BT-117) rather than linking it.
+static bool release_file(const std::string& path) {
+  using namespace upgrades::update;
+  const std::string name = fs::u8path(path).filename().string();
+  auto fits = [&](const std::string& pattern) {
+    const size_t open = pattern.find('{'), close = pattern.rfind('}');
+    if (pattern.empty() || open == std::string::npos || close == std::string::npos) return !pattern.empty() && name == pattern;
+    const std::string head = pattern.substr(0, open), tail = pattern.substr(close + 1);
+    return name.size() > head.size() + tail.size() && name.compare(0, head.size(), head) == 0 &&
+           name.compare(name.size() - tail.size(), tail.size(), tail) == 0;
+  };
+  for (int g = 0; g < game_count(); ++g) {
+    const CatalogGame& e = catalog_game(game_at(g));
+    for (int p = 0; p < 3; ++p)
+      if (fits(e.file[p]) || fits(e.asset[p])) return true;
+    if (fits(e.windows_setup)) return true;
+  }
+  return false;
 }
 
 // A find screen opened from a page's GAME FILES, done: that page again (BT-112), its row filled.
@@ -1575,7 +1618,8 @@ void Launcher::take_catalog() {
   if (!applied) return;
   for (int i = before; i < upgrades::update::game_count(); ++i) {  // the new games looked up as at the start
     if (!o_.write_dir.empty())
-      games_place_[i] = cfg_path(o_.write_dir, std::string("games_") + upgrades::update::game_info(upgrades::update::game_at(i)).key);
+      games_place_[i] = cfg_path(o_.write_dir, std::string("games_") + upgrades::update::game_info(upgrades::update::game_at(i)).key),
+      files_place_[i] = cfg_path(o_.write_dir, std::string("files_") + upgrades::update::game_info(upgrades::update::game_at(i)).key);
     if (!games_on_) {
       kit_refresh(i);
       continue;
@@ -2178,15 +2222,25 @@ void Launcher::install_game_now(int i) {
 
 void Launcher::install_file_go() {
   if (work_ || install_file_.empty()) return;
+  if (locate_game_ >= 0 && !place_file_) {  // BT-117: the page's LOCATE: its folder asked first (confirm 7, INSTALL)
+    place_game_ = locate_game_, place_ = games_place_[locate_game_], place_file_ = true;
+    confirm_go_ = 7, screen_ = kConfirm, status_.clear();
+    layout();
+    if (const char* to = SDL_getenv("MW3_LAUNCHER_INSTALL_TO"); to && *to) picked(kInstallTo, to), activate(kPlaceGo);  // checks
+    return;
+  }
   confirm_go_ = 0, work_game_ = -1, count_from_.clear(), count_to_.clear(), count_kind_ = "file";  // counted once installed: its game known then
   work_ = std::make_unique<Work>();
   work_->kind = Work::kGameInstall;
   auto done = game_done_ = std::make_shared<sdlfe::games::Done>();
   const std::string root = games_root_, file = install_file_, sha = file_check_ ? file_check_->sha256 : std::string();
   std::vector<std::string> folders(std::begin(family_), std::end(family_));  // each game's L: the file says which game
-  work_->start("INSTALLING FROM A FILE", [done, root, file, sha, folders](const own::ProgressFn& f) {
+  // BT-117: the folder LOCATE's install was given, for its page's game; unpacked inside it (one disk for the move)
+  std::string stage;
+  if (place_file_ && place_game_ >= 0 && !place_.empty()) folders[static_cast<size_t>(place_game_)] = stage = place_;
+  work_->start("INSTALLING FROM A FILE", [done, root, file, sha, folders, stage](const own::ProgressFn& f) {
     const auto folder_of = [&](upgrades::update::Game g) { return folders[static_cast<size_t>(g)]; };
-    *done = sdlfe::games::install_file(root, folder_of, file, sha, [&](double x, const std::string& w) { return f(own::Progress{w, x, ""}); });
+    *done = sdlfe::games::install_file(root, folder_of, file, sha, [&](double x, const std::string& w) { return f(own::Progress{w, x, ""}); }, stage);
     own::Result res;
     res.ok = done->ok, res.cancelled = done->cancelled, res.summary = done->words;
     return res;
@@ -2216,12 +2270,12 @@ void Launcher::game_installed(const sdlfe::games::Done& d) {
   const int i = static_cast<int>(d.game);
   original_state_changed(i);
   const std::string key = std::string("games_") + game_info(d.game).key;
-  if (place_game_ == i && work_game_ == i) {  // a card's INSTALL: its folder kept for UPDATE and the game files
+  if (place_game_ == i && (work_game_ == i || place_file_)) {  // a card's INSTALL (or LOCATE's file): its folder kept
     games_place_[i] = place_, own::save_config_value(o_.write_dir, key, place_);
   } else if (work_game_ < 0 && !games_place_[i].empty()) {  // INSTALL FROM A DOWNLOADED FILE: into the games folder, now the one in use
     games_place_[i].clear(), own::save_config_value(o_.write_dir, key, "");
   }
-  place_game_ = -1;
+  place_game_ = -1, place_file_ = false, locate_game_ = -1;
   std::string prog;
   has_installed_[i] = sdlfe::games::installed(game_root(i), d.game, &installed_[i], &prog);
   if (has_installed_[i]) catalog::keep(o_.write_dir, game_info(d.game).key);  // its entry kept should a catalog drop it
@@ -2296,7 +2350,7 @@ bool Launcher::get_original(int i) {
   work_game_ = i;
   auto done = game_done_ = std::make_shared<sdlfe::games::Done>();
   done->game = game_at(i);
-  const std::string bin = game_bin(i), folder = games_place_[i];
+  const std::string bin = game_bin(i), folder = files_place_[i].empty() ? games_place_[i] : files_place_[i];  // BT-117: as asked
   const std::vector<std::string> more = status_args(i);
   work_->job_key = "original:" + e.key, work_->setup_key = "setup:" + e.key;
   Work* w = work_.get();
@@ -3756,9 +3810,9 @@ void Launcher::layout() {
         add(kPageTabGame, "tabs", "SETTINGS").kind = page_notes_ ? "flat tab" : "flat tab current";
         add(kPageTabNotes, "tabs", "WHAT'S NEW").kind = page_notes_ ? "flat tab current" : "flat tab";
       };
+      tabs();  // the keys go down the page as drawn (BT-117, lead review): the tabs, THE REBUILD, GAME FILES, BACK
       if (page_notes_) {
         add(kBack, "foot", "BACK");
-        tabs();
         break;
       }
       auto row = [&](const char* title, const std::string& text, const std::string& path) {
@@ -3775,46 +3829,65 @@ void Launcher::layout() {
       auto sentence = [](std::string t) { return t.empty() ? t : (t[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(t[0]))), t); };
       bool need_missing = false;
       files_ = file_rows(i, &need_missing, &page_first_missing_);
-      // Its GAME FILES' buttons first in the keys' order, as its one GAME FILES row's CHANGE was (drawn under the links):
-      // its own row's named GAME FILES, a needed game's "<ITS FILES' NAME> FILES".
-      for (size_t k = 0; k < files_.size(); ++k)
-        if (const int id = std::atoi(files_[k].lines[0].kind.c_str()); id) {
-          Button& b = add(id, files_[k].buttons.c_str(), files_[k].lines[0].text, "", !work_ && !running(i));
-          b.kind = files_[k].tag == "missing" ? "flat want" : "flat", b.name = k ? files_[k].title + " FILES" : "GAME FILES";
-        }
-      auto own = [&](const char* title) {
-        row(title, sentence(ver(installed_[i].tag) + "installed by the launcher"), (fs::path(game_root(i)) / key).make_preferred().string());
-        button(kGameUninstall, "UNINSTALL");
-      };
-      auto linked = [&](const char* title, const char* words) {
-        std::string at = linked_[i];
-        if (const size_t in = at.find(".app/Contents/MacOS/"); in != std::string::npos) at.resize(in + 4);
-        row(title, sentence(ver(linked_tag_[i]) + words) + (removal_[i].why.empty() ? std::string() : " \xc2\xb7 " + removal_[i].why), at);
-        button(kGameUnlink, "UNLINK");
-        if (removal_[i].how != sdlfe::games::Removal::kNone) button(kGameRemove, "UNINSTALL", "UNINSTALL LINKED");
-      };
-      if (source_[i] == kBeside) {
-        row("INSTALLED GAME", sentence(ver(MW3_VERSION) + "part of this package"), game_bin(i));
-      } else if (source_[i] == kOwnCopy) {
-        own("INSTALLED GAME");
-        if (!linked_[i].empty()) linked("OTHER COPY", "linked, not in use");
-      } else if (source_[i] == kLinked) {
-        linked("INSTALLED GAME", "linked");
-        if (has_installed_[i]) own("OTHER COPY");
-      } else {
+      // THE REBUILD (BT-117, the owner 2026-12-17: "the rebuild should have some kind of clear difference from the
+      // others since thats downloaded from github directly"): one panel for the copy PLAY starts, its cover, its state
+      // and where it is, LOCATE (a copy already installed, or a release's file) and its one big button.
+      {
         using GC = upgrades::update::GameCheck;
         const GC& c = checks_[i];
-        row("INSTALLED GAME", "Not installed",
-            need_missing ? "Add the game files below first"
-                         : c.kind == GC::kNewer ? "Version " + upgrades::update::game_version(c.release.tag) + " is available" : "");
-        if (c.kind == GC::kNewer) button(kGameInstall + i, "DOWNLOAD", "", !need_missing), buttons_.back().kind = "amber";  // BT-112: its needs' files first
+        const upgrades::update::CatalogGame& e = upgrades::update::catalog_game(upgrades::update::game_at(i));
+        UiPanel p;
+        p.title = e.title, p.badge = e.cover.empty() ? std::string() : e.cover + "?66", p.buttons = "r0";
+        std::string state, at, at_kind = "path";
+        auto folder_of = [](std::string f) {
+          if (const size_t in = f.find(".app/Contents/MacOS/"); in != std::string::npos) f.resize(in + 4);
+          return fs::path(f).make_preferred().string();
+        };
+        const bool update = !game_bin(i).empty() && c.kind == GC::kNewer;
+        const std::string waiting = update ? " Update " + upgrades::update::game_version(c.release.tag) + " is ready." : std::string(", up to date.");
+        if (source_[i] == kBeside) {
+          state = sentence(ver(MW3_VERSION) + "part of this package."), at = fs::path(folder_of(game_bin(i))).parent_path().string();
+        } else if (source_[i] == kOwnCopy) {
+          const std::string v = ver(installed_[i].tag);
+          state = (v.empty() ? std::string("Installed") : v.substr(0, v.size() - 2)) + (update ? "." + waiting : waiting);
+          if (!linked_[i].empty()) state += " Another copy is linked too.";
+          at = "Linked: " + fs::path(folder_of(game_bin(i))).parent_path().make_preferred().string();
+        } else if (source_[i] == kLinked) {
+          const std::string v = ver(linked_tag_[i]);
+          state = (v.empty() ? std::string("Linked") : v.substr(0, v.size() - 2) + ", linked") + "." +
+                  (removal_[i].why.empty() ? std::string() : " " + sentence(removal_[i].why) + ".");
+          at = "Linked: " + folder_of(linked_[i]);
+        } else {
+          state = c.kind == GC::kNewer ? "Not installed. Version " + upgrades::update::game_version(c.release.tag) + " is on GitHub."
+                                       : c.kind == GC::kAsking  ? std::string("Not installed. Checking GitHub for the newest version...")
+                                       : c.kind == GC::kFailed  ? std::string("Not installed. GitHub can't be reached right now.")
+                                       : c.kind == GC::kNoRelease ? std::string("Not installed. No download for this computer yet.")
+                                                                  : std::string("Not installed.");
+          std::vector<std::string> lack;
+          for (const std::string& k : e.needs)
+            if (upgrades::update::Game g; upgrades::update::game_of_key(k, &g) && static_cast<int>(g) != i && need_where(static_cast<int>(g)).empty())
+              lack.push_back(upgrades::update::catalog_game(g).name);
+          std::string names;
+          for (size_t k = 0; k < lack.size(); ++k) names += (k ? k + 1 == lack.size() ? " and " : ", " : "") + lack[k];
+          if (need_missing && !names.empty()) at = "Locate " + names + " below first.", at_kind = "amber";
+        }
+        p.lines = {{state, "text"}, {at, at_kind, 3}};
+        rows_.push_back(p);
+        if (source_[i] != kBeside) add(kGameLocate, "r0", "LOCATE", "", !work_ && !running(i)).kind = "flat", buttons_.back().name = "LOCATE THE REBUILD";
+        if (source_[i] == kOwnCopy) button(kGameUninstall, "UNINSTALL");
+        else if (source_[i] == kLinked) button(kGameUnlink, "UNLINK");
+        else if (source_[i] != kBeside)
+          button(kGameInstall + i, "DOWNLOAD", "", c.kind == GC::kNewer && !need_missing), buttons_.back().kind = "amber";  // its needs' files first
       }
-      if (source_[i] != kBeside) {
-        add(kGameLink, "links", linked_[i].empty() ? "LINK A COPY ALREADY INSTALLED" : "LINK ANOTHER COPY", "", !work_).kind = "flat";
-        add(kInstallFile, "links", "INSTALL FROM A DOWNLOADED FILE", "", !work_).kind = "flat";
-      }
+      // Its GAME FILES rows' buttons, under it: its own row's LOCATE named GAME FILES, a needed game's "<ITS FILES'
+      // NAME> FILES", each DOWNLOAD that name and " DOWNLOAD".
+      for (size_t k = 0; k < files_.size(); ++k)
+        for (const UiLine& l : files_[k].lines) {
+          const std::string name = k ? files_[k].title + " FILES" : std::string("GAME FILES");
+          Button& b = add(std::atoi(l.kind.c_str()), files_[k].buttons.c_str(), l.text, "", l.keep && !work_ && !running(i));
+          b.kind = l.text == "DOWNLOAD" ? "flat want" : "flat", b.name = l.text == "DOWNLOAD" ? name + " DOWNLOAD" : name;
+        }
       add(kBack, "foot", "BACK");
-      tabs();
       break;
     }
     case kDataScreen:
@@ -3848,8 +3921,8 @@ void Launcher::layout() {
           add(kBack, "go", "BACK");
         }
         break;
-      } else if (confirm_go_ == 7) {  // a card's first DOWNLOAD: where to (2026-11-22)
-        add_go(kPlaceGo, "DOWNLOAD");
+      } else if (confirm_go_ == 7) {  // a card's first DOWNLOAD: where to (2026-11-22); LOCATE's file: INSTALL (BT-117)
+        add_go(kPlaceGo, place_file_ ? "INSTALL" : "DOWNLOAD");
         break;
       } else if (confirm_go_ == 9) {  // ours (2.0.1): a DOWNLOAD's games it needs, and how much may come
         // 2026-11-28: a card's GET <GAME> installs the needs alone (INSTALL); needs that cannot come now leave the game
@@ -3896,11 +3969,19 @@ void Launcher::layout() {
     for (const Button& b : buttons_) labels += (labels.empty() ? "" : ", ") + b.log_name();
     std::printf("mw3: launcher: screen %s: %s\n", kNames[screen_], labels.c_str());
     if (const int g = header_game(); g >= 0) std::printf("mw3: launcher: header %s\n", header_name(g));
-    for (const UiPanel& f : screen_ == kGamePage ? files_ : std::vector<UiPanel>())  // BT-112: its GAME FILES rows
-      std::printf("mw3: launcher: game files: %s | %s | %s | %s\n", f.title.c_str(), f.tag.c_str(), f.desc.c_str(),
-                  std::atoi(f.lines[0].kind.c_str()) ? f.lines[0].text.c_str() : "-");
+    for (const UiPanel& f : screen_ == kGamePage ? files_ : std::vector<UiPanel>()) {  // BT-112/117: its GAME FILES rows
+      std::string said;
+      for (const UiLine& l : f.lines) said += (said.empty() ? "" : " ") + l.text + (l.keep ? "" : " (dim)");
+      std::printf("mw3: launcher: game files: %s | %s | %s | %s\n", f.title.c_str(), f.tag.c_str(), f.desc.c_str(), said.c_str());
+    }
     for (const Button& b : buttons_)
       if (screen_ == kGamePage && b.id >= kGameInstall && b.id < kGameInstall + upgrades::update::kMaxGames && b.log_name() == "DOWNLOAD") std::printf("mw3: launcher: game files: DOWNLOAD %s\n", b.enabled ? "lit" : "dim");
+    for (const UiPanel& r : screen_ == kGamePage ? rows_ : std::vector<UiPanel>()) {  // BT-117: THE REBUILD
+      std::string said;
+      for (const Button& b : buttons_)
+        if (b.group == r.buttons) said += (said.empty() ? "" : " ") + b.label + (b.enabled ? "" : " (dim)");
+      std::printf("mw3: launcher: rebuild: %s | %s | %s | %s\n", r.title.c_str(), r.lines[0].text.c_str(), r.lines[1].text.c_str(), said.empty() ? "-" : said.c_str());
+    }
   }
   hot_ = -1, focus_ = first_focus, follow_ = false;
 }
@@ -4098,9 +4179,16 @@ UiModel Launcher::model() {
         m.path = "Into " + text_.fit(confirm_into_, 14, 440, 3);
       } else if (confirm_go_ == 7 && place_game_ >= 0) {  // a card's first INSTALL: where to
         m.variant = "place";
-        m.title = "DOWNLOAD " + upper(upgrades::update::game_info(upgrades::update::game_at(place_game_)).name) + " " +
-                  upgrades::update::game_version(checks_[place_game_].release.tag) + "?";
+        m.title = place_file_ ? "INSTALL " + upper(upgrades::update::game_info(upgrades::update::game_at(place_game_)).name) + " FROM " +
+                                    upper(fs::u8path(install_file_).filename().string()) + "?"
+                              : "DOWNLOAD " + upper(upgrades::update::game_info(upgrades::update::game_at(place_game_)).name) + " " +
+                                    upgrades::update::game_version(checks_[place_game_].release.tag) + "?";
         m.words = "The game and its game files go into this folder. Your pilots, saves, settings and mods stay in your user folder.";
+        if (place_files_) {  // BT-117: a files row's DOWNLOAD
+          const upgrades::update::CatalogGame& e = upgrades::update::catalog_game(upgrades::update::game_at(place_game_));
+          m.title = "DOWNLOAD " + upper(e.files_title.empty() ? e.title : e.files_title) + "?";
+          m.words = "The original game files go into the install folder inside this one. Beside the game unless you change it.";
+        }
         if (place_.empty() && !family_why_[place_game_].empty()) {  // the family folder's fallback (2026-11-28), said where it shows
           std::string why = family_why_[place_game_];
           why[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(why[0])));
@@ -4249,7 +4337,7 @@ void Launcher::ask_file(int what, const SDL_DialogFileFilter* filters, int n) {
     pick_.what = what, pick_.path.clear(), pick_.answered = pick_.cancelled = false;
   }
   asking_ = ask_pending_ = true, ask_shown_ = ask_is_folder_ = false;
-  ask_link_ = what == kGameLink;
+  ask_link_ = what == kGameLink || what == kGameLocate;
   ask_filters_ = filters, ask_filter_count_ = n;
 }
 void Launcher::ask_folder(int what) {
@@ -4299,6 +4387,10 @@ void Launcher::picked(int what, const std::string& path) {
     return;
   }
   if (what == kGameLink) return link_picked(path);
+  if (what == kGameLocate) {  // BT-117: a release's file is installed (into a folder asked for), anything else linked
+    if (!release_file(path)) return link_picked(path);
+    what = kInstallFile, locate_game_ = page_game_, place_file_ = false;
+  }
   if (what == kInstallFile) {  // its SHA256SUMS line looked for on the worker (the file may be large)
     install_file_ = path;
     work_ = std::make_unique<Work>();
@@ -5014,6 +5106,17 @@ void Launcher::activate(int id) {
   if (id >= kFixFiles && id < kFixFiles + count) {  // GET GAME FILES: downloaded now on its card; after a failure, its files screen
     const int g = id - kFixFiles;
     if (!original_failed_[g].empty() || !can_fetch_original(g)) return open_files(g);
+    if (screen_ == kGamePage && !place_files_) {  // BT-117: a page's DOWNLOAD asks where first (beside the game)
+      place_game_ = g, place_files_ = true, place_ = files_place_[g].empty() ? game_root(g) : files_place_[g];
+      confirm_go_ = 7, screen_ = kConfirm, status_.clear();
+      layout();
+      if (const char* to = SDL_getenv("MW3_LAUNCHER_FILES_PLACE"); to) {  // checks: that folder picked ("" kept), then DOWNLOAD
+        if (*to) picked(kInstallTo, to);
+        activate(kPlaceGo);
+      }
+      return;
+    }
+    place_files_ = false;
     original_state_changed(g), original_auto_ = true;
     if (!get_original(g)) original_auto_ = false, layout();
     return;
@@ -5045,6 +5148,7 @@ void Launcher::activate(int id) {
     switch (id) {
       case kBack: screen_ = kMain, status_.clear(); return layout();
       case kGameLink: return ask_file(kGameLink, nullptr, 0);
+      case kGameLocate: return ask_file(kGameLocate, nullptr, 0);
       case kGameUnlink: return unlink_game();
       case kGameUninstall:
       case kGameRemove: page_confirm_ = true, remove_linked_ = id == kGameRemove, status_.clear(); return layout();
@@ -5248,6 +5352,10 @@ void Launcher::activate(int id) {
       else if (screen_ == kConfirm && confirm_go_ == 2) screen_ = kDataScreen, layout();
       else if (screen_ == kConfirm && confirm_go_ == 4) screen_ = kMain, layout();  // Vulkan's: the main screen
       else if (screen_ == kConfirm && confirm_go_ == 8) screen_ = disc_back_ == kSetupScreen ? kSetupScreen : kNotes, layout();
+      else if (screen_ == kConfirm && confirm_go_ == 7 && place_files_)  // a files DOWNLOAD's where: nothing fetched, its page
+        place_game_ = -1, place_files_ = false, page_game_ >= 0 ? open_game_page(page_game_) : (screen_ = kMain, layout());
+      else if (screen_ == kConfirm && confirm_go_ == 7 && place_file_)  // LOCATE's file: nothing installed, its page again
+        place_game_ = locate_game_ = -1, place_file_ = false, page_game_ >= 0 ? open_game_page(page_game_) : (screen_ = kMain, layout());
       else if (screen_ == kConfirm && confirm_go_ == 7) place_game_ = -1, screen_ = kMain, layout();  // INSTALL's where: nothing done
       else if (screen_ == kConfirm && confirm_go_ == 9) needs_game_ = -1, needs_missing_.clear(), screen_ = kMain, layout();  // nothing done
       else if (screen_ == kConfirm) screen_ = kSetupScreen, layout();
@@ -5316,17 +5424,29 @@ void Launcher::activate(int id) {
       ask_folder(kInstallTo);
       break;
     case kNeedsGo: needs_go(); break;
-    case kPlaceGo: {  // the card's INSTALL, once asked where
+    case kPlaceGo: {  // the card's INSTALL, once asked where (LOCATE's file: installed from it, BT-117)
       const int i = place_game_;
       if (i < 0 || i >= upgrades::update::game_count()) break;
       if (!place_.empty()) {
         std::string error;
         if (!sdlfe::games::claim_game_folder(place_, upgrades::update::game_at(i), &error)) {
-          status_ = "Nothing was installed: " + error + ".", status_good_ = false;
+          status_ = (place_files_ ? "Nothing was downloaded: " : "Nothing was installed: ") + error + ".", status_good_ = false;
           std::printf("mw3: launcher: %s\n", status_.c_str());
           layout();
           break;
         }
+      }
+      if (place_file_) {
+        install_file_go();
+        break;
+      }
+      if (place_files_) {  // a files row's DOWNLOAD: kept for its next one and the card's own fetch, then fetched
+        const std::string key = std::string("files_") + upgrades::update::game_info(upgrades::update::game_at(i)).key;
+        files_place_[i] = place_ == game_root(i) ? std::string() : place_, own::save_config_value(o_.write_dir, key, files_place_[i]);
+        std::printf("mw3: launcher: games: %s's game files go into %s\n", upgrades::update::game_info(upgrades::update::game_at(i)).key,
+                    (fs::path(place_) / "install").make_preferred().string().c_str());
+        place_game_ = -1;
+        return activate(kFixFiles + i);
       }
       install_game_now(i);
       break;
@@ -5494,9 +5614,12 @@ LauncherChoice Launcher::run() {
     }
     if (o_.screen == "found")
       if (const char* to = SDL_getenv("MW3_LAUNCHER_FILES_TO"); to && *to) picked(kInstallTo, to);  // CHANGE FOLDER's pick, shown
-    if (o_.screen == "place") {  // a card's first INSTALL asking where (MW3_LAUNCHER_INSTALL_TO: a pick shown)
-      if (checks_[0].release.tag.empty()) checks_[0].release.tag = "v1.3.1";
-      place_game_ = 0, place_ = games_place_[0], confirm_go_ = 7, screen_ = kConfirm;
+    if (o_.screen == "place" || o_.screen.rfind("place:", 0) == 0) {  // a card's first INSTALL asking where ("place:<key>":
+      int g = 0;                                                         // that game's, BT-117; MW3_LAUNCHER_INSTALL_TO: a pick shown)
+      for (int i = 0; i < upgrades::update::game_count(); ++i)
+        if (o_.screen.size() > 6 && o_.screen.substr(6) == upgrades::update::game_info(upgrades::update::game_at(i)).key) g = i;
+      if (checks_[g].release.tag.empty()) checks_[g].release.tag = g ? upgrades::update::catalog_game(upgrades::update::game_at(g)).tag_prefix + "1.3.1" : "v1.3.1";
+      place_game_ = g, place_ = games_place_[g], confirm_go_ = 7, screen_ = kConfirm;
       if (const char* to = SDL_getenv("MW3_LAUNCHER_INSTALL_TO"); to && *to) picked(kInstallTo, to);
     }
     if (o_.screen == "nomusic") {
