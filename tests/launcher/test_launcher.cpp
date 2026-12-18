@@ -7160,4 +7160,76 @@ TEST(launcher_status_checks_at_once_all_start) {
   for (size_t i = 0; i < failed.size() && i < 5; ++i) std::printf("    %s\n", failed[i].c_str());
   EXPECT(answered == 200 && failed.empty());
 }
+
+// Every file the launcher has open marked close-on-exec before a start (BT-131, docs/launcher.md, Starting programs):
+// files and a pipe opened without it (as fopen and ifstream open) are marked; stdin, stdout and stderr are left as they
+// are. The child still gets what it is handed by SDL's dup2 (sdl_program_launcher_says_why_a_game_failed_at_its_start:
+// a game's output file).
+TEST(launcher_keeps_its_files_from_children) {
+  std::vector<int> fds;
+  for (int i = 0; i < 3; ++i) fds.push_back(::open("/dev/null", O_RDONLY));
+  int p[2] = {-1, -1};
+  EXPECT(::pipe(p) == 0);
+  fds.push_back(p[0]), fds.push_back(p[1]);
+  int std_was[3];
+  for (int fd = 0; fd < 3; ++fd) std_was[fd] = fcntl(fd, F_GETFD);
+  for (const int fd : fds) EXPECT(fd > 2 && !(fcntl(fd, F_GETFD) & FD_CLOEXEC));
+  const int marked = sdlfe::keep_files_from_children();
+  std::printf("  %d marked\n", marked);
+  EXPECT(marked >= 5);
+  for (const int fd : fds) EXPECT(fcntl(fd, F_GETFD) & FD_CLOEXEC);
+  for (int fd = 0; fd < 3; ++fd) EXPECT(fcntl(fd, F_GETFD) == std_was[fd]);
+  EXPECT(sdlfe::keep_files_from_children() == 0);  // nothing left to mark
+  for (const int fd : fds) ::close(fd);
+}
+
+// Starts while other threads hold files open and close them (BT-131): four threads each holding a file 20 ms, eight
+// starts at once, 25 rounds, at a player's open-file limit: every start answers; the starts tried again are said. The
+// race is rarer here than in the launcher (whose main thread opens its fonts while the checks start): the launcher's
+// own count is in docs/launcher.md, Starting programs.
+TEST(launcher_starts_first_time_while_files_close) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/starts_while_files_close";
+  fs::create_directories(dir, ec);
+  const std::string bin = dir + "/game";
+  std::ofstream(bin) << "#!/bin/sh\necho '{\"kit\": 1, \"game\": \"btx\", \"version\": \"1.0.0\", \"files\": {\"state\": \"ready\", "
+                        "\"where\": \"/x\"}, \"first_run\": {\"pending\": []}, \"needs\": []}'\n";
+  fs::permissions(bin, fs::perms::owner_all, ec);
+  std::atomic<bool> busy{true};
+  std::vector<std::thread> holders;
+  for (int h = 0; h < 4; ++h)
+    holders.emplace_back([&, h] {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5 * h));  // staggered
+      while (busy) {
+        const int fd = ::open(bin.c_str(), O_RDONLY);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        if (fd >= 0) ::close(fd);
+      }
+    });
+  rlimit was{};
+  getrlimit(RLIMIT_NOFILE, &was);
+  rlimit low = was;
+  low.rlim_cur = 256;  // a Mac player's (Finder's): SDL's walk to a shell's 1048576 takes 0.17 s a start
+  setrlimit(RLIMIT_NOFILE, &low);
+  const int before = sdlfe::start_retries();
+  std::atomic<int> answered{0};
+  for (int round = 0; round < 25; ++round) {
+    std::vector<std::thread> at_once;
+    for (int t = 0; t < 8; ++t)
+      at_once.emplace_back([&] {
+        rekit::Status s;
+        std::string why;
+        if (sdlfe::games::kit_status(bin, &s, {}, 10, &why) && s.version == "1.0.0") ++answered;
+      });
+    for (std::thread& t : at_once) t.join();
+  }
+  busy = false;
+  for (std::thread& t : holders) t.join();
+  setrlimit(RLIMIT_NOFILE, &was);
+  const int retries = sdlfe::start_retries() - before;
+  std::printf("  %d of 200 answered, %d starts tried again\n", answered.load(), retries);
+  EXPECT(answered == 200);
+  if (!check::failures) fs::remove_all(dir, ec);
+}
 #endif

@@ -1566,6 +1566,23 @@ not the error `posix_spawnp` returns, and its scan leaves `errno` at EBADF (each
 alone prove nothing. The reproduction does: the failures come only with starts at once, and stop with the lock and
 the retry.
 
+**Files marked close-on-exec before each start (BT-131, 2026-12-17).** The lock and the retry left about one Mac start
+in three tried again at a player's open-file limit (256). Interposing `posix_spawnp` for an experiment showed it
+really returns EBADF. The files were mostly the launcher's own: the main thread opening `font.ttf` and `font_body.ttf`
+and writing `launcher-version.txt` at the start while the status checks start on their threads. So before each start,
+under the lock, `keep_files_from_children` marks every descriptor open above stderr close-on-exec. The list comes from
+`/dev/fd` (`/proc/self/fd` on Linux), which holds only open descriptors, so it is quick. SDL's walk then skips them,
+and one closing mid-start no longer fails it. Children never meant to inherit them (that is why SDL closes them);
+what a start hands its child goes by SDL's `dup2` onto stdin, stdout or stderr, which clears the mark on the child's
+copy (a game's output file), and no start hands one over by number. Measured, launcher starts at limit 256 with three
+games' statuses asked at the start, alternating runs: 30 retries in 23 of 60 starts before, 5 in 4 of 60 after; none
+failed outright either way. What is left is a file opened after the marking and closed before the spawn, and the retry
+covers it. The complete fix, if it ever matters: a spawn of our own on the Mac with `POSIX_SPAWN_CLOEXEC_DEFAULT`
+(the child closes every descriptor not named, so there is no list to go stale), in place of SDL's for POSIX starts, in
+the launcher and the kit. The kit's `stop_inheriting` does the same marking for its own starts (it clears inheritance
+on Windows). Tests: `launcher_keeps_its_files_from_children`, `launcher_starts_first_time_while_files_close` (the race
+is rarer there than in the launcher: it says its retries).
+
 On Windows (2026-12-01) SDL starts every child with `bInheritHandles=TRUE` and no handle list, so the child got a
 copy of every inheritable handle the launcher had open, and files opened the C runtime's way (`fopen`,
 `std::ofstream`) are inheritable. A child started while the portable self-update wrote a staged file held that file

@@ -50,6 +50,11 @@ SDL_Process* start_quiet(SDL_PropertiesID props);
 // On Windows the start goes through the kit's (rekit/sdl/child.h): the child inherits none of the launcher's open
 // files (FIX (bug), 2026-12-01). SDL hands a child every inheritable handle, and one started while the portable
 // self-update wrote a staged file held it, so its rename failed "used by another process".
+// Every file the launcher has open marked close-on-exec (BT-131, docs/launcher.md, Starting programs); how many were
+// not. Windows: 0 (the kit's stop_inheriting clears inheritance there).
+int keep_files_from_children();
+// How many starts create_process has tried again in this process (checks).
+int start_retries();
 SDL_Process* create_process(SDL_PropertiesID props);
 bool wait_quiet(SDL_Process* p, bool block, int* code);
 

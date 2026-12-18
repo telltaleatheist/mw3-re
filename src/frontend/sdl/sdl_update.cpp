@@ -11,6 +11,11 @@
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
 #endif
+#if !defined(_WIN32)
+#include <dirent.h>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -88,19 +93,52 @@ void SDLCALL close_exit_handle(void*, void* h) { CloseHandle(static_cast<HANDLE>
 
 namespace {
 std::mutex g_starting;  // create_process: one start at a time
+std::atomic<int> g_start_retries{0};
 }  // namespace
+
+int start_retries() { return g_start_retries.load(); }
+
+int keep_files_from_children() {
+#if defined(_WIN32)
+  return 0;
+#else
+#if defined(__APPLE__)
+  const char* const listing = "/dev/fd";
+#else
+  const char* const listing = "/proc/self/fd";
+#endif
+  std::vector<int> open;
+  if (DIR* d = opendir(listing)) {
+    const int own = dirfd(d);
+    while (const dirent* e = readdir(d)) {
+      char* end = nullptr;
+      const long fd = std::strtol(e->d_name, &end, 10);
+      if (end != e->d_name && *end == '\0' && fd > 2 && fd != own) open.push_back(static_cast<int>(fd));
+    }
+    closedir(d);
+  }
+  int marked = 0;
+  for (const int fd : open) {
+    const int flags = fcntl(fd, F_GETFD);
+    if (flags >= 0 && !(flags & FD_CLOEXEC) && fcntl(fd, F_SETFD, flags | FD_CLOEXEC) == 0) ++marked;
+  }
+  return marked;
+#endif
+}
 
 SDL_Process* create_process(SDL_PropertiesID props) {
   for (int tries = 1;; ++tries) {
     SDL_Process* p = nullptr;
     {
       std::lock_guard<std::mutex> one(g_starting);
+      keep_files_from_children();
       p = rekit::sdl::create_process(props);  // on Windows the child inherits none of the launcher's files
     }
 #if defined(_WIN32)
     return p;
 #else
     if (p || tries == 4 || std::strncmp(SDL_GetError(), "posix_spawn() failed", 20) != 0) return p;
+    ++g_start_retries;
     std::printf("mw3: launcher: a program did not start (%s): tried again\n", SDL_GetError());
     SDL_Delay(static_cast<Uint32>(10 * tries));
 #endif
@@ -945,6 +983,7 @@ std::vector<std::string> dmg_attach_args(const std::string& mount, const std::st
 }
 
 Installed install_update(const std::string& download, bool sum_checked) {
+  (void)sum_checked;
   Installed in;
   std::error_code ec;
   if (!fs::is_regular_file(download, ec)) return in.words = "The downloaded file is gone: nothing was installed.", in;
