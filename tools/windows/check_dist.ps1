@@ -31,8 +31,8 @@ $ours = 'font.ttf', 'font_body.ttf'
 $game = Get-ChildItem -LiteralPath $Dist -Recurse -File |
   Where-Object { $_.Extension -in '.zbd', '.avi', '.fmv', '.m1v', '.zrd', '.wav', '.ogg', '.flac' -or $_.Name -ieq 'mech3.exe' -or
                  ($_.Extension -ieq '.ttf' -and $_.Name -cnotin $ours) }
-# Where the launcher looks (docs\launcher.md): without it, only the built-in copy.
-if (-not (Test-Path -LiteralPath (Join-Path $Dist 'assets\launcher\sources.json'))) { $missing += 'assets\launcher\sources.json' }
+# Where the launcher looks is built in (family.json's "sources", BT-129): no sources.json ships.
+if (Test-Path -LiteralPath (Join-Path $Dist 'assets\launcher\sources.json')) { $missing += 'assets\launcher\sources.json should not be in the package' }
 if (-not (Test-Path -LiteralPath (Join-Path $Dist 'assets\launcher\launcher-settings.json'))) { $missing += 'assets\launcher\launcher-settings.json' }
 # The launcher (the main shortcut) and no game program.
 foreach ($exe in 'mw3.exe', 'mw3pm.exe', 'mw1.exe', 'mw3import.exe', 'mw3indeo.exe') {

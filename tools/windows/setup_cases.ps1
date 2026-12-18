@@ -321,7 +321,7 @@ function Expect([string]$name, [string[]]$checkArgs) {
 $Utf8 = New-Object Text.UTF8Encoding $false
 function File-Url([string]$path) { return 'file:///' + ($path -replace '\\', '/') }
 # A release list (one release, `tag`) of the files in <w>\pkg, their SHA256SUMS unsigned, and a sources.json whose
-# unsigned_sums allows that of <w>'s lists only; its keys the shipped ones, its catalog nowhere.
+# unsigned_sums allows that of <w>'s lists only; its keys the built-in ones, its catalog nowhere.
 function Update-Fixture([string]$w, [string]$tag, [string[]]$names) {
   $pkg = Join-Path $w 'pkg'
   $sums = ($names | ForEach-Object { '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $pkg $_)).Hash.ToLower(), $_ }) -join "`n"
@@ -330,7 +330,7 @@ function Update-Fixture([string]$w, [string]$tag, [string[]]$names) {
   $assets += [ordered]@{ name = 'SHA256SUMS'; browser_download_url = (File-Url (Join-Path $pkg 'SHA256SUMS')) }
   $list = @([ordered]@{ tag_name = $tag; draft = $false; prerelease = $false; body = 'x'; assets = $assets })
   [IO.File]::WriteAllText((Join-Path $w 'update.json'), (ConvertTo-Json -InputObject $list -Depth 6), $Utf8)
-  $keys = (Get-Content -Raw -LiteralPath (Join-Path $New 'assets\launcher\sources.json') | ConvertFrom-Json).keys
+  $keys = (Get-Content -Raw -LiteralPath (Join-Path $Repo 'assets\launcher\family.json') | ConvertFrom-Json).sources.keys  # built in since BT-129
   $src = [ordered]@{ sources = 1; catalog = @('file:///nowhere/catalog.json'); keys = @($keys); unsigned_sums = @((File-Url $w) + '/') }
   [IO.File]::WriteAllText((Join-Path $w 'sources.json'), (ConvertTo-Json -InputObject $src -Depth 4), $Utf8)
   return [pscustomobject]@{ Api = (File-Url (Join-Path $w 'update.json')); Sources = (Join-Path $w 'sources.json') }
