@@ -648,25 +648,25 @@ try {
             New-Item -ItemType Directory -Force (Join-Path $wd 'music') | Out-Null
             [IO.File]::WriteAllText((Join-Path $wd 'music\track02.wav'), 'x', $Utf8)
             $r = Run-Launcher (Join-Path $New 'mw3launcher.exe') $w $wd @{
-              MW3_CHI_BIN = $KitStub; MW3_LAUNCHER_FRAMES = '400'; MW3_LAUNCHER_NAV = 'next,next,next,press'; KIT_STUB_FAILS = "$fails"
+              MW3_CHI_BIN = $KitStub; MW3_LAUNCHER_FRAMES = '400'; MW3_LAUNCHER_PRESS = 'INCEPTION ORIGINAL'; KIT_STUB_FAILS = "$fails"
               MW3_UPDATE_API = (File-Url (Join-Path $w 'none.json')) } 90
             $out = Join-Path $wd 'chi-output.log'
-            $c = [ordered]@{
+            $chk = [ordered]@{
               'ended' = -not $r.TimedOut
               'started, its output to ours' = $r.Log.Contains('Inception Rebuild started, its output to ') -and (Test-Path -LiteralPath $out)
               'its lines in the file' = (Test-Path -LiteralPath $out) -and ((Get-Content -Raw -LiteralPath $out) -match 'chi 0\.2\.0 starting')
               'its last lines in our log' = $r.Log.Contains('  | chi 0.2.0 starting') -and $r.Log.Contains('  | chi: loading the game files') }
             if ($fails) {
-              $c['its stderr too'] = $r.Log.Contains('  | chi: cannot open INCEPT.DAT: no such file')
-              $c['the status line says why'] = $r.Log.Contains('Inception Rebuild stopped at its start: chi: cannot open INCEPT.DAT: no such file')
-              $c['its game files offered'] = $r.Log.Contains('its game files offered')
+              $chk['its stderr too'] = $r.Log.Contains('  | chi: cannot open INCEPT.DAT: no such file')
+              $chk['the status line says why'] = $r.Log.Contains('Inception Rebuild stopped at its start: chi: cannot open INCEPT.DAT: no such file')
+              $chk['its game files offered'] = $r.Log.Contains('its game files offered')
             } else {
-              $c['closes well'] = $r.Log.Contains('  | chi: goodbye')
-              $c['break: no stderr line'] = -not $r.Log.Contains('cannot open INCEPT.DAT')
-              $c['break: no reason on the status line'] = -not $r.Log.Contains('stopped at its start')
-              $c['break: no game files offered'] = -not $r.Log.Contains('its game files offered')
+              $chk['closes well'] = $r.Log.Contains('  | chi: goodbye')
+              $chk['break: no stderr line'] = -not $r.Log.Contains('cannot open INCEPT.DAT')
+              $chk['break: no reason on the status line'] = -not $r.Log.Contains('stopped at its start')
+              $chk['break: no game files offered'] = -not $r.Log.Contains('its game files offered')
             }
-            Expect-All ("20 kit output ({0})" -f $(if ($fails) { 'fails' } else { 'closes well' })) $c $r.Log
+            Expect-All ("20 kit output ({0})" -f $(if ($fails) { 'fails' } else { 'closes well' })) $chk $r.Log
           } }
       21 { Log 'case 21: the launcher updates itself with no Setup pages (2026-11-29): /SILENT in its own scope and folder, opened again by the new Setup, for me and for all users; break: a copy not registered gets the pages'
           foreach ($mode in 'CURRENTUSER', 'ALLUSERS') {
