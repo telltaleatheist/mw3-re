@@ -207,7 +207,11 @@ the uninstaller; the 30 s for Inno's copy after it stays); C `bar_setup_share`,
 `log_progress_seconds`; D `window_width`, `window_height`, `vsync`,
 `frames_without_vsync`, `hidden_wake_ms` (`sound_hover_volume` and `sound_select_volume` until 2.5.0,
 which has no sounds: a file that still sets them is read, those two said and ignored); and (2.1.0) `send_update_counts` (1 or true: a finished install or
-update is reported to the site's counts; 0 or false: nothing is sent; docs/launcher.md, Counts).
+update is reported to the site's counts; 0 or false: nothing is sent; docs/launcher.md, Counts); and (BT-136)
+`update_launcher_automatically` and `update_games_automatically` (1 or true, the default: a newer launcher, or an
+installed game's update, downloads in the background and is put in place on its own; 0 or false: the UPDATE buttons
+only, as before; docs/launcher.md, Updates on their own). Until the launcher has a settings screen of its own (planned
+with BT-100's report switch), this file is the only place to turn them off.
 Everything marked no or never above stays compiled in.
 
 Checked: `launcher_settings_shipped_file_is_the_table`,

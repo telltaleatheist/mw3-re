@@ -4616,6 +4616,122 @@ TEST(sdl_update_download_falls_back_to_the_backup) {
   fs::remove_all(dir, ec);
 }
 
+#if defined(_WIN32)
+// BT-136 (docs/launcher.md, Updates on their own), a portable copy (MW3_UPDATE_PORTABLE): the release's zip unpacked
+// inside the copy, its program asked --version (a stand-in answering with its version-says.txt), put in place file by file at
+// the next start; thrown away: a program that answers another version, a stage changed after its sum, the setting off.
+TEST(sdl_update_stages_a_portable_copy_and_puts_it_in_place_at_start) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path root = fs::path(MW3_TEST_TMP) / "update_stage_portable";
+  fs::remove_all(root, ec);
+  const auto put = [&](const fs::path& p, const std::string& t) {
+    fs::create_directories(p.parent_path(), ec);
+    std::ofstream(p, std::ios::binary) << t;
+  };
+  const auto text = [](const fs::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  };
+  const fs::path wd = root / "wd", pkg = root / "pkg", copy = root / "BattleTech", sys_tmp = root / "tmp";
+  for (const fs::path& d : {wd, pkg, copy, sys_tmp}) fs::create_directories(d, ec);
+  const std::string stub = text(MW3_VERSION_STUB), name = "MW3-Rebuild-98.1.0-win64.zip";
+  const std::string setup = "MW3-Rebuild-Setup-98.1.0.exe", url = "file://" + pkg.generic_string();
+  put(pkg / setup, "a Setup");  // the release's Setup: what the check judges a Windows release by
+  const auto release = [&](const std::string& says) {  // v98.1.0's zip, its program answering --version with `says`
+    archive* a = archive_write_new();
+    archive_write_set_format_zip(a);
+    archive_write_open_filename(a, (pkg / name).string().c_str());
+    for (const auto& [path, bytes] : std::vector<std::pair<std::string, std::string>>{{"BattleTech/mw3launcher.exe", stub},
+                                                                                      {"BattleTech/version-says.txt", says},
+                                                                                      {"BattleTech/SDL3.dll", "new SDL3.dll"},
+                                                                                      {"BattleTech/portable.txt", "the zip's mark"}}) {
+      archive_entry* e = archive_entry_new();
+      archive_entry_set_pathname(e, path.c_str());
+      archive_entry_set_size(e, static_cast<la_int64_t>(bytes.size()));
+      archive_entry_set_filetype(e, AE_IFREG);
+      archive_entry_set_perm(e, 0755);
+      archive_write_header(a, e);
+      archive_write_data(a, bytes.data(), bytes.size());
+      archive_entry_free(e);
+    }
+    archive_write_close(a);
+    archive_write_free(a);
+    const std::string bytes = text(pkg / name);
+    put(pkg / "SHA256SUMS", rekit::sha256_hex(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()) + "  " + name + "\n" +
+                                rekit::sha256_hex(reinterpret_cast<const uint8_t*>("a Setup"), 7) + "  " + setup + "\n");
+    sign_fixture((pkg / "SHA256SUMS").string(), {1});
+    put(root / "update.json", "[{\"tag_name\": \"v98.1.0\", \"draft\": false, \"prerelease\": false, \"body\": \"x\", \"assets\": [{\"name\": \"" + name +
+                              "\", \"size\": " + std::to_string(bytes.size()) + ", \"browser_download_url\": \"" + url + "/" + name + "\"}, {\"name\": \"" +
+                              setup + "\", \"size\": 7, \"browser_download_url\": \"" + url + "/" + setup + "\"}, {\"name\": \"SHA256SUMS\", "
+                              "\"browser_download_url\": \"" + url + "/SHA256SUMS\"}, {\"name\": \"SHA256SUMS.sig\", \"browser_download_url\": \"" + url +
+                              "/SHA256SUMS.sig\"}]}]");
+  };
+  write_sources((root / "sources.json").string(), {"file:///nowhere/catalog.json"}, {1});
+  const auto old_copy = [&] {
+    put(copy / "mw3launcher.exe", "old launcher");
+    put(copy / "SDL3.dll", "old SDL3.dll");
+    put(copy / "launcher-settings.json", "{\"format\": 1}\n");  // the player's: kept
+    fs::remove(copy / "version-says.txt", ec);
+  };
+  old_copy();
+  const char* tmp_was = std::getenv("TMP");
+  const std::string tmp_keep = tmp_was ? tmp_was : "";
+  const std::vector<std::pair<std::string, std::string>> env{
+      {"MW3_UPDATE_API", "file://" + (root / "update.json").generic_string()}, {"MW3_SOURCES_FILE", (root / "sources.json").string()},
+      {"MW3_UPDATE_PORTABLE", copy.string()}, {"MW3_STAGE_AS_VERSION", "98.0.0"}, {"MW3_UPDATE_NO_RESTART", "1"},
+      {"TMP", sys_tmp.string()}};
+  for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
+  const auto stage = [&](std::string* words) {
+    const upgrades::update::Verdict v = sdlfe::check_for_updates("98.0.0");
+    return v.kind == upgrades::update::Verdict::kNewer && sdlfe::stage_update(wd.string(), v.release, [] { return true; }, words);
+  };
+  const auto apply = [&] {
+    char a0[] = "mw3launcher";
+    char* argv[] = {a0, nullptr};
+    return sdlfe::apply_stage_at_start(wd.string(), 1, argv);
+  };
+  const fs::path note = wd / sdlfe::kStageNote, staged = copy / ".launcher-update";
+  std::string words;
+  sdlfe::Stage s;
+  {  // its program answers another version: thrown away
+    release("97.0.0");
+    EXPECT(!stage(&words) && words.find("did not answer --version with 98.1.0") != std::string::npos && !fs::exists(note) && !fs::exists(staged));
+    std::printf("  another version: %s\n", words.c_str());
+    release("98.1.0");
+  }
+  {  // staged inside the copy, then put in place at the start
+    EXPECT(stage(&words) && sdlfe::read_stage(wd.string(), &s) && s.tag == "v98.1.0" && s.way == "portable" && fs::exists(staged / "mw3launcher.exe"));
+    std::printf("  staged: %s\n", words.c_str());
+    EXPECT(text(copy / "mw3launcher.exe") == "old launcher");
+    const auto t0 = std::chrono::steady_clock::now();
+    EXPECT(apply());
+    const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("  put in place in %lld ms\n", ms);
+    EXPECT(ms < 1000);
+    EXPECT(text(copy / "mw3launcher.exe") == stub && text(copy / "SDL3.dll") == "new SDL3.dll" && !fs::exists(copy / "portable.txt") && text(copy / "version-says.txt") == "98.1.0" &&
+           text(copy / "launcher-settings.json") == "{\"format\": 1}\n" && !fs::exists(note) && !fs::exists(staged));
+    EXPECT(fs::exists(wd / sdlfe::kUpdateNote));
+  }
+  {  // a stage changed after its sum: thrown away at the start, the copy untouched
+    old_copy();
+    EXPECT(stage(&words) && fs::exists(note));
+    put(staged / "mw3launcher.exe", "tampered");
+    EXPECT(!apply() && !fs::exists(note) && !fs::exists(staged) && text(copy / "mw3launcher.exe") == "old launcher");
+  }
+  {  // the setting off: thrown away at the start
+    EXPECT(stage(&words) && fs::exists(note));
+    put(wd / "launcher-settings.json", "{\"format\": 1, \"update_launcher_automatically\": 0}\n");
+    EXPECT(!apply() && !fs::exists(note) && !fs::exists(staged) && text(copy / "mw3launcher.exe") == "old launcher");
+    fs::remove(wd / "launcher-settings.json", ec);
+    sdlfe::settings::reset();
+  }
+  for (const auto& [k, v] : env) unsetenv(k.c_str());
+  if (tmp_was) setenv("TMP", tmp_keep.c_str(), 1);
+  if (!check::failures) fs::remove_all(root, ec);
+}
+#endif
+
 #if !defined(_WIN32)  // the rest of the launcher's tests: posix_spawn, FIFOs
 #if defined(__APPLE__)
 // A disk image's detach behind an install (2.0.1, sdl_games.h detach_soon) and the leftovers cleared at a start
@@ -4747,6 +4863,306 @@ TEST(sdl_update_installs_the_mac_app) {
   EXPECT(!in.ok && in.words.find("holds no MW3 Rebuild app") != std::string::npos && text(old_app / "Contents" / "MacOS" / "mw3launcher") == "#!/bin/sh\necho new\n");
   unsetenv("MW3_UPDATE_TARGET");
   fs::remove_all(root, ec);
+}
+#endif
+
+#if defined(__APPLE__) || defined(__linux__)
+// BT-136 (docs/launcher.md, Updates on their own): a newer release staged beside the running copy (MW3_UPDATE_TARGET;
+// the Mac's app copied out of its DMG by ditto, its signature checked; Linux's AppImage beside it), its program asked
+// --version, then put in place at the next start (MW3_UPDATE_NO_RESTART: nothing started). Refused or thrown away: a
+// development build, offline, a program that answers another version, a stage changed after its sum, the setting off,
+// a stage no newer than this copy, a folder the player can't write.
+TEST(sdl_update_stages_and_puts_in_place_at_start) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path root = fs::path(MW3_TEST_TMP) / "update_stage";
+  fs::remove_all(root, ec);
+  const auto put = [&](const fs::path& p, const std::string& t, bool exec = false) {
+    fs::create_directories(p.parent_path(), ec);
+    std::ofstream(p, std::ios::binary) << t;
+    if (exec) fs::permissions(p, fs::perms::owner_all, ec);
+  };
+  const auto text = [](const fs::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  };
+  const fs::path wd = root / "wd", pkg = root / "pkg";
+  const std::string sys_tmp = (fs::temp_directory_path(ec) / ("mw3-stage-" + std::to_string(getpid()))).string();
+  fs::create_directories(sys_tmp, ec);
+  fs::create_directories(wd, ec);
+  // A release v98.1.0 whose program answers --version with `says`.
+  const auto release = [&](const std::string& says) {
+    fs::remove_all(pkg, ec);
+    const std::string program = "#!/bin/sh\necho 'MechWarrior 3 Rebuild " + says + "'\n";
+#if defined(__APPLE__)
+    const std::string name = "MW3-Rebuild-98.1.0-mac.dmg";
+    const fs::path src = root / "dmg-src" / "MW3 Rebuild.app";
+    fs::remove_all(root / "dmg-src", ec);
+    put(src / "Contents" / "MacOS" / "mw3launcher", program, true);
+    put(src / "Contents" / "Info.plist", "<plist/>\n");
+    std::system(("/usr/bin/codesign -s - --force --deep '" + src.string() + "' 2>/dev/null").c_str());  // ad hoc: a seal to keep
+    fs::create_directories(pkg, ec);
+    EXPECT(std::system(("/usr/bin/hdiutil create -quiet -fs HFS+ -volname 'MW3 Rebuild' -srcfolder '" + (root / "dmg-src").string() +
+                        "' -format UDZO '" + (pkg / name).string() + "'").c_str()) == 0);
+#else
+    const std::string name = "MW3-Rebuild-98.1.0-x86_64.AppImage";
+    put(pkg / name, program, true);
+#endif
+    const std::string bytes = text(pkg / name);
+    put(pkg / "SHA256SUMS", rekit::sha256_hex(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()) + "  " + name + "\n");
+    sign_fixture((pkg / "SHA256SUMS").string(), {1});
+    put(root / "update.json", "[{\"tag_name\": \"v98.1.0\", \"draft\": false, \"prerelease\": false, \"body\": \"x\", \"assets\": [{\"name\": \"" + name +
+                              "\", \"size\": " + std::to_string(bytes.size()) + ", \"browser_download_url\": \"file://" + (pkg / name).string() +
+                              "\"}, {\"name\": \"SHA256SUMS\", \"browser_download_url\": \"file://" + (pkg / "SHA256SUMS").string() +
+                              "\"}, {\"name\": \"SHA256SUMS.sig\", \"browser_download_url\": \"file://" + (pkg / "SHA256SUMS.sig").string() + "\"}]}]");
+  };
+  write_sources((root / "sources.json").string(), {"file:///nowhere/catalog.json"}, {1});
+#if defined(__APPLE__)
+  const fs::path target = root / "Applications" / "MW3 Rebuild.app", program = target / "Contents" / "MacOS" / "mw3launcher";
+  put(program, "#!/bin/sh\necho old\n", true);
+  const fs::path staged = target.string() + ".staged", old = target.string() + ".old";
+#else
+  const fs::path target = root / "MW3-Rebuild.AppImage", program = target;
+  put(program, "#!/bin/sh\necho old\n", true);
+  const fs::path staged = target.string() + ".staged", old = target.string() + ".old";
+#endif
+  const char* tmp_was = std::getenv("TMPDIR");
+  const std::string tmp_keep = tmp_was ? tmp_was : "";
+  const std::vector<std::pair<std::string, std::string>> env{{"MW3_UPDATE_API", "file://" + (root / "update.json").string()},
+                                                            {"MW3_SOURCES_FILE", (root / "sources.json").string()}, {"MW3_UPDATE_TARGET", target.string()},
+                                                            {"MW3_STAGE_AS_VERSION", "98.0.0"}, {"MW3_UPDATE_NO_RESTART", "1"}, {"TMPDIR", sys_tmp}};
+  for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
+  const auto stage = [&](std::string* words) {
+    const upgrades::update::Verdict v = sdlfe::check_for_updates("98.0.0");
+    return v.kind == upgrades::update::Verdict::kNewer && sdlfe::stage_update(wd.string(), v.release, [] { return true; }, words);
+  };
+  const auto apply = [&] {
+    char a0[] = "mw3launcher";
+    char* argv[] = {a0, nullptr};
+    return sdlfe::apply_stage_at_start(wd.string(), 1, argv);
+  };
+  const fs::path note = wd / sdlfe::kStageNote;
+  std::string words;
+  sdlfe::Stage s;
+  {  // a development build: never staged
+    setenv("MW3_STAGE_AS_VERSION", "98.0.0-3-gabc123-dirty", 1);
+    release("98.1.0");
+    EXPECT(!stage(&words) && words.find("a development build") != std::string::npos && !fs::exists(note) && !fs::exists(staged));
+    setenv("MW3_STAGE_AS_VERSION", "98.0.0", 1);
+  }
+  {  // offline: the download fails, nothing staged
+    fs::rename(pkg, root / "pkg-away", ec);
+    EXPECT(!stage(&words) && !fs::exists(note) && !fs::exists(staged));
+    std::printf("  offline: %s\n", words.c_str());
+    fs::rename(root / "pkg-away", pkg, ec);
+  }
+  {  // its program answers another version: thrown away
+    release("97.0.0");
+    const bool staged_it = stage(&words);
+    std::printf("  another version: %s\n", words.c_str());
+    EXPECT(!staged_it && words.find("did not answer --version with 98.1.0") != std::string::npos && !fs::exists(note) && !fs::exists(staged));
+  }
+  {  // staged, then put in place at the start; the old copy aside until the new one's start clears it
+    release("98.1.0");
+    EXPECT(stage(&words) && sdlfe::read_stage(wd.string(), &s) && s.tag == "v98.1.0" && fs::exists(staged));
+    std::printf("  staged: %s\n", words.c_str());
+    EXPECT(text(program) == "#!/bin/sh\necho old\n");  // nothing replaced while it runs
+#if defined(__APPLE__)
+    // The app exactly as in its image: every file, its ad hoc seal checked strictly, Gatekeeper's verdict the same.
+    EXPECT(std::system(("/usr/bin/diff -r '" + (root / "dmg-src" / "MW3 Rebuild.app").string() + "' '" + staged.string() + "' >/dev/null").c_str()) == 0);
+    EXPECT(std::system(("/usr/bin/codesign --verify --deep --strict '" + staged.string() + "' 2>/dev/null").c_str()) == 0);
+    const int gk_src = std::system(("/usr/sbin/spctl --assess --type execute '" + (root / "dmg-src" / "MW3 Rebuild.app").string() + "' 2>/dev/null").c_str());
+    const int gk_staged = std::system(("/usr/sbin/spctl --assess --type execute '" + staged.string() + "' 2>/dev/null").c_str());
+    EXPECT(gk_src == gk_staged);
+#endif
+    const auto t0 = std::chrono::steady_clock::now();
+    EXPECT(apply());
+    const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("  put in place in %lld ms\n", ms);
+    EXPECT(ms < 1000);
+    EXPECT(text(program).find("98.1.0") != std::string::npos && !fs::exists(note) && !fs::exists(staged) && fs::exists(old));
+    EXPECT(fs::exists(wd / sdlfe::kUpdateNote));  // the new copy reports the update (counts), as after a clicked one
+#if defined(__APPLE__)
+    EXPECT(std::system(("/usr/bin/codesign --verify --deep --strict '" + target.string() + "' 2>/dev/null").c_str()) == 0);
+#endif
+  }
+  {  // a stage changed after its sum: thrown away at the start, the copy untouched
+    setenv("MW3_STAGE_AS_VERSION", "97.0.0", 1);
+    put(program, "#!/bin/sh\necho old\n", true);
+    EXPECT(stage(&words) && fs::exists(note));
+    const fs::path staged_program = fs::path(sdlfe::read_stage(wd.string(), &s) ? s.staged : "") / s.program;
+    put(s.program.empty() ? fs::path(s.staged) : staged_program, "#!/bin/sh\necho tampered 98.1.0\n", true);
+    EXPECT(!apply() && !fs::exists(note) && !fs::exists(staged) && text(program) == "#!/bin/sh\necho old\n");
+  }
+  {  // the setting off: thrown away at the start
+    EXPECT(stage(&words) && fs::exists(note));
+    put(wd / "launcher-settings.json", "{\"format\": 1, \"update_launcher_automatically\": 0}\n");
+    EXPECT(!apply() && !fs::exists(note) && text(program) == "#!/bin/sh\necho old\n");
+    fs::remove(wd / "launcher-settings.json", ec);
+    sdlfe::settings::reset();
+  }
+  {  // a stage no newer than this copy (it was updated by hand since): thrown away
+    EXPECT(stage(&words) && fs::exists(note));
+    setenv("MW3_STAGE_AS_VERSION", "98.1.0", 1);
+    EXPECT(!apply() && !fs::exists(note) && !fs::exists(staged));
+    setenv("MW3_STAGE_AS_VERSION", "97.0.0", 1);
+  }
+  {  // a folder this user can't write: never staged (the UPDATE button stays)
+    fs::permissions(target.parent_path(), fs::perms::owner_write, fs::perm_options::remove, ec);
+    EXPECT(!stage(&words) && words.find("can't be written") != std::string::npos && !fs::exists(note));
+    fs::permissions(target.parent_path(), fs::perms::owner_write, fs::perm_options::add, ec);
+  }
+  for (const auto& [k, v] : env) unsetenv(k.c_str());
+  if (tmp_was) setenv("TMPDIR", tmp_keep.c_str(), 1);
+  fs::remove_all(sys_tmp, ec);
+  fs::remove_all(root, ec);
+}
+
+// BT-136: a program of this user's found running by its path (proc_pidpath, /proc), and no longer once it ends.
+TEST(sdl_update_finds_a_program_running) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path dir = fs::path(MW3_TEST_TMP) / "program_running";
+  fs::remove_all(dir, ec);
+  fs::create_directories(dir, ec);
+  const fs::path prog = dir / "a game";
+  fs::copy_file(MW3_VERSION_STUB, prog, ec);  // our own build: a copy of a system program can hang in its exit
+  fs::permissions(prog, fs::perms::owner_all, ec);
+  EXPECT(!sdlfe::program_running(prog.string()));
+  pid_t pid = -1;
+  std::string p = prog.string();
+  char a1[] = "--sleep", a2[] = "30";
+  char* argv[] = {p.data(), a1, a2, nullptr};
+  EXPECT(posix_spawn(&pid, p.c_str(), nullptr, nullptr, argv, environ) == 0);
+  bool seen = false;
+  for (int i = 0; i < 50 && !(seen = sdlfe::program_running(prog.string())); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  EXPECT(seen && !sdlfe::program_running((dir / "another").string()));
+  ::kill(pid, SIGTERM);
+  ::waitpid(pid, nullptr, 0);
+  EXPECT(!sdlfe::program_running(prog.string()));
+  fs::remove_all(dir, ec);
+}
+
+// BT-136 (docs/launcher.md, Updates on their own): an installed game with 0.2.0 out downloads it in the background
+// (MW3_GAMES_AUTO_UPDATE: a check run takes part), PLAY live the whole time. "closed": put in place at once. "running":
+// its PLAY pressed first; the update waits, the game untouched while it runs, and goes in once it exits. "off":
+// update_games_automatically 0, nothing downloaded.
+TEST(sdl_program_launcher_updates_games_in_the_background) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string base = std::string(MW3_TEST_TMP) + "/launcher_auto_games";
+  fs::remove_all(base, ec);
+  auto read = [](const std::string& f) {
+    std::ifstream in(f, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  };
+  for (const char* name : {"closed", "running", "off"}) {
+    const std::string c = name, dir = base + "/" + c, k = "btx";
+    for (const char* d : {"/api", "/games", "/wd/music", "/tmp", "/rel"}) fs::create_directories(dir + d, ec);
+    std::ofstream(dir + "/wd/music/track02.wav") << "x";
+    std::ofstream(dir + "/games/rebuild-games.txt") << "# the launcher's games folder\n";
+    for (const char* repo : {"mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re", "revenge-re"})
+      std::ofstream(dir + "/api/" + repo + ".json") << "[]";
+    const auto program = [&](const std::string& v) {
+      return "#!/bin/sh\nif [ \"$1\" = --status ]; then echo '{\"kit\": 1, \"game\": \"btx\", \"version\": \"" + v + "\", \"files\": "
+             "{\"state\": \"ready\", \"where\": \"" + dir + "\"}, \"first_run\": {\"pending\": []}, \"needs\": []}'; exit 0; fi\n"
+             ": > '" + dir + "/btx-started'\nwhile [ ! -f '" + dir + "/stop' ]; do sleep 0.1; done\nexit 0\n";
+    };
+    const std::string L = dir + "/games/Game X";  // its folder, as this launcher installs it
+    fs::create_directories(L, ec);
+    std::ofstream(L + "/" + rekit::kGameFolderMark) << "game=btx\n";
+    std::ofstream(L + "/rebuild-game.txt") << "game=btx\ntag=btx-v0.1.0\nfrom=github\n";
+    std::ofstream(L + "/btx") << program("0.1.0");
+    fs::permissions(L + "/btx", fs::perms::owner_all);
+    const std::string zip = dir + "/rel/btx-v0.2.0-test.zip", sh = program("0.2.0");
+    {
+      archive* z = archive_write_new();
+      archive_write_set_format_zip(z);
+      archive_write_open_filename(z, zip.c_str());
+      archive_entry* e = archive_entry_new();
+      archive_entry_set_pathname(e, "btx");
+      archive_entry_set_size(e, static_cast<la_int64_t>(sh.size()));
+      archive_entry_set_filetype(e, AE_IFREG);
+      archive_entry_set_perm(e, 0755);
+      archive_write_header(z, e);
+      archive_write_data(z, sh.data(), sh.size());
+      archive_entry_free(e);
+      archive_write_close(z);
+      archive_write_free(z);
+    }
+    const std::string zbytes = read(zip);
+    std::ofstream(dir + "/rel/SHA256SUMS") << rekit::sha256_hex(reinterpret_cast<const uint8_t*>(zbytes.data()), zbytes.size()) << "  btx-v0.2.0-test.zip\n";
+    std::ofstream(dir + "/api/btx-re.json")
+        << "[{\"tag_name\": \"btx-v0.2.0\", \"draft\": false, \"prerelease\": false, \"body\": \"x\", \"assets\": [{\"name\": \"btx-v0.2.0-test.zip\", "
+        << "\"size\": " << zbytes.size() << ", \"browser_download_url\": \"file://" << zip << "\"}, {\"name\": \"SHA256SUMS\", \"size\": 10, "
+        << "\"browser_download_url\": \"file://" << dir << "/rel/SHA256SUMS\"}]}]";
+    std::ofstream(dir + "/catalog.json")
+        << "{\"catalog\": 1, \"revision\": 4, \"families\": [{\"key\": \"bt\", \"name\": \"BattleTech\", \"order\": 4}], \"games\": [{\"key\": \"btx\", "
+        << "\"family\": \"bt\", \"order\": 7, \"state\": \"released\", \"name\": \"Game X\", \"title\": \"GAME X\", \"heading\": \"H\", \"button\": \"GAME X\", "
+        << "\"description\": \"A line.\", \"repo\": \"btx-re\", \"tag_prefix\": \"btx-v\", \"program\": \"btx\", \"assets\": {\"windows\": \"{tag}-test.zip\", "
+        << "\"mac\": \"{tag}-test.zip\", \"linux\": \"{tag}-test.zip\"}, \"badge\": \"badge_mw3.png\", \"min_launcher\": \"1.5.2\"}]}";
+    std::ofstream(dir + "/api/launcher.json") << "[]";
+    if (c == "off") std::ofstream(dir + "/wd/launcher-settings.json") << "{\"format\": 1, \"update_games_automatically\": 0}\n";
+    std::vector<std::pair<std::string, std::string>> env{
+        {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_URL", "file://" + dir + "/catalog.json"},
+        {"MW3_UPDATE_API", "file://" + dir + "/api/launcher.json"}, {"MW3_LAUNCHER_FRAMES", "300"}, {"MW3_LAUNCHER_FRAMES_HOLD", "checks,running,background"},
+        {"MW3_GAMES_AUTO_UPDATE", "1"}, {"MW3_NO_IMPORT", "1"}, {"TMPDIR", dir + "/tmp"}, {"MW3_PM_BIN", ""}, {"MW3_MW1_BIN", ""},
+        {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""}};
+    if (c == "running") env.push_back({"MW3_LAUNCHER_PRESS", "GAME X"});
+    else std::ofstream(dir + "/stop") << "x";
+    const char* tmp_was = std::getenv("TMPDIR");
+    const std::string tmp_keep = tmp_was ? tmp_was : "";
+    for (const auto& [kk, v] : env) setenv(kk.c_str(), v.c_str(), 1);
+    const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--window", "640x480", "--nosound", "--hidden"}, dir + "/launcher.log");
+    for (const auto& [kk, v] : env) unsetenv(kk.c_str());
+    if (tmp_was) setenv("TMPDIR", tmp_keep.c_str(), 1);
+    std::string under;  // "running": the copy's record while the game ran with the release downloaded
+    if (c == "running") {
+      for (int i = 0; i < 600 && !(fs::exists(dir + "/btx-started", ec) && has(read(dir + "/launcher.log"), "downloads in the background")); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      std::this_thread::sleep_for(std::chrono::seconds(2));  // its download and unpack done long before
+      under = read(L + "/rebuild-game.txt") + read(L + "/btx");
+      std::ofstream(dir + "/stop") << "x";
+    }
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    const std::string log = read(dir + "/launcher.log"), record = read(L + "/rebuild-game.txt");
+    std::printf("auto games, %s:\n", name);
+    for (const char* what : {"btx: btx-v0.2.0 downloads", "background update:", "not put in place", "is updated to"})
+      for (size_t a = 0; (a = log.find(what, a)) != std::string::npos; ++a) std::printf("    %s\n", log.substr(a, log.find('\n', a) - a).c_str());
+    if (!has(log, "background update:"))
+      for (size_t a = 0; (a = log.find("btx", a)) != std::string::npos; a = log.find('\n', a)) std::printf("    | %s\n", log.substr(log.rfind('\n', a) + 1, log.find('\n', a) - log.rfind('\n', a) - 1).c_str());
+    if (c == "off") {
+      EXPECT(!has(log, "downloads in the background") && has(record, "tag=btx-v0.1.0"));
+      continue;
+    }
+    EXPECT(has(log, "games: btx: btx-v0.2.0 downloads in the background") && has(log, "games: btx: background update: Game X 0.2.0 is installed."));
+    EXPECT(has(record, "tag=btx-v0.2.0") && has(read(L + "/btx"), "\"version\": \"0.2.0\""));
+    if (c == "running") EXPECT(has(under, "tag=btx-v0.1.0") && has(under, "\"version\": \"0.1.0\""));  // untouched while it ran
+  }
+  if (!check::failures) fs::remove_all(base, ec);
+}
+
+// BT-136: the staged program's --version probe, as the release launcher answers it, writes nothing: no data folder,
+// no log, nothing in its home.
+TEST(sdl_program_launcher_version_writes_nothing) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path home = fs::path(MW3_TEST_TMP) / "launcher_version_home";
+  fs::remove_all(home, ec);
+  fs::create_directories(home, ec);
+  const std::string cmd = "cd '" + home.string() + "' && HOME='" + home.string() + "' XDG_DATA_HOME='" + home.string() + "/xdg' TMPDIR='" +
+                          home.string() + "' '" + std::string(MW3_LAUNCHER_BIN) + "' --version 2>&1";
+  std::string said;
+  FILE* p = popen(cmd.c_str(), "r");
+  char buf[512];
+  while (p && std::fgets(buf, sizeof buf, p)) said += buf;
+  const int code = p ? pclose(p) : -1;
+  size_t n = 0;
+  for (fs::recursive_directory_iterator it(home, ec), end; !ec && it != end; it.increment(ec)) ++n;
+  std::printf("  --version: %s  files made: %zu\n", said.c_str(), n);
+  EXPECT(code == 0 && !said.empty() && n == 0);
+  fs::remove_all(home, ec);
 }
 #endif
 

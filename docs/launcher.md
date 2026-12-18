@@ -2214,6 +2214,49 @@ program files are replaced.
    folder beside the app the same way. Left for the release: the Windows
    Setup's upgrade over 1.0.x on the reference PC (release.md, Windows).
 
+## Updates on their own (BT-136, 2.5.4)
+
+A newer launcher, or a newer release of an installed game, downloads in the background while the launcher is open;
+PLAY and everything else stay live. Nothing is replaced while it runs.
+
+**The launcher.** At the start's update check, a newer release is staged (its download checked against the signed
+SHA256SUMS as an UPDATE is), then its program is asked `--version` (10 s at most; it must answer the release's
+version, and the answer writes nothing: no data folder, no log). The stage note `launcher-staged.txt` in the data
+folder keeps the tag, the way, the staged copy, the copy it replaces and the program's SHA-256. At the next start,
+before the window opens, the program's sum is checked again and the stage put in place:
+
+- **Mac:** the app copied out of its disk image with `ditto` to `<app>.staged` beside the running one (its
+  signature, staple and attributes kept exactly; the test checks `codesign --verify --deep --strict` and the same
+  Gatekeeper verdict). The two Contents are exchanged in one step (`renamex_np` with `RENAME_SWAP`), the old copy
+  set aside as `<app>.old`, and the new program started in its place.
+- **Linux:** the AppImage written to `<AppImage>.staged`, then two renames.
+- **A portable Windows copy:** the zip unpacked into `.launcher-update` inside the copy, then put in place file by
+  file as an UPDATE does (the launcher last, the player's files kept, the zip's `portable.txt` never copied).
+- **A Windows install only for me:** the Setup is kept in `staged-setup` and started with `/VERYSILENT /CURRENTUSER`
+  when the launcher closes. A start while that Setup runs is never left beside it: it copies itself to a folder in
+  %TEMP% and quits, and that copy shows "Finishing the update..." until the Setup ends, then opens the new launcher.
+- **Left alone:** an all-users Windows install (its Setup needs an administrator), a development build, an app macOS
+  runs from a read-only copy, a folder the player can't write. Their UPDATE button stays as before.
+
+A stage is thrown away, the copy untouched, when its program no longer matches its sum, the release is no longer
+newer than the copy (updated by hand since), the setting is off, or it was staged for another copy.
+
+**The games.** An installed game whose newer release is out downloads it in the background (one at a time) and is
+put in place once nothing runs it: neither the launcher's own PLAY nor any copy of its program the player started
+(found by its path: `proc_pidpath` for the user's own processes on the Mac, `/proc` on Linux, the process list on
+Windows; nothing that needs an entitlement). A game whose copy still has to move into its folder keeps its UPDATE
+button (the move is the UPDATE's). An UPDATE pressed while that game updates in the background says so. A game on the
+kit's second update contract gets `--to <version>` after it closes, as its UPDATE does; `--from <file>` (the
+launcher's checked download handed over) is for the per-game pass.
+
+**Off:** `update_launcher_automatically` and `update_games_automatically` in `launcher-settings.json`
+(docs/launcher-config.md).
+
+Checks: `sdl_update_stages_and_puts_in_place_at_start` (Mac, Linux), `sdl_update_stages_a_portable_copy_and_puts_it_in_place_at_start`
+(Windows), `sdl_program_launcher_version_writes_nothing`, `sdl_update_finds_a_program_running`,
+`sdl_program_launcher_updates_games_in_the_background` (closed, running, off), and `setup_cases.ps1` case 22 (the
+Setup at exit, a start while it runs, the all-users install left alone).
+
 ## The launcher's Setup (2026-11-28)
 
 Until 2.3.0 the launcher's Windows Setup and MechWarrior 3 alone's (mech3-re) shared one AppId,

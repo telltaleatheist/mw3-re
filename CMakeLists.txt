@@ -146,4 +146,8 @@ target_compile_definitions(launchertests PRIVATE MW3_TEST_TMP_ROOT="${CMAKE_BINA
                                                  MW3_ASSETS_FOR_TESTS="${CMAKE_SOURCE_DIR}/assets"
                                                  MW3_TEST_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures")
 add_dependencies(launchertests mw3launcher)
+# BT-136: a stand-in program (the staged program a portable copy asks --version; a program found running by its path)
+add_executable(launcher_version_stub tests/launcher/version_stub.c)
+add_dependencies(launchertests launcher_version_stub)
+target_compile_definitions(launchertests PRIVATE MW3_VERSION_STUB="$<TARGET_FILE:launcher_version_stub>")
 add_test(NAME launchertests COMMAND launchertests)

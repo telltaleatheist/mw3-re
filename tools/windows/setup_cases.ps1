@@ -14,6 +14,7 @@
 # or Program Files\BattleTech is compared before and after, and never touched.
 #
 # Case 21 (the silent self-update) runs over ssh in an administrator shell: no window is waited on.
+# Case 22 (BT-136, the update at exit) too, its launchers with SDL's dummy video and audio.
 #   setup_cases.ps1 -Work <empty scratch folder> -New <package folder: ...\BattleTech-Launcher-<v>-win64\BattleTech>
 #                   -Version <v> [-Cases 1,2,...] [-Mw3Setup <MechWarrior 3 alone's Setup (mech3-re) built with
 #                   /DStem=MW3-alone /DSharedAppId=<$TS below> /DAloneAppId=<-Mw3AppId>> -Mw3AppId <its stand-in>]
@@ -221,7 +222,7 @@ $SetupOld = Build 'old-launcher.iss' "$S\old" @('/DAppVersion=2.2.0-stand-in', "
 $Setup124 = Build 'old-launcher.iss' "$S\old124" @('/DAppVersion=1.2.4-stand-in', "/DDist=$Dist124")
 $SetupAlone = Build 'alone.iss' "$S\alone" @('/DAppVersion=1.8.2-stand-in', "/DDist=$DistAlone", '/DStem=MW3-alone')
 Log "built: $SetupNew, $SetupFail, $SetupOld, $Setup124, $SetupAlone"
-if ($Cases -contains 21) {
+if ($Cases -contains 21 -or $Cases -contains 22) {
   $SetupNext = Build 'new.iss' "$S\next" @('/DAppVersion=9.0.1', "/DDist=$New", "/DLauncherAppId=$TL", "/DSharedAppId=$TS", "/DTwin=$Twin", "/DFamilyRootStandIn=$FamilyRoot")
   Log "built: $SetupNext (case 21's update)"
 }
@@ -746,6 +747,70 @@ try {
           Log "    launcher removed, game subfolder kept: $ok; break (the launcher's exe still there) caught: $(-not $broken)"
           $script:results += [pscustomobject]@{ Case = '15 uninstall keeps games'; Ok = ($ok -and -not $broken) }
           Log ("  15 uninstall keeps games: {0}" -f $(if ($ok -and -not $broken) { 'PASS' } else { 'FAIL' })) }
+      22 { Log 'case 22: the launcher updates itself at its exit (BT-136): staged in the background, its Setup started silent as it closes, only for me; a start while that Setup runs hands the wait to a copy in %TEMP% ("Finishing the update") and quits, the copy opens the new launcher once the Setup ends; an all-users install is left alone'
+          foreach ($mode in 'CURRENTUSER', 'ALLUSERS') {
+            Uninstall-All
+            $dir = Join-Path $PF "launcher22-$mode"
+            $hive = if ($mode -eq 'CURRENTUSER') { 'HKCU' } else { 'HKLM' }
+            Run-Setup $SetupNew $mode $dir | Out-Null
+            $w = Join-Path $Work "w22-$mode"
+            New-Item -ItemType Directory -Force (Join-Path $w 'pkg') | Out-Null
+            $name = 'BattleTech-Launcher-Setup-9.0.1.exe'
+            Copy-Item $SetupNext (Join-Path $w "pkg\$name")
+            $fx = Update-Fixture $w 'v9.0.1' @($name)
+            $exe = Join-Path $dir 'mw3launcher.exe'
+            $wd = Join-Path $w 'wd'
+            $staged = Join-Path $wd "staged-setup\$name"
+            $note = Join-Path $wd 'launcher-staged.txt'
+            $envs = @{ MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_APP_ID = $TL; MW3_STAGE_AS_VERSION = '9.0.0'
+                       MW3_LAUNCHER_FRAMES = '300'; MW3_LAUNCHER_FRAMES_HOLD = 'checks,background'; SDL_VIDEO_DRIVER = 'dummy'; SDL_AUDIO_DRIVER = 'dummy' }
+            $key = "${hive}:\$Uninstall\{$TL}_is1"
+            $r = Run-Launcher $exe $w $wd $envs 120
+            if ($mode -eq 'ALLUSERS') {
+              Start-Sleep -Seconds 5
+              Expect-All '22 an all-users install left alone' ([ordered]@{
+                'quit by itself' = (-not $r.TimedOut) -and $r.Code -eq 0
+                'the newer launcher found' = $r.Log.Contains('UPDATE AVAILABLE 9.0.1')
+                'not staged, said why' = $r.Log.Contains('not staged: an all-users install')
+                'nothing kept' = -not (Test-Path -LiteralPath $note) -and -not (Test-Path -LiteralPath $staged)
+                'no Setup started' = -not $r.Log.Contains('Setup started silently at exit')
+                'still its version' = ((Get-ItemProperty $key).DisplayVersion -eq $Version) }) $r.Log
+              continue
+            }
+            # The copies started after this one inherit these variables and are 9.0.0 too: nothing newer for them.
+            [IO.File]::WriteAllText((Join-Path $w 'update.json'), '[]', $Utf8)
+            $setupUp = Wait-For { @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -ieq $staged }).Count } 20
+            $t0 = Get-Date
+            $r2 = Run-Launcher $exe $w $wd $envs 60
+            $second = $r2.Log  # each start writes its log anew
+            $setupGone = Wait-For { -not @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -ieq $staged }).Count } 300
+            $tSetup = ((Get-Date) - $t0).TotalSeconds
+            $log = Join-Path $wd 'mw3launcher.log'
+            # The copy's own lines are written over by the launcher it opens: that one's log, after the Setup's version.
+            $opened = Wait-For { (Get-Content -Raw -Encoding UTF8 -LiteralPath $log) -ne $r2.Log } 60
+            $newGone = Wait-For { -not @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -ieq $exe -or $_.ExecutablePath -like "$env:TEMP\MW3-Rebuild-*finishing-*" }).Count } 90
+            $tOpen = ((Get-Date) - $t0).TotalSeconds
+            $all = Get-Content -Raw -Encoding UTF8 -LiteralPath $log
+            $leftover = Stop-Started $exe
+            foreach ($f in Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'MW3-Rebuild-*finishing-*' -ErrorAction SilentlyContinue) {
+              $leftover += Stop-Started (Join-Path $f.FullName 'mw3launcher.exe') }
+            $ver = if (Test-Path $key) { (Get-ItemProperty $key).DisplayVersion } else { '' }
+            Log ("    the second start to the Setup's end: {0:N1} s; to the new launcher closed: {1:N1} s; left running and stopped: {2}" -f $tSetup, $tOpen, $leftover)
+            Expect-All '22 put in place at exit (CURRENTUSER)' ([ordered]@{
+              'quit by itself' = (-not $r.TimedOut) -and $r.Code -eq 0
+              'staged in the background' = $r.Log.Contains('v9.0.1 staged (setup): put in place at the next exit')
+              'its Setup started at exit' = $r.Log.Contains("v9.0.1's Setup started silently at exit")
+              'the Setup running at the next start' = $setupUp
+              'that start handed the wait to a copy' = $second.Contains('is still running: a copy in')
+              'that start quit at once' = (-not $r2.TimedOut) -and $r2.Code -eq 0
+              'the Setup ended' = $setupGone
+              'installed 9.0.1' = ($ver -eq '9.0.1')
+              'the new launcher opened by the copy' = $opened -and $all.Contains('an update note to 9.0.1')
+              'the new launcher ran and closed' = $newGone -and $leftover -eq 0
+              'the stage note and the Setup cleared' = -not (Test-Path -LiteralPath $note) -and -not (Test-Path -LiteralPath $staged)
+              'break: never started beside the Setup' = -not $second.Contains('update check at the start') }) $all
+          }
+        }
       # A number with no case (2026-11-28: "-File ... -Cases 18,19,20" reaches PowerShell 5.1 as one number, 181920,
       # and the run said "0 cases, 0 failed"): a failure, never a silent skip.
       default { Log "case ${c}: no such case (a list given through -File arrives as one number: call the script with &)"
