@@ -155,8 +155,9 @@ Name: "{autodesktop}\{#Shortcut}"; Filename: "{app}\mw3launcher.exe"; WorkingDir
 [Run]
 Filename: "{app}\mw3launcher.exe"; Description: "{cm:LaunchProgram,{#Shortcut}}"; Flags: nowait postinstall skipifsilent
 ; The launcher's own update (2026-11-29): it runs this Setup with /SILENT /RELAUNCH, so no page and no Launch box; the
-; launcher opens again here, as the user who started the update (an all-users Setup runs elevated).
-Filename: "{app}\mw3launcher.exe"; Parameters: "--after-update"; Flags: nowait postinstall runasoriginaluser; Check: RelaunchAsked
+; launcher opens again here, as the user who started the update (an all-users Setup runs elevated). The Setup a
+; launcher starts at its exit (BT-136) opens it only when a start came while it ran (/REOPENIF, that start's note).
+Filename: "{app}\mw3launcher.exe"; Parameters: "--after-update"; Flags: nowait postinstall runasoriginaluser; Check: OpenAgain
 
 [UninstallDelete]
 ; Only what the installer put in {app}: the games' own subfolders there (each game's program and install\, put by
@@ -205,6 +206,39 @@ begin
   if not WizardSilent then Exit;
   for I := 1 to ParamCount do
     if CompareText(ParamStr(I), '/RELAUNCH') = 0 then Result := True;
+end;
+
+// Started by a launcher at its exit (BT-136, /AFTEREXIT), in a silent run only.
+function AfterExit: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if not WizardSilent then Exit;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/AFTEREXIT') = 0 then Result := True;
+end;
+
+// A start of the launcher came while this Setup ran (BT-136): it left /REOPENIF's note and quit. Taken once.
+function ReopenAsked: Boolean;
+var
+  Note: String;
+begin
+  Result := False;
+  if not WizardSilent then Exit;
+#ifdef NoReopen
+  Exit;  { the check's break: the note never taken }
+#endif
+  Note := ExpandConstant('{param:REOPENIF|}');
+  if (Note = '') or not FileExists(Note) then Exit;
+  DeleteFile(Note);
+  Say('a start of the launcher came while this Setup ran: it opens again');
+  Result := True;
+end;
+
+function OpenAgain: Boolean;
+begin
+  Result := RelaunchAsked or ReopenAsked;
 end;
 
 // Started by a launcher's own update (2026-11-29): this Setup run from the folder every launcher downloads its
@@ -556,7 +590,7 @@ begin
   Result := (CompareText(Dir, Parent) = 0) or (CompareText(Copy(Dir, 1, Length(Parent) + 1), Parent + '\') = 0);
 end;
 
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+function TwinRefuses(): String;
 var
   App: String;
 begin
@@ -568,6 +602,36 @@ begin
   end;
 end;
 #endif
+
+{ BT-136 (12-18): a Setup a launcher started (its update, or at its exit) begins only once every launcher of this
+  AppId has ended (each holds Local\<AppId>-running while it runs, sdl_update.cpp), so Restart Manager never finds one
+  still closing (under /SUPPRESSMSGBOXES it would abort). Up to 60 s; then Restart Manager's own check, and the next
+  start tries again (docs/launcher.md). Launchers before 2.5.4 hold none: no wait. /DNoLauncherWait: the check's break. }
+procedure WaitForLaunchers();
+var
+  I: Integer;
+begin
+#ifndef NoLauncherWait
+  if not WizardSilent or not (RelaunchAsked or AfterExit or LauncherUpdate()) then Exit;
+  for I := 1 to 600 do begin
+    if not CheckForMutexes('Local\{#LauncherAppId}-running') then begin
+      if I > 1 then Say('the launcher has ended (waited ' + IntToStr((I - 1) * 100) + ' ms)');
+      Exit;
+    end;
+    Sleep(100);
+  end;
+  Say('a launcher still runs after 60 s: Restart Manager''s check goes on');
+#endif
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  WaitForLaunchers();
+#ifdef Twin
+  Result := TwinRefuses();
+#endif
+end;
 
 { A real copy failure, as a full disk or a file in use would give: a folder where the file goes. Inno's own error
   then (Abort under /SUPPRESSMSGBOXES) rolls the install back; an exception here would only be logged. }

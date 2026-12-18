@@ -229,6 +229,12 @@ if ($Cases -contains 21 -or $Cases -contains 22 -or $Cases -contains 24) {
   $SetupNext = Build 'new.iss' "$S\next" @('/DAppVersion=9.0.1', "/DDist=$New", "/DLauncherAppId=$TL", "/DSharedAppId=$TS", "/DTwin=$Twin", "/DFamilyRootStandIn=$FamilyRoot")
   Log "built: $SetupNext (case 21's update)"
 }
+if ($Cases -contains 22) {
+  # Case 22's breaks (BT-136): a Setup that does not wait for a running launcher, and one that never opens it again.
+  $SetupNoWait = Build 'new.iss' "$S\nowait" @('/DAppVersion=9.0.1', "/DDist=$New", "/DLauncherAppId=$TL", "/DSharedAppId=$TS", "/DTwin=$Twin", "/DFamilyRootStandIn=$FamilyRoot", '/DNoLauncherWait')
+  $SetupNoReopen = Build 'new.iss' "$S\noreopen" @('/DAppVersion=9.0.1', "/DDist=$New", "/DLauncherAppId=$TL", "/DSharedAppId=$TS", "/DTwin=$Twin", "/DFamilyRootStandIn=$FamilyRoot", '/DNoReopen')
+  Log "built: $SetupNoWait, $SetupNoReopen (case 22's breaks)"
+}
 if ($Cases -contains 23) {
   # 2.5.3's Setup, the twin of its own text, over a package that still ships assets\launcher\sources.json; and the
   # break: this Setup without its [InstallDelete] line for that file.
@@ -381,6 +387,35 @@ function Run-Launcher([string]$exe, [string]$w, [string]$wd, [hashtable]$envs, [
   $text = if (Test-Path -LiteralPath $log) { Get-Content -Raw -Encoding UTF8 -LiteralPath $log } else { '' }
   Log "  ran $exe$(if ($timedOut) { ': timed out, stopped' } else { ": exit $($p.ExitCode)" }), log $log"
   return [pscustomobject]@{ Code = $p.ExitCode; TimedOut = $timedOut; Log = $text }
+}
+# Windows Defender's detections since `t` (BT-136: its model took the launcher for a dropper once); -1 when they
+# cannot be read, which fails the row.
+function Defender-Since([datetime]$t) {
+  try { return @(Get-MpThreatDetection -ErrorAction Stop | Where-Object { $_.InitialDetectionTime -gt $t }).Count } catch { return -1 }
+}
+# Case 22 (BT-136): the at-exit Setup started by `r` is waited for, a start made while it runs, then its end and the
+# launcher it opens (MW3_USUAL_FOLDER: the same write folder) waited for.
+function Start-During-Setup([string]$w, [string]$wd, [string]$exe, [string]$staged, [hashtable]$envs, [string]$key) {
+  $t = Get-Date
+  # The starts after the first inherit its variables and are 9.0.0 too: nothing newer for them.
+  [IO.File]::WriteAllText((Join-Path $w 'update.json'), '[]', $Utf8)
+  $since = $t.AddMinutes(-3)
+  $setupUp = Wait-For { @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -ieq $staged }).Count } 20
+  $r2 = Run-Launcher $exe $w $wd $envs 60
+  $setupGone = Wait-For { -not @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -ieq $staged }).Count } 300
+  $log = Join-Path $wd 'mw3launcher.log'
+  $reopened = Wait-For { (Test-Path -LiteralPath $log) -and (Select-String -LiteralPath $log -SimpleMatch 'opened again by its Setup' -Quiet) } 30
+  $newGone = Wait-For { -not @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -ieq $exe }).Count } 90
+  $all = if (Test-Path -LiteralPath $log) { Get-Content -Raw -Encoding UTF8 -LiteralPath $log } else { '' }
+  $leftover = Stop-Started $exe
+  $copies = @(Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'MW3-Rebuild-*finishing-*' -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -ge $t }).Count
+  $slog = Get-ChildItem -LiteralPath $env:TEMP -Filter 'Setup Log *.txt' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $since } |
+          Where-Object { (Get-Content -Raw -LiteralPath $_.FullName).Contains('/AFTEREXIT') } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  $stext = if ($slog) { Get-Content -Raw -LiteralPath $slog.FullName } else { '' }
+  $ver = if (Test-Path $key) { (Get-ItemProperty $key).DisplayVersion } else { '' }
+  Log "    the start during the Setup: exit $($r2.Code); the Setup ended $setupGone; reopened $reopened; copies in %TEMP% $copies; left running and stopped $leftover; Setup log $(if ($slog) { $slog.FullName } else { 'none' })"
+  return [pscustomobject]@{ SetupUp = $setupUp; R2 = $r2; Second = $r2.Log; SetupGone = $setupGone; Reopened = $reopened; NewGone = $newGone
+                            All = $all; Leftover = $leftover; Copies = $copies; SetupLog = $stext; Version = $ver }
 }
 # Case 21's processes, by id only: a program started from `path` (the relaunched launcher, a Setup waiting on its pages)
 # and the Setup's own .tmp child (Inno's setup.tmp in %TEMP%\is-*.tmp).
@@ -679,7 +714,8 @@ try {
               'installed 9.0.1 there' = ($ver -eq '9.0.1')
               'opened again, the version logged' = $reopened
               'no second update from the reopened one' = $reopened -and -not (Select-String -LiteralPath $relog -SimpleMatch 'The update is installing' -Quiet)
-              'break: never the pages run' = -not $r.Log.Contains('The new Setup is running') }) $r.Log
+              'break: never the pages run' = -not $r.Log.Contains('The new Setup is running')
+              'Defender: no detection since the case began' = ((Defender-Since $since) -eq 0) }) $r.Log
           }
           # The break: this copy's registration not found (another AppId): the Setup gets its pages, as before; it is
           # stopped while it waits on them, and nothing is installed.
@@ -769,7 +805,8 @@ try {
           Log "    launcher removed, game subfolder kept: $ok; break (the launcher's exe still there) caught: $(-not $broken)"
           $script:results += [pscustomobject]@{ Case = '15 uninstall keeps games'; Ok = ($ok -and -not $broken) }
           Log ("  15 uninstall keeps games: {0}" -f $(if ($ok -and -not $broken) { 'PASS' } else { 'FAIL' })) }
-      22 { Log 'case 22: the launcher updates itself at its exit (BT-136): staged in the background, its Setup started silent as it closes, only for me; a start while that Setup runs hands the wait to a copy in %TEMP% ("Finishing the update") and quits, the copy opens the new launcher once the Setup ends; an all-users install is left alone'
+      22 { Log 'case 22: the launcher updates itself at its exit (BT-136): staged in the background, its Setup started silent as it closes, only for me, and waiting for it to end; a start while that Setup runs leaves a note and quits, and the Setup opens the new launcher at its end (no copy in %TEMP%); an all-users install is left alone'
+          $since22 = Get-Date
           foreach ($mode in 'CURRENTUSER', 'ALLUSERS') {
             Uninstall-All
             $dir = Join-Path $PF "launcher22-$mode"
@@ -784,7 +821,7 @@ try {
             $wd = Join-Path $w 'wd'
             $staged = Join-Path $wd "staged-setup\$name"
             $note = Join-Path $wd 'launcher-staged.txt'
-            $envs = @{ MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_APP_ID = $TL; MW3_STAGE_AS_VERSION = '9.0.0'
+            $envs = @{ MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_APP_ID = $TL; MW3_STAGE_AS_VERSION = '9.0.0'; MW3_USUAL_FOLDER = $wd  # the launcher the Setup opens: no --write-dir
                        MW3_LAUNCHER_FRAMES = '300'; MW3_LAUNCHER_FRAMES_HOLD = 'checks,background'; SDL_VIDEO_DRIVER = 'dummy'; SDL_AUDIO_DRIVER = 'dummy' }
             $key = "${hive}:\$Uninstall\{$TL}_is1"
             $r = Run-Launcher $exe $w $wd $envs 120
@@ -796,41 +833,86 @@ try {
                 'not staged, said why' = $r.Log.Contains('not staged: an all-users install')
                 'nothing kept' = -not (Test-Path -LiteralPath $note) -and -not (Test-Path -LiteralPath $staged)
                 'no Setup started' = -not $r.Log.Contains('Setup started silently at exit')
-                'still its version' = ((Get-ItemProperty $key).DisplayVersion -eq $Version) }) $r.Log
+                'still its version' = ((Get-ItemProperty $key).DisplayVersion -eq $Version)
+                'Defender: no detection since the case began' = ((Defender-Since $since22) -eq 0) }) $r.Log
               continue
             }
-            # The copies started after this one inherit these variables and are 9.0.0 too: nothing newer for them.
-            [IO.File]::WriteAllText((Join-Path $w 'update.json'), '[]', $Utf8)
-            $setupUp = Wait-For { @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -ieq $staged }).Count } 20
-            $t0 = Get-Date
-            $r2 = Run-Launcher $exe $w $wd $envs 60
-            $second = $r2.Log  # each start writes its log anew
-            $setupGone = Wait-For { -not @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -ieq $staged }).Count } 300
-            $tSetup = ((Get-Date) - $t0).TotalSeconds
-            $log = Join-Path $wd 'mw3launcher.log'
-            # The copy's own lines are written over by the launcher it opens: that one's log, after the Setup's version.
-            $opened = Wait-For { (Get-Content -Raw -Encoding UTF8 -LiteralPath $log) -ne $r2.Log } 60
-            $newGone = Wait-For { -not @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -ieq $exe -or $_.ExecutablePath -like "$env:TEMP\MW3-Rebuild-*finishing-*" }).Count } 90
-            $tOpen = ((Get-Date) - $t0).TotalSeconds
-            $all = Get-Content -Raw -Encoding UTF8 -LiteralPath $log
-            $leftover = Stop-Started $exe
-            foreach ($f in Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'MW3-Rebuild-*finishing-*' -ErrorAction SilentlyContinue) {
-              $leftover += Stop-Started (Join-Path $f.FullName 'mw3launcher.exe') }
-            $ver = if (Test-Path $key) { (Get-ItemProperty $key).DisplayVersion } else { '' }
-            Log ("    the second start to the Setup's end: {0:N1} s; to the new launcher closed: {1:N1} s; left running and stopped: {2}" -f $tSetup, $tOpen, $leftover)
+            $got = Start-During-Setup $w $wd $exe $staged $envs $key
             Expect-All '22 put in place at exit (CURRENTUSER)' ([ordered]@{
               'quit by itself' = (-not $r.TimedOut) -and $r.Code -eq 0
               'staged in the background' = $r.Log.Contains('v9.0.1 staged (setup): put in place at the next exit')
               'its Setup started at exit' = $r.Log.Contains("v9.0.1's Setup started silently at exit")
-              'the Setup running at the next start' = $setupUp
-              'that start handed the wait to a copy' = $second.Contains('is still running: a copy in')
-              'that start quit at once' = (-not $r2.TimedOut) -and $r2.Code -eq 0
-              'the Setup ended' = $setupGone
-              'installed 9.0.1' = ($ver -eq '9.0.1')
-              'the new launcher opened by the copy' = $opened -and $all.Contains('an update note to 9.0.1')
-              'the new launcher ran and closed' = $newGone -and $leftover -eq 0
-              'the stage note and the Setup cleared' = -not (Test-Path -LiteralPath $note) -and -not (Test-Path -LiteralPath $staged)
-              'break: never started beside the Setup' = -not $second.Contains('update check at the start') }) $all
+              'the Setup running at the next start' = $got.SetupUp
+              'that start left the note and quit at once' = $got.Second.Contains('it opens the launcher when it ends') -and (-not $got.R2.TimedOut) -and $got.R2.Code -eq 0
+              'no copy in %TEMP%' = ($got.Copies -eq 0)
+              'the Setup waited for the launcher to end, and took the note' = $got.SetupLog.Contains('/AFTEREXIT') -and $got.SetupLog.Contains('a start of the launcher came while this Setup ran')
+              'the Setup ended' = $got.SetupGone
+              'installed 9.0.1' = ($got.Version -eq '9.0.1')
+              'the new launcher opened by the Setup' = $got.Reopened
+              'the new launcher ran and closed' = $got.NewGone -and $got.Leftover -eq 0
+              'the stage, the note and the Setup cleared' = -not (Test-Path -LiteralPath $note) -and -not (Test-Path -LiteralPath $staged) -and -not (Test-Path -LiteralPath (Join-Path $wd 'launcher-reopen.txt'))
+              'break: never started beside the Setup' = -not $got.Second.Contains('update check at the start')
+              'Defender: no detection since the case began' = ((Defender-Since $since22) -eq 0) }) $got.All
+          }
+          # Break 1: a Setup that never takes the note (/DNoReopen) leaves no launcher open after a start during it.
+          Uninstall-All
+          $dir = Join-Path $PF 'launcher22-noreopen'
+          Run-Setup $SetupNew 'CURRENTUSER' $dir | Out-Null
+          $w = Join-Path $Work 'w22-noreopen'
+          New-Item -ItemType Directory -Force (Join-Path $w 'pkg') | Out-Null
+          $name = 'BattleTech-Launcher-Setup-9.0.1.exe'
+          Copy-Item $SetupNoReopen (Join-Path $w "pkg\$name")
+          $fx = Update-Fixture $w 'v9.0.1' @($name)
+          $exe = Join-Path $dir 'mw3launcher.exe'
+          $wd = Join-Path $w 'wd'
+          $staged = Join-Path $wd "staged-setup\$name"
+          $envs = @{ MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_APP_ID = $TL; MW3_STAGE_AS_VERSION = '9.0.0'; MW3_USUAL_FOLDER = $wd
+                     MW3_LAUNCHER_FRAMES = '300'; MW3_LAUNCHER_FRAMES_HOLD = 'checks,background'; SDL_VIDEO_DRIVER = 'dummy'; SDL_AUDIO_DRIVER = 'dummy' }
+          $r = Run-Launcher $exe $w $wd $envs 120
+          $got = Start-During-Setup $w $wd $exe $staged $envs "HKCU:\$Uninstall\{$TL}_is1"
+          Expect-All '22 break: a Setup that ignores the note opens nothing' ([ordered]@{
+            'its Setup started at exit' = $r.Log.Contains("v9.0.1's Setup started silently at exit")
+            'the start during it left the note' = $got.Second.Contains('it opens the launcher when it ends')
+            'installed 9.0.1' = ($got.Version -eq '9.0.1')
+            'no launcher opened' = -not $got.Reopened }) $got.All
+          # Break 2: a running launcher and a Setup started as at exit. This Setup waits for it to end and installs; one
+          # built without the wait (/DNoLauncherWait) meets it in Restart Manager and, with no box to answer, rolls back.
+          foreach ($which in 'wait', 'nowait') {
+            Uninstall-All
+            $dir = Join-Path $PF "launcher22-$which"
+            Run-Setup $SetupNew 'CURRENTUSER' $dir | Out-Null
+            $w = Join-Path $Work "w22-$which"
+            New-Item -ItemType Directory -Force (Join-Path $w 'api'), (Join-Path $w 'games'), (Join-Path $w 'appdata'), (Join-Path $w 'wd') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $w 'none.json'), '[]', $Utf8)
+            $envs = @{ MW3_LAUNCHER_APP_ID = $TL; MW3_LAUNCHER_FRAMES = '900'; SDL_VIDEO_DRIVER = 'dummy'; SDL_AUDIO_DRIVER = 'dummy'; MW3_CATALOG_START = 'none'
+                       MW3_NO_IMPORT = '1'; MW3_COUNTS_TO = 'http://127.0.0.1:9/hit'; APPDATA = (Join-Path $w 'appdata'); REKIT_OWN_TRAFFIC = '1'
+                       MW3_GAMES_API = (File-Url (Join-Path $w 'none.json')); MW3_GAMES_DIR = (Join-Path $w 'games'); MW3_UPDATE_API = (File-Url (Join-Path $w 'none.json')) }
+            $exe = Join-Path $dir 'mw3launcher.exe'
+            $saved = @{}
+            foreach ($k in $envs.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k, 'Process'); [Environment]::SetEnvironmentVariable($k, $envs[$k], 'Process') }
+            try { $lp = Start-Process -FilePath $exe -ArgumentList "--write-dir `"$(Join-Path $w 'wd')`" --window 640x480 --nosound" -PassThru }
+            finally { foreach ($k in $envs.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k], 'Process') } }
+            Start-Sleep -Seconds 3
+            $runningThen = -not $lp.HasExited
+            $setup = if ($which -eq 'wait') { $SetupNext } else { $SetupNoWait }
+            $slog = Join-Path $w 'setup.log'
+            $sp = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR=`"$dir`" /AFTEREXIT /LOG=`"$slog`"" -PassThru
+            $ended = $sp.WaitForExit(120000)
+            $left = (Stop-Started $exe) + (Stop-Started $setup)
+            $stext = if (Test-Path -LiteralPath $slog) { Get-Content -Raw -LiteralPath $slog } else { '' }
+            $ver = (Get-ItemProperty "HKCU:\$Uninstall\{$TL}_is1" -ErrorAction SilentlyContinue).DisplayVersion
+            Log "    $which`: the launcher running when the Setup started $runningThen; the Setup ended $ended; installed $ver; stopped $left"
+            if ($which -eq 'wait') {
+              Expect-All '22 the Setup waits for a running launcher' ([ordered]@{
+                'the launcher was running' = $runningThen
+                'the Setup waited for it' = $stext.Contains('the launcher has ended (waited')
+                'installed 9.0.1' = ($ver -eq '9.0.1') }) $stext
+            } else {
+              Expect-All '22 break: a Setup without the wait rolls back' ([ordered]@{
+                'the launcher was running' = $runningThen
+                'Restart Manager could not close it' = $stext.Contains('Some applications could not be shut down')
+                'rolled back, still its version' = ($ver -eq $Version) }) $stext
+            }
           }
         }
       23 { Log 'case 23: 2.5.3 (its sources.json in assets\launcher), just me, then the new Setup: the file deleted (BT-129)'
