@@ -5,6 +5,7 @@
 #include <SDL3/SDL_process.h>
 
 #include <functional>
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -17,7 +18,10 @@ namespace sdlfe {
 // words (curl's own reason, or that curl is missing or timed out).
 // `fresh`: "Cache-Control: no-cache" and "Pragma: no-cache" sent, so a proxy between serves no stale copy (the
 // catalog and its .sig: the site's server marks its static files as good for years).
-bool curl_get(const std::string& url, int seconds, std::string* out, std::string* error, bool allow_file = false, bool fresh = false);
+// `stop`: set by another thread, this curl is stopped at once and the call fails ("not waited for"): the catalog's
+// other addresses once one has answered well enough (BT-96).
+bool curl_get(const std::string& url, int seconds, std::string* out, std::string* error, bool allow_file = false, bool fresh = false,
+              const std::atomic<bool>* stop = nullptr);
 
 // MW3_LIVE_CHECK=1: a check run (hidden, a shot) asks the real addresses, the catalog's, the games' and the
 // launcher's own releases, as a player's start does, so a release is checked without a window. Only that rule is

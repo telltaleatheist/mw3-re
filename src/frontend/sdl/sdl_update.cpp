@@ -140,9 +140,11 @@ bool live_check() {
   return v && std::string(v) == "1";
 }
 
-bool curl_get(const std::string& url, int seconds, std::string* out, std::string* error, bool allow_file, bool fresh) {
+bool curl_get(const std::string& url, int seconds, std::string* out, std::string* error, bool allow_file, bool fresh,
+              const std::atomic<bool>* stop) {
   out->clear();
   if (g_stop_asking) return *error = "not asked: the launcher is closing", false;
+  if (stop && *stop) return *error = "not waited for", false;
   const std::string curl = curl_path();
   if (curl.empty()) return *error = "this computer has no curl to ask for releases with", false;
   const bool file = url.rfind("file://", 0) == 0;
@@ -177,7 +179,7 @@ bool curl_get(const std::string& url, int seconds, std::string* out, std::string
   bool ended = false;
   const Uint64 until = SDL_GetTicks() + static_cast<Uint64>(seconds + 5) * 1000;
   SDL_IOStream* io = SDL_GetProcessOutput(p);
-  while (!(ended = wait_quiet(p, false, &code)) && SDL_GetTicks() < until && !g_stop_asking) {
+  while (!(ended = wait_quiet(p, false, &code)) && SDL_GetTicks() < until && !g_stop_asking && !(stop && *stop)) {
     char buf[kPipeRead];
     if (io) {
       const size_t n = SDL_ReadIO(io, buf, sizeof buf);
@@ -192,7 +194,7 @@ bool curl_get(const std::string& url, int seconds, std::string* out, std::string
     wait_quiet(p, true, &code);
     SDL_DestroyProcess(p);
     fs::remove(body, ec);
-    return *error = g_stop_asking ? "stopped: the launcher is closing" : "the server did not answer in time", false;
+    return *error = g_stop_asking ? "stopped: the launcher is closing" : stop && *stop ? "not waited for" : "the server did not answer in time", false;
   }
   if (io)
     for (char buf[kPipeRead]; const size_t n = SDL_ReadIO(io, buf, sizeof buf);) said.append(buf, n);
@@ -1034,14 +1036,15 @@ std::vector<ReleaseList> home_lists(const std::vector<upgrades::update::CatalogH
 }
 
 std::vector<upgrades::update::Answer> ask_lists(const std::vector<ReleaseList>& lists, int seconds, bool allow_file, const std::string& log) {
-  std::vector<upgrades::update::Answer> answers;
-  for (const ReleaseList& l : lists) {
-    upgrades::update::Answer a;
-    a.download_first = l.download_first, a.unsigned_sums = l.unsigned_sums;
-    curl_get(l.url, seconds, &a.json, &a.fetch_error, allow_file);
-    std::printf("mw3: launcher: %s at %s: %s\n", log.c_str(), l.url.c_str(), a.json.empty() ? a.fetch_error.c_str() : "answered");
-    answers.push_back(std::move(a));
+  std::vector<upgrades::update::Answer> answers(lists.size());
+  std::vector<std::thread> asks;  // all at once (BT-96): as long as the slowest, not the sum
+  for (size_t i = 0; i < lists.size(); ++i) {
+    answers[i].download_first = lists[i].download_first, answers[i].unsigned_sums = lists[i].unsigned_sums;
+    asks.emplace_back([&, i] { curl_get(lists[i].url, seconds, &answers[i].json, &answers[i].fetch_error, allow_file); });
   }
+  for (std::thread& t : asks) t.join();
+  for (size_t i = 0; i < lists.size(); ++i)  // said in the lists' order
+    std::printf("mw3: launcher: %s at %s: %s\n", log.c_str(), lists[i].url.c_str(), answers[i].json.empty() ? answers[i].fetch_error.c_str() : "answered");
   return answers;
 }
 
@@ -1054,8 +1057,10 @@ upgrades::update::Verdict check_for_updates(const std::string& current) {
   if (api) {
     answers = ask_lists(release_lists(api, "", sdlfe::settings::whole(sdlfe::settings::kUpdateCount)), sdlfe::settings::whole(sdlfe::settings::kUpdateSeconds), true, "update check");
   } else {
+    std::vector<ReleaseList> lists;  // both repos' lists asked together (BT-96)
     for (const char* repo : {"mw3-re", "mech3-re"})
-      for (upgrades::update::Answer& a : ask_lists(release_lists(nullptr, repo, sdlfe::settings::whole(sdlfe::settings::kUpdateCount)), sdlfe::settings::whole(sdlfe::settings::kUpdateSeconds), false, "update check")) answers.push_back(std::move(a));
+      for (ReleaseList& l : release_lists(nullptr, repo, sdlfe::settings::whole(sdlfe::settings::kUpdateCount))) lists.push_back(std::move(l));
+    answers = ask_lists(lists, sdlfe::settings::whole(sdlfe::settings::kUpdateSeconds), false, "update check");
   }
   return upgrades::update::judge(current, answers);
 }

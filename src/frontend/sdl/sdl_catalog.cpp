@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -12,6 +13,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "frontend/sdl/sdl_update.h"
@@ -271,29 +273,84 @@ bool fetch(const Here& h, bool allow_file) {
   bool got = false;
   std::string best_sig;
   const std::vector<std::string> keys = u::signing_keys();
-  for (const std::string& url : sources(h.write_dir)) {  // each asked: the newest signed one wins (one may lag), the first on a tie
-    std::string text, error, sig;
-    if (allow_file && url.rfind("file://", 0) != 0) {  // a check run never asks the real addresses
-      std::printf("mw3: launcher: catalog at %s: not asked in a check run\n", url.c_str());
-      continue;
-    }
-    if (!sdlfe::curl_get(url, sdlfe::settings::whole(sdlfe::settings::kCatalogSeconds), &text, &error, allow_file, true)) {
-      std::printf("mw3: launcher: catalog at %s: %s\n", url.c_str(), error.c_str());
-      continue;
-    }
-    if (!sdlfe::curl_get(url + ".sig", sdlfe::settings::whole(sdlfe::settings::kCatalogSeconds), &sig, &error, allow_file, true)) {
-      std::printf("mw3: launcher: catalog at %s: not used: no signature (%s)\n", url.c_str(), error.c_str());
-      continue;
-    }
-    if (rekit::signed_by(text, sig, keys).empty()) {
-      std::printf("mw3: launcher: catalog at %s: not used: its signature does not check against the launcher's keys\n", url.c_str());
-      continue;
-    }
-    std::printf("mw3: launcher: catalog at %s: answered, signed\n", url.c_str());
-    u::Catalog c;
-    if (!read(text, h.version, url, &c) || (got && c.revision <= best.revision)) continue;
-    best = std::move(c), best_text = std::move(text), best_sig = std::move(sig), best_url = url, got = true;
+  // A signed cache's revision: the first signed answer at least it ends the asking, the other addresses not waited
+  // for. No signed cache (a first start): every address waited for, the newest winning (BT-96).
+  int floor = -1;
+  {
+    u::Catalog had;
+    std::vector<std::string> ignored;
+    std::string why;
+    const std::string text = signed_cache(h.write_dir);
+    if (!text.empty() && u::read_fetched_catalog(text, h.version, &had, &ignored, &why)) floor = had.revision;
   }
+  // Every address asked at once, its text and .sig together (BT-96); each said in the addresses' order.
+  struct Asked {
+    std::string url, text, sig, error, sig_error, said;
+    bool ok = false, sig_ok = false, done = false, handled = false;
+  };
+  const std::vector<std::string> urls = sources(h.write_dir);
+  std::vector<Asked> asked(urls.size());
+  std::mutex m;
+  std::condition_variable cv;
+  std::atomic<bool> stop{false};
+  std::vector<std::thread> asks;
+  const int secs = sdlfe::settings::whole(sdlfe::settings::kCatalogSeconds);
+  for (size_t i = 0; i < urls.size(); ++i) {
+    Asked& a = asked[i];
+    a.url = urls[i];
+    if (allow_file && a.url.rfind("file://", 0) != 0) {  // a check run never asks the real addresses
+      a.said = "not asked in a check run", a.done = a.handled = true;
+      continue;
+    }
+    asks.emplace_back([&, i] {
+      Asked& x = asked[i];
+      std::thread sig([&] { x.sig_ok = sdlfe::curl_get(x.url + ".sig", secs, &x.sig, &x.sig_error, allow_file, true, &stop); });
+      x.ok = sdlfe::curl_get(x.url, secs, &x.text, &x.error, allow_file, true, &stop);
+      sig.join();
+      std::lock_guard<std::mutex> lock(m);
+      x.done = true;
+      cv.notify_all();
+    });
+  }
+  size_t best_at = 0;
+  {
+    std::unique_lock<std::mutex> lock(m);
+    for (bool enough = false; !enough;) {
+      cv.wait(lock, [&] { return std::all_of(asked.begin(), asked.end(), [](const Asked& a) { return a.done; }) ||
+                                 std::any_of(asked.begin(), asked.end(), [](const Asked& a) { return a.done && !a.handled; }); });
+      for (size_t i = 0; i < asked.size() && !enough; ++i) {
+        Asked& a = asked[i];
+        if (!a.done || a.handled) continue;
+        a.handled = true;
+        if (!a.ok) {
+          a.said = a.error;
+          continue;
+        }
+        if (!a.sig_ok) {
+          a.said = "not used: no signature (" + a.sig_error + ")";
+          continue;
+        }
+        if (rekit::signed_by(a.text, a.sig, keys).empty()) {
+          a.said = "not used: its signature does not check against the launcher's keys";
+          continue;
+        }
+        a.said = "answered, signed";
+        u::Catalog c;
+        if (!read(a.text, h.version, a.url, &c)) continue;
+        if (!got || c.revision > best.revision || (c.revision == best.revision && i < best_at))  // the first on a tie
+          best = std::move(c), best_text = a.text, best_sig = a.sig, best_url = a.url, best_at = i, got = true;
+        if (floor >= 0 && best.revision >= floor) enough = true;
+      }
+      if (std::all_of(asked.begin(), asked.end(), [](const Asked& a) { return a.done; }) &&
+          std::all_of(asked.begin(), asked.end(), [](const Asked& a) { return a.handled; }))
+        enough = true;
+    }
+    stop = true;
+  }
+  for (std::thread& t : asks) t.join();
+  for (const Asked& a : asked)
+    std::printf("mw3: launcher: catalog at %s: %s\n", a.url.c_str(),
+                a.handled ? a.said.c_str() : ("not waited for: " + best_url + " answered with revision " + std::to_string(best.revision) + ", the cache's " + std::to_string(floor)).c_str());
   if (!got) return false;
   std::error_code ec;
   fs::create_directories(dir, ec);

@@ -1478,7 +1478,7 @@ void Launcher::uninstall_go(bool files) {
   screen_ = kWorking, layout();
 }
 
-// Each game's repo asked on a thread of its own, the cards saying "asking" meanwhile; a check run (hidden, or a shot)
+// Each game's repo asked on a thread of its own, all at once, the cards saying "asking" meanwhile; a check run (hidden, or a shot)
 // asks only a stand-in (MW3_GAMES_API), never GitHub or git.owenmorgan.com, unless it is a live check (MW3_LIVE_CHECK).
 void Launcher::start_games_check() {
   if (!games_on_) return;
@@ -1500,8 +1500,10 @@ void Launcher::start_games_check() {
   bool ask[upgrades::update::kMaxGames];
   for (int i = 0; i < upgrades::update::game_count(); ++i) tags[i] = tag_of(i), ask[i] = !beside_[i] && !removed_away(i);
   gc->th = std::thread([gc, tags = std::vector<std::string>(tags, tags + upgrades::update::game_count()), asks = std::vector<bool>(ask, ask + upgrades::update::game_count())] {
+    std::vector<std::thread> each;  // every game at once (BT-96)
     for (int i = 0; i < upgrades::update::game_count(); ++i)
-      if (asks[i]) gc->result[i] = sdlfe::games::check(upgrades::update::game_at(i), tags[i]);
+      if (asks[i]) each.emplace_back([gc, i, tag = tags[i]] { gc->result[i] = sdlfe::games::check(upgrades::update::game_at(i), tag); });
+    for (std::thread& t : each) t.join();
     gc->done = true;
   });
 }

@@ -2552,6 +2552,80 @@ TEST(sdl_program_launcher_uses_the_catalogs_homes) {
   if (!check::failures) fs::remove_all(dir, ec);
 }
 
+// The start's asks together (BT-96): each game's releases list on its own thread, so a home that never answers (a
+// FIFO no one writes) holds back only its own game; the catalog's addresses at once, the first signed answer at least
+// the signed cache's revision ending the asking, the others not waited for; an answer below it does not.
+TEST(sdl_program_launcher_asks_together) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_asks_together";
+  fs::remove_all(dir, ec);
+  for (const char* d : {"/api", "/games", "/src"}) fs::create_directories(dir + d, ec);
+  for (const char* repo : {"mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re", "battletech-re", "revenge-re"})
+    std::ofstream(dir + "/api/" + repo + ".json") << "[]";
+  EXPECT(::mkfifo((dir + "/api/mech3-pm-re.json").c_str(), 0600) == 0);  // Pirate's Moon's home: never answers
+  EXPECT(::mkfifo((dir + "/src/slow.json").c_str(), 0600) == 0);         // a catalog address that never answers
+  const auto src = [&](const char* n) { return dir + "/src/" + n + ".json"; };
+  const auto url = [&](const char* n) { return "file://" + src(n); };
+  const auto read = [](const std::string& f) {
+    std::ifstream in(f, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  };
+  const auto put = [&](const char* n, int revision) {
+    std::ofstream(src(n)) << "{\"catalog\": 1, \"revision\": " << revision
+                          << ", \"families\": [{\"key\": \"bt\", \"name\": \"BattleTech\", \"order\": 4}], \"games\": [{\"key\": \"btech\", "
+                             "\"family\": \"bt\", \"order\": 7, \"state\": \"released\", \"name\": \"BattleTech Rebuild\", \"title\": \"BATTLETECH\", "
+                             "\"heading\": \"BATTLETECH\", \"button\": \"BATTLETECH\", \"description\": \"From "
+                          << n << ".\", \"repo\": \"battletech-re\", \"tag_prefix\": \"btech-v\", \"program\": \"btech\", \"assets\": {\"windows\": "
+                             "\"BT-{tag}-win64.zip\", \"mac\": \"BT-{tag}-mac.dmg\", \"linux\": \"BT-{tag}-x86_64.AppImage\"}, \"badge\": "
+                             "\"badge_mw3.png\", \"min_launcher\": \"1.5.2\"}]}";
+    sign_fixture(src(n), {1});
+  };
+  const std::string sources = dir + "/sources.json", wd = dir + "/wd";
+  fs::create_directories(wd, ec);
+  auto run = [&](const char* name, double* secs = nullptr) {
+    std::vector<std::pair<std::string, std::string>> env{
+        {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_LAUNCHER_FRAMES", "60"},
+        {"MW3_NO_IMPORT", "1"}, {"MW3_PM_BIN", ""}, {"MW3_MW1_BIN", ""}, {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""},
+        {"MW3_SOURCES_FILE", sources}};
+    for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
+    const auto t0 = std::chrono::steady_clock::now();
+    const pid_t pid = spawn_launcher({"--write-dir", wd, "--window", "640x480", "--nosound", "--hidden"}, dir + "/" + name + ".log");
+    for (const auto& [k, v] : env) unsetenv(k.c_str());
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    if (secs) *secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    return read(dir + "/" + name + ".log");
+  };
+  // The catalog cached at revision 2; Pirate's Moon's home silent, the games after it answered all the same.
+  put("b", 2);
+  write_sources(sources, {url("b")}, {1});
+  std::string log = run("seed");
+  const std::string pm_line = "games: pm at file://" + dir + "/api/mech3-pm-re.json: ";
+  if (const size_t at = log.find(pm_line); at != std::string::npos) std::printf("  pm: %s\n", log.substr(at, log.find('\n', at) - at).c_str());
+  for (const char* g : {"mw1r", "mw1", "chi"}) {
+    const std::string line = std::string("games: ") + g + " at file://";
+    const size_t at = log.find(line);
+    std::printf("  %s: %s\n", g, at == std::string::npos ? "(none)" : log.substr(at, log.find('\n', at) - at).c_str());
+    EXPECT(at != std::string::npos && log.compare(log.find(": ", at + line.size()), 11, ": answered\n") == 0);
+  }
+  EXPECT(has(log, "catalog: revision 2 cached") && !has(log, (pm_line + "answered").c_str()));
+  // A silent address first: b's answer at the cache's revision ends the asking, the silent one not waited for.
+  write_sources(sources, {url("slow"), url("b")}, {1});
+  double secs = 0;
+  log = run("silent-first", &secs);
+  std::printf("  silent address first: %.1f s\n", secs);
+  EXPECT(has(log, ("catalog at " + url("slow") + ": not waited for: " + url("b") + " answered with revision 2, the cache's 2\n").c_str()));
+  EXPECT(has(log, "catalog: revision 2, the cache's is 2: kept") && secs < 10);  // never the 15 s allowed
+  // An answer below the cache's revision ends nothing: the next address's newer one taken.
+  put("a", 1), put("c", 3);
+  write_sources(sources, {url("a"), url("c")}, {1});
+  log = run("lagging");
+  EXPECT(has(log, ("catalog at " + url("c") + ": answered, signed\n").c_str()));
+  EXPECT(has(log, "catalog: revision 3 cached") && read(wd + "/catalog/games.json") == read(src("c")));
+  if (!check::failures) fs::remove_all(dir, ec);
+}
+
 // Signed catalogs (2026-11-26, docs/launcher.md, Where the launcher looks): sources.json's addresses asked in order,
 // each with its .sig, the newest signed by a key the launcher knows cached (the first on a tie); one missing, unsigned,
 // signed by another key or not its own text passed over for the next; none left, the built-in catalog. A signed
@@ -2659,6 +2733,7 @@ TEST(sdl_program_launcher_takes_only_a_signed_catalog) {
   log = run("follow-1", follow);  // said after the fetch: the cached catalog's address first
   EXPECT(cached(follow) == read(src("a")) && has(log, ("catalog: asked at " + url("d") + ", " + url("a") + ", " + url("b") + ", " + url("c") + "\n").c_str()));
   put("d", 4, {1});
+  fs::remove(src("a"), ec);  // a at the cache's revision would end the asking if it answered before d (BT-96)
   log = run("follow-2", follow);
   EXPECT(cached(follow) == read(src("d")) && log.find("catalog at " + url("d")) < log.find("catalog at " + url("a")));
   // An older launcher's cache (1.7.1 and before fetched it unsigned, no games.json.sig): not used at the start, and
