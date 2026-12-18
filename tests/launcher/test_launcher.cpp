@@ -2583,18 +2583,16 @@ TEST(sdl_program_launcher_asks_together) {
   };
   const std::string sources = dir + "/sources.json", wd = dir + "/wd";
   fs::create_directories(wd, ec);
-  auto run = [&](const char* name, double* secs = nullptr) {
+  auto run = [&](const char* name) {
     std::vector<std::pair<std::string, std::string>> env{
-        {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_LAUNCHER_FRAMES", "60"},
+        {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_LAUNCHER_FRAMES", "300"},
         {"MW3_NO_IMPORT", "1"}, {"MW3_PM_BIN", ""}, {"MW3_MW1_BIN", ""}, {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""},
         {"MW3_SOURCES_FILE", sources}};
     for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
-    const auto t0 = std::chrono::steady_clock::now();
     const pid_t pid = spawn_launcher({"--write-dir", wd, "--window", "640x480", "--nosound", "--hidden"}, dir + "/" + name + ".log");
     for (const auto& [k, v] : env) unsetenv(k.c_str());
     int status = 0;
     EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
-    if (secs) *secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     return read(dir + "/" + name + ".log");
   };
   // The catalog cached at revision 2; Pirate's Moon's home silent, the games after it answered all the same.
@@ -2612,11 +2610,9 @@ TEST(sdl_program_launcher_asks_together) {
   EXPECT(has(log, "catalog: revision 2 cached") && !has(log, (pm_line + "answered").c_str()));
   // A silent address first: b's answer at the cache's revision ends the asking, the silent one not waited for.
   write_sources(sources, {url("slow"), url("b")}, {1});
-  double secs = 0;
-  log = run("silent-first", &secs);
-  std::printf("  silent address first: %.1f s\n", secs);
+  log = run("silent-first");
   EXPECT(has(log, ("catalog at " + url("slow") + ": not waited for: " + url("b") + " answered with revision 2, the cache's 2\n").c_str()));
-  EXPECT(has(log, "catalog: revision 2, the cache's is 2: kept") && secs < 10);  // never the 15 s allowed
+  EXPECT(log.find("catalog: revision 2, the cache's is 2: kept") < log.find(" frames, "));  // kept while open, not stopped at the close
   // An answer below the cache's revision ends nothing: the next address's newer one taken.
   put("a", 1), put("c", 3);
   write_sources(sources, {url("a"), url("c")}, {1});

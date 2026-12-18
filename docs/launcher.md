@@ -805,9 +805,15 @@ where to look, each trusted for what it holds:
   catalog (the cache); the next start asks the cached catalog's
   `catalog_sources` first, then sources.json's, each once
   (`sdlfe::catalog::addresses`), so the catalog can move without a
-  launcher release. Each is asked; the newest signed one is cached with
-  its `.sig` (the first on a tie). The start says them:
-  `catalog: asked at ...`.
+  launcher release. All are asked at once, each catalog with its `.sig`
+  (BT-96); the newest signed one is cached with its `.sig` (the first on a
+  tie). With a signed cache, the first signed answer at or above the
+  cache's revision ends the asking and the other addresses are not waited
+  for (`catalog at <address>: not waited for: ...`), so one slow or silent
+  address never holds the start. A newer catalog on a slower address is
+  then taken on the next fetch. With no signed cache (a first start), every
+  address is waited for. Each address is logged in the order above. The
+  start says them: `catalog: asked at ...`.
 - **Signatures.** Ed25519 (Monocypher 4.0.2, in re-setup-kit: `rekit/sign.h`;
   the launcher uses the kit's copy). A signature is a detached `<file>.sig`,
   one line of 128 hex digits per key, each over the whole file; several
@@ -866,7 +872,9 @@ where to look, each trusted for what it holds:
 
 Checked: `sources_read_shipped_and_built_in`,
 `games_catalog_sources_and_next_keys` (mw3tests),
-`sdl_homes_lists_and_catalog_addresses`, `sdl_update_download_takes_signed_sums`
+`sdl_program_launcher_asks_together` (a silent home holds back only its game,
+a silent address not waited for once another answers at the cache's revision, a
+lower revision ending nothing), `sdl_homes_lists_and_catalog_addresses`, `sdl_update_download_takes_signed_sums`
 (signed sums from an untrusted home taken, unsigned and another key's
 refused there, GitHub's unsigned taken, another home's signed line vouching
 for GitHub's file), `sdl_program_launcher_takes_only_a_signed_catalog` (the
@@ -2348,7 +2356,10 @@ or GitHub goes away.
   check asks mw3-re and mech3-re in both homes, four lists in all
   (`check_for_updates`); a game's card asks its repo in both
   (`games::check`). `sdlfe::release_lists` builds them; `ask_lists` asks
-  them in turn.
+  them all at once and logs them in order. Each game's check runs on a
+  thread of its own (BT-96), so every panel knows its newest version in
+  about the time of the slowest single answer, and a silent home holds back
+  only its own game.
 - **The judging.** Every list that reads counts, and the newest release on
   any of them wins (`upgrades::update::read_homes`, then `judge` or
   `judge_game` over all of them). One home down or unreadable is fine; the
