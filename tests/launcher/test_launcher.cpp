@@ -2279,6 +2279,62 @@ TEST(sdl_program_launcher_page_after_an_uninstall) {
   if (!check::failures) fs::remove_all(dir, ec);
 }
 
+// BT-99: UNINSTALL on the launcher's copy of a game whose status says "uninstall": 1 asks the game (`--uninstall`,
+// nothing more: its saves kept), then finds the program gone; a game that refuses keeps its copy, its words shown, and
+// the launcher removes nothing itself (no fallback).
+TEST(sdl_program_launcher_asks_its_own_copy_to_uninstall_itself) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+#if defined(__APPLE__)
+  const std::string tail = "-mac.dmg";
+#else
+  const std::string tail = "-x86_64.AppImage";
+#endif
+  std::string serving = kAsksAsMw3;
+  serving.replace(serving.find("\\\"play\\\": 1}"), 12, "\\\"play\\\": 1, \\\"uninstall\\\": 1}");  // inside the echo's quotes
+  for (const bool refuses : {false, true}) {
+    const std::string name = refuses ? "launcher_uninstall_refused" : "launcher_uninstall_asked", dir = std::string(MW3_TEST_TMP) + "/" + name;
+    const auto lay = [&](const std::string& d) {
+      fs::create_directories(d + "/games/mw3"), fs::create_directories(d + "/api"), fs::create_directories(d + "/wd/music");
+      std::ofstream(d + "/wd/music/track02.wav") << "x";
+      std::ofstream(d + "/games/mw3/mw3") << "#!/bin/sh\nif [ \"$1\" = --uninstall ]; then echo \"$*\" > '" << d << "/uargs'\n"
+                                          << (refuses ? "  echo '{\"done\": true, \"ok\": false, \"why\": \"The game kept itself.\"}'; exit 2\n"
+                                                      : "  rm -f '" + d + "/games/mw3/rebuild-game.txt' \"$0\"; echo '{\"done\": true, \"ok\": true}'; exit 0\n")
+                                          << "fi\n" << serving << "exit 0\n" << kVersionLine;
+      fs::permissions(d + "/games/mw3/mw3", fs::perms::owner_all);
+      std::ofstream(d + "/games/mw3/rebuild-game.txt") << "# x\ngame=mw3\ntag=v1.8.1\nfile=x\nsha256=x\nfrom=github\n";
+      std::ofstream(d + "/games/rebuild-games.txt") << "# x\n";
+      for (const char* repo : {"mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re", "revenge-re"})
+        std::ofstream(d + "/api/" + repo + ".json") << "[]";
+      std::ofstream(d + "/api/mech3-re.json") << "[{\"tag_name\": \"v1.8.2\", \"draft\": false, \"prerelease\": false, \"body\": \"x\", "
+                                               << "\"assets\": [{\"name\": \"MW3-alone-v1.8.2" << tail << "\", \"size\": 1000, \"browser_download_url\": \"file://" << d
+                                               << "/x\"}, {\"name\": \"SHA256SUMS\", \"size\": 10, \"browser_download_url\": \"file://" << d << "/s\"}]}]";
+      fs::create_directories(d + "/wd/install");
+      std::ofstream(d + "/wd/mw3.cfg") << "install=" << d << "/wd/install\n";
+    };
+    const LauncherRun r = run_launcher_with(name.c_str(), "exit 0", nullptr,
+                                            {{"MW3_GAME_BIN", ""}, {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"},
+                                             {"MW3_LAUNCHER_FRAMES", "400"}, {"MW3_LAUNCHER_NAV_LATE", "1"},
+                                             {"MW3_LAUNCHER_NAV", "next,next,next,press,next,next,next,next,press,next,press"}},
+                                            lay, false);
+    std::ifstream uf(dir + "/uargs");
+    const std::string uargs((std::istreambuf_iterator<char>(uf)), std::istreambuf_iterator<char>());
+    std::printf("uninstall, %s: asked \"%s\"\n", refuses ? "refused" : "asked", uargs.substr(0, uargs.find('\n')).c_str());
+    for (const char* what : {"removes itself", "--uninstall", "uninstalled", "Nothing was removed", "kept itself"})
+      for (size_t a = 0; (a = r.log.find(what, a)) != std::string::npos; ++a) std::printf("    %s\n", r.log.substr(a, r.log.find('\n', a) - a).c_str());
+    EXPECT(r.exited && uargs == "--uninstall --write-dir " + dir + "/wd\n");  // no --remove-saves
+    EXPECT(has(r.log, "games: mw3: the launcher's copy removes itself (its status serves --uninstall)"));
+    if (refuses) {
+      EXPECT(has(r.log, "Nothing was removed: The game kept itself.") && !has(r.log, "MechWarrior 3 was uninstalled."));
+      EXPECT(fs::exists(dir + "/games/mw3/mw3", ec) && fs::exists(dir + "/games/mw3/rebuild-game.txt", ec));  // nothing removed by the launcher
+    } else {
+      EXPECT(has(r.log, "MechWarrior 3 removed itself") && has(r.log, "MechWarrior 3 was uninstalled."));
+      EXPECT(!fs::exists(dir + "/games/mw3/mw3", ec) && fs::exists(dir + "/wd/install", ec));
+    }
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
 // A status the launcher could not have is never an older program (mech1-remake-re #2, 2026-11-26: Remake 1.1.3 was
 // told it was older than launcher 1.7.0). MECHWARRIOR 1 pressed with the Remake's stand-in: one without our version
 // beside the launcher (never run), one too slow for the ask (MW3_STATUS_SECONDS), one slow only the first time (PLAY's
@@ -6305,6 +6361,51 @@ TEST(sdl_games_asks_a_linked_copy_to_update_itself) {
 #endif
 
 #if !defined(_WIN32)
+// BT-99: a game asked to remove itself (sdlfe::games::ask_uninstall): done at once, refused, an answer of done with
+// the program still there, and a helper's hand-over (Windows) waited out, or not finished in time.
+TEST(sdl_games_asks_a_game_to_uninstall_itself) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/ask_uninstall", bin = dir + "/demo";
+  struct Case {
+    const char* mode;
+    bool ok;
+    const char* words;
+    double at_least, at_most;
+  };
+  for (const Case& c : {Case{"gone", true, "MechWarrior 3 was uninstalled.", 0, 2}, Case{"refused", false, "It is running: close it first.", 0, 2},
+                        Case{"stays", false, "The game was not removed.", 0, 2}, Case{"helper", true, "MechWarrior 3 was uninstalled.", 1, 5},
+                        Case{"stuck", false, "The game was not removed.", 2.5, 6}}) {
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    {
+      std::ofstream sh(bin);
+      sh << "#!/bin/sh\nD='" << dir << "'\nprintf '%s\\n' \"$@\" > \"$D/args\"\nH=\"$D/helper.cmd\"\n"
+         << "echo '{\"done\": false, \"step\": \"remove\", \"words\": \"Removing the game\"}'\ncase " << c.mode << " in\n"
+         << "  gone) rm -f \"$0\"; echo '{\"done\": true, \"ok\": true}';;\n"
+            "  refused) echo '{\"done\": true, \"ok\": false, \"why\": \"It is running: close it first.\"}'; exit 2;;\n"
+            "  stays) echo '{\"done\": true, \"ok\": true}';;\n"
+            "  helper) : > \"$H\"; ( sleep 1; rm -f \"$0\" \"$H\" ) >/dev/null 2>&1 & printf '{\"done\": true, \"ok\": true, \"pending\": \"folder\", \"helper\": \"%s\"}\\n' \"$H\";;\n"
+            "  stuck) : > \"$H\"; printf '{\"done\": true, \"ok\": true, \"pending\": \"setup\", \"helper\": \"%s\"}\\n' \"$H\";;\n"
+            "esac\nexit 0\n";
+    }
+    fs::permissions(bin, fs::perms::owner_all);
+    int steps = 0;
+    const auto t0 = std::chrono::steady_clock::now();
+    const sdlfe::games::Done d = sdlfe::games::ask_uninstall(bin, upgrades::update::game_at(sdlfe::kMw3At), {"--write-dir", "/wd"},
+                                                            [&](double, const std::string&) { return ++steps, true; }, 3);
+    const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    std::ifstream af(dir + "/args");
+    const std::string args((std::istreambuf_iterator<char>(af)), std::istreambuf_iterator<char>());
+    std::printf("ask_uninstall, %s: %s \"%s\" in %.1f s\n", c.mode, d.ok ? "ok" : "not ok", d.words.c_str(), secs);
+    EXPECT(d.ok == c.ok && d.words == c.words && secs >= c.at_least && secs <= c.at_most && steps >= 1);
+    EXPECT(args == "--uninstall\n--write-dir\n/wd\n");
+  }
+  if (!check::failures) fs::remove_all(dir, ec);
+}
+#endif
+
+#if !defined(_WIN32)
 // The card's UPDATE on a linked copy (G3): one whose status says it serves --update is asked to update itself (the
 // tag passed, nothing downloaded or installed by the launcher, no count of its own), then read again at its new
 // version; one whose status does not is updated as before, the release into the launcher's folder.
@@ -6395,6 +6496,89 @@ TEST(launcher_tests_keep_the_real_places_away) {
   EXPECT(inside(sdlfe::pins::start_dir()));
 #endif
 }
+
+#if !defined(_WIN32)
+// BT-99: the card's UPDATE on the launcher's own copy of a game whose status says "update": 2 asks the game (it
+// rewrites the launcher's record and counts the update itself: the launcher counts nothing); at "update": 1 the
+// launcher's own install, as before; a linked copy at 2 is asked as at 1; a game that refuses is not then updated
+// by the launcher (no fallback: its words shown).
+TEST(sdl_program_launcher_asks_its_own_copy_to_update_itself) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string base = std::string(MW3_TEST_TMP) + "/launcher_asks_own_update";
+  fs::remove_all(base, ec);
+  struct Case {
+    const char* name;
+    bool own;
+    int update;
+    bool refuses, asked;
+  };
+  for (const Case& c : {Case{"own2", true, 2, false, true}, Case{"own1", true, 1, false, false}, Case{"linked2", false, 2, false, true},
+                        Case{"refuses", true, 2, true, true}}) {
+    const std::string dir = base + "/" + c.name;
+    for (const char* d : {"/api", "/games/btech", "/wd", "/tmp", "/rel", "/linked"}) fs::create_directories(dir + d, ec);
+    for (const char* repo : {"mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re", "revenge-re"})
+      std::ofstream(dir + "/api/" + repo + ".json") << "[]";
+    std::ofstream(dir + "/ver") << "0.1.0";
+    const std::string bin = c.own ? dir + "/games/btech/btech" : dir + "/linked/btech";
+    {
+      std::ofstream sh(bin);
+      sh << "#!/bin/sh\nR='" << dir << "'\necho \"$*\" >> \"$R/asked\"\ncase \"$1\" in\n"
+         << "--status) echo '{\"kit\": 1, \"game\": \"btech\", \"version\": \"'$(cat \"$R/ver\")'\", \"files\": {\"state\": \"ready\", \"where\": \"'\"$R\"'\"}, "
+            "\"first_run\": {\"pending\": []}, \"needs\": [], \"setup\": 1, \"update\": " << c.update << "}';;\n"
+         << (c.refuses ? "--update) echo '{\"done\": true, \"ok\": false, \"why\": \"The game said no.\"}'; exit 2;;\n"
+                       : "--update) echo 0.2.0 > \"$R/ver\"; [ -f \"$R/games/btech/rebuild-game.txt\" ] && printf 'game=btech\\ntag=btech-v0.2.0\\nfile=f\\nsha256=s\\nfrom=github\\n' > \"$R/games/btech/rebuild-game.txt\"\n"
+                         "  echo '{\"done\": true, \"ok\": true, \"version\": \"0.2.0\"}';;\n")
+         << "*) : > \"$R/played\";;\nesac\nexit 0\n";
+    }
+    fs::permissions(bin, fs::perms::owner_all);
+    if (c.own) std::ofstream(dir + "/games/btech/rebuild-game.txt") << "game=btech\ntag=btech-v0.1.0\nfile=x\nsha256=x\nfrom=github\n";
+    else std::ofstream(dir + "/wd/mw3.cfg") << "link_btech=" << bin << "\n";
+    const std::string pkg = dir + "/rel/BT-btech-v0.2.0-test.zip", body = "not unpacked by this test";
+    std::ofstream(pkg, std::ios::binary) << body;
+    std::ofstream(dir + "/rel/SHA256SUMS") << rekit::sha256_hex(reinterpret_cast<const uint8_t*>(body.data()), body.size()) << "  BT-btech-v0.2.0-test.zip\n";
+    std::ofstream(dir + "/api/battletech-re.json")
+        << "[{\"tag_name\": \"btech-v0.2.0\", \"draft\": false, \"prerelease\": false, \"body\": \"x\", \"assets\": [{\"name\": \"BT-btech-v0.2.0-test.zip\", "
+           "\"size\": " << body.size() << ", \"browser_download_url\": \"file://" << pkg << "\"}, {\"name\": \"SHA256SUMS\", \"size\": 10, "
+           "\"browser_download_url\": \"file://" << dir << "/rel/SHA256SUMS\"}]}]";
+    std::ofstream(dir + "/catalog.json")
+        << "{\"catalog\": 1, \"revision\": 4, \"families\": [{\"key\": \"bt\", \"name\": \"BattleTech\", \"order\": 4}], \"games\": [{\"key\": \"btech\", "
+           "\"family\": \"bt\", \"order\": 7, \"state\": \"released\", \"name\": \"BattleTech Rebuild\", \"title\": \"BATTLETECH\", \"heading\": "
+           "\"BATTLETECH\", \"button\": \"BATTLETECH\", \"description\": \"A line.\", \"repo\": \"battletech-re\", \"tag_prefix\": \"btech-v\", "
+           "\"program\": \"btech\", \"assets\": {\"windows\": \"BT-{tag}-test.zip\", \"mac\": \"BT-{tag}-test.zip\", \"linux\": \"BT-{tag}-test.zip\"}, "
+           "\"badge\": \"badge_mw3.png\", \"min_launcher\": \"1.5.2\", \"counts\": \"file://" << dir << "/counts\"}]}";
+    const std::vector<std::pair<std::string, std::string>> env{
+        {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_URL", "file://" + dir + "/catalog.json"},
+        {"MW3_LAUNCHER_FRAMES", "600"}, {"MW3_LAUNCHER_GAME_INSTALL", "btech"}, {"MW3_NO_IMPORT", "1"}, {"TMPDIR", dir + "/tmp"}, {"MW3_PM_BIN", ""},
+        {"MW3_MW1_BIN", ""}, {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""}};
+    const char* tmp_was = std::getenv("TMPDIR");
+    const std::string tmp_keep = tmp_was ? tmp_was : "";
+    for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
+    const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--window", "640x480", "--nosound", "--hidden"}, dir + "/launcher.log");
+    for (const auto& [k, v] : env) unsetenv(k.c_str());
+    if (tmp_was) setenv("TMPDIR", tmp_keep.c_str(), 1);
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    std::ifstream lf(dir + "/launcher.log");
+    const std::string log((std::istreambuf_iterator<char>(lf)), std::istreambuf_iterator<char>());
+    std::ifstream af(dir + "/asked");
+    const std::string asked((std::istreambuf_iterator<char>(af)), std::istreambuf_iterator<char>());
+    std::printf("asks its own copy, %s:\n", c.name);
+    for (const char* what : {"games: btech", "updates itself", "--update --to", "counts: ", "said no"})
+      for (size_t a = 0; (a = log.find(what, a)) != std::string::npos; ++a) std::printf("    %s\n", log.substr(a, log.find('\n', a) - a).c_str());
+    EXPECT(has(asked, "--update --to btech-v0.2.0") == c.asked);
+    if (c.asked) {
+      EXPECT(has(log, c.own ? "btech: the launcher's copy updates itself (its status serves --update)" : "btech: the linked copy updates itself (its status serves --update)"));
+      EXPECT(!has(log, "counts: update btech") && !has(log, "games: btech now "));  // the game counts it; nothing installed by the launcher
+      EXPECT(asked.find("--update") == asked.rfind("--update"));  // asked once, no retry
+      if (c.own && !c.refuses) EXPECT(has(log, "games: btech: installed btech-v0.2.0 (github) at "));  // the record the game rewrote, read again
+    }
+    if (c.refuses) EXPECT(has(log, "The game said no.") && std::string(std::istreambuf_iterator<char>(std::ifstream(dir + "/ver").rdbuf()), {}) == "0.1.0");
+    if (!c.asked) EXPECT(!has(log, "updates itself"));
+  }
+  if (!check::failures) fs::remove_all(base, ec);
+}
+#endif
 
 // A picked folder for every game of the catalog, its seventh too (2026-11-28: a fixed table of six was read past its
 // end for Revenge Rebuild): an empty one is the game's, one marked for it is the game's, any other gets the game's
