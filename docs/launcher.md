@@ -27,6 +27,13 @@ keeps what makes it the BattleTech launcher, and builds it with the kit's
   launcher) and where each game's copies installed without the launcher
   are found (its Setups' AppIds, its older folder, its Mac bundle id).
 
+The update logic the games share is one copy in the kit's core (BT-95):
+the catalog reader (`rekit/catalog.h`), the releases list, the release tags
+and file names, the JSON reader, `sums_line`, the HTTPS address check and
+`swap_in`. The launcher's own judges (its self-update's and each game
+card's) stay in the module, built on those. A broken releases list now reads
+"Could not check for updates: the releases list is not JSON (<where>)".
+
 The module names no game, except on MechWarrior 3's and Pirate's Moon's
 older path (the first two places; the find and notes screens), which
 leaves it when b6 ends (BT-130). The build's names: `REKIT_LAUNCHER_VERSION`

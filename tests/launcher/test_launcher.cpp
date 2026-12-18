@@ -4710,7 +4710,7 @@ TEST(sdl_program_launcher_checks_for_updates) {
   };
   EXPECT(run("newer").rfind("MechWarrior 3 Rebuild 98.1.0 is out (this is ", 0) == 0);
   EXPECT(run("older").rfind("This is the newest MechWarrior 3 Rebuild (", 0) == 0);
-  EXPECT(run("broken").find("the releases list could not be read") != std::string::npos);
+  EXPECT(run("broken").find("Could not check for updates: the releases list is not JSON (") != std::string::npos);
   // Both homes (2026-11-22), the backup's list then GitHub's: the newest on either; one home down is fine.
   EXPECT(run("older|newer").rfind("MechWarrior 3 Rebuild 98.1.0 is out (this is ", 0) == 0);  // newest on GitHub only
   EXPECT(run("newer|older").rfind("MechWarrior 3 Rebuild 98.1.0 is out (this is ", 0) == 0);  // on the backup only

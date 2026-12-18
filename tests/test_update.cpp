@@ -81,7 +81,7 @@ TEST(update_says_what_it_found) {
   const u::Verdict offline = u::judge("v1.1.0", "", "could not resolve host");
   EXPECT(offline.kind == u::Verdict::kFailed && offline.words == "Could not check for updates: could not resolve host. Is this computer online?");
   const u::Verdict broken = u::judge("v1.1.0", "<html>", "");
-  EXPECT(broken.kind == u::Verdict::kFailed && broken.words.find("could not be read") != std::string::npos);
+  EXPECT(broken.kind == u::Verdict::kFailed && broken.words == "Could not check for updates: the releases list is not JSON (not JSON at byte 0).");
   const u::Verdict none = u::judge("v1.1.0", list({release("pm-v1.0.1"), release("v1.3.0", true)}), "");
   EXPECT(none.kind == u::Verdict::kFailed && none.words.find("no release") != std::string::npos);
 }
@@ -535,7 +535,7 @@ TEST(games_catalog_files_come_first) {
   EXPECT(pm.key == "pm" && pm.windows_setup == "Mech3-PM-Setup-v{version}.exe" && pm.file[2] == "Mech3-PM-v{version}-x86_64.AppImage");
   EXPECT(u::catalog_asset_names(pm, "pm-v1.4.3", P::kMac) == std::vector<std::string>({"Mech3-PM-v1.4.3-mac.dmg", "PM-Rebuild-pm-v1.4.3-mac.dmg"}));
   EXPECT(u::catalog_asset_names(pm, "pm-v1.4.3", P::kWindows) == std::vector<std::string>({"Mech3-PM-v1.4.3-win64.zip", "mw3pm-pm-v1.4.3-win64.zip"}));
-  EXPECT(u::catalog_file_name(pm.windows_setup, "pm-v1.4.3", pm.tag_prefix) == "Mech3-PM-Setup-v1.4.3.exe");
+  EXPECT(rekit::release_file_name(pm.windows_setup, "pm-v1.4.3") == "Mech3-PM-Setup-v1.4.3.exe");
   // A game with no `files`: its `assets` alone.
   EXPECT(u::catalog_asset_names(c.games[0], "v1.8.3", P::kLinux) == std::vector<std::string>({"MW3-alone-v1.8.3-x86_64.AppImage"}));
   // A release with the new names, the old, both, neither (a release made before 2.3.0, or one by a kit that names
@@ -549,7 +549,7 @@ TEST(games_catalog_files_come_first) {
   EXPECT(u::release_asset(fresh, names) && u::release_asset(fresh, names)->name == "Mech3-PM-v1.4.3-mac.dmg");
   EXPECT(!u::release_asset(release_with("pm-v1.4.3", {"Mech3-PM-v1.4.3-win64.zip"}), names));
   // {tag} in `files` as well, and every {version} filled; a name the same as the old one asked once.
-  EXPECT(u::catalog_file_name("A-{tag}-{version}-{version}.zip", "pm-v1.4.3", "pm-v") == "A-pm-v1.4.3-1.4.3-1.4.3.zip");
+  EXPECT(rekit::release_file_name("A-{tag}-{version}-{version}.zip", "pm-v1.4.3") == "A-pm-v1.4.3-1.4.3-1.4.3.zip");
   EXPECT(u::parse_catalog(catalog_with_pm_files("\"files\": {\"windows\": \"mw3pm-{tag}-win64.zip\", \"mac\": \"M-{tag}.dmg\", "
                                                 "\"linux\": \"L-{version}.AppImage\"}, "),
                           &c, &why));
