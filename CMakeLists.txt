@@ -5,7 +5,7 @@ if(WIN32)
 endif()
 
 # The BattleTech launcher on its own (docs/launcher-split.md, c2): no game code. Each game is its own program from
-# its own repo, asked through the setup kit's contract (extern/re-setup-kit); the launcher fetches and starts them.
+# its own repo, asked through the setup kit's contract (extern/re-kit); the launcher fetches and starts them.
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -73,15 +73,15 @@ else()
   set(LIBARCHIVE_LIB "")
   message(STATUS "libarchive not found: the kit reads folders, drives, .iso and .cue only")
 endif()
-# The shared setup kit (extern/re-setup-kit, a submodule; DESIGN.md there): the contract, the child runner, the
+# The shared setup kit (extern/re-kit, a submodule; DESIGN.md there): the contract, the child runner, the
 # pickers, the data folder, hashes and archives.
 set(REKIT_LIBARCHIVE_INCLUDE "${LIBARCHIVE_INCLUDE}" CACHE PATH "" FORCE)
 set(REKIT_LIBARCHIVE_LIB "${LIBARCHIVE_LIB}" CACHE FILEPATH "" FORCE)
-if(NOT EXISTS "${CMAKE_SOURCE_DIR}/extern/re-setup-kit/CMakeLists.txt")
-  message(FATAL_ERROR "extern/re-setup-kit is empty: run git submodule update --init")
+if(NOT EXISTS "${CMAKE_SOURCE_DIR}/extern/re-kit/CMakeLists.txt")
+  message(FATAL_ERROR "extern/re-kit is empty: run git submodule update --init")
 endif()
 set(REKIT_LAUNCHER ON CACHE BOOL "" FORCE)  # the launcher's code is the kit's module (rekit_launcher, BT-94)
-add_subdirectory(extern/re-setup-kit EXCLUDE_FROM_ALL)
+add_subdirectory(extern/re-kit EXCLUDE_FROM_ALL)
 if(WIN32 AND LIBARCHIVE_LIB MATCHES "\\.(a|lib)$")
   target_link_libraries(rekit PUBLIC bcrypt)  # a static libarchive's BCryptGenRandom
 endif()
@@ -139,7 +139,7 @@ if(NOT (UNIX AND NOT APPLE))
   target_sources(launchertests PRIVATE ${REKIT_LAUNCHER_DIR}/src/frontend/sdl/font_search.cpp)
 endif()
 # The kit's test keys (tests/test_keys.h, Monocypher's signer) sign the fixtures; never a real key.
-target_include_directories(launchertests PRIVATE tests extern/re-setup-kit/tests extern/re-setup-kit/third_party)
+target_include_directories(launchertests PRIVATE tests extern/re-kit/tests extern/re-kit/third_party)
 target_link_libraries(launchertests PRIVATE rekit_launcher SDL3_ttf::SDL3_ttf rekit_test_build)  # the kit's test build: never the real /Applications (rekit/test_build.h)
 target_compile_definitions(launchertests PRIVATE MW3_TEST_TMP_ROOT="${CMAKE_BINARY_DIR}"
                                                  MW3_LAUNCHER_BIN="$<TARGET_FILE:mw3launcher>"

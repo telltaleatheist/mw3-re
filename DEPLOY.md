@@ -14,7 +14,7 @@ hub, where the download is built), then copy it to the others.
 | [mech1-remake-re](https://github.com/telltaleatheist/mech1-remake-re) | MechWarrior 1 Remake: MechWarrior (1989)'s campaign on this engine | `mw1-vX.Y.Z` | MechWarrior 1 Remake (`MW1-Remake-...`) |
 | [mech1-re](https://github.com/telltaleatheist/mech1-re) | MechWarrior 1: Reverse Engineered (MW1 Rebuild), MechWarrior (1989) as our own C++ | its own | MW1 Rebuild |
 | [inception-re](https://github.com/telltaleatheist/inception-re) and [inception-remake-re](https://github.com/telltaleatheist/inception-remake-re) | BattleTech: The Crescent Hawk's Inception, rebuilt and remade | their own | their own |
-| [re-setup-kit](https://github.com/telltaleatheist/re-setup-kit) | The shared "find your game files" kit and the contract between the launcher and each game | none (pinned by commit) | nothing |
+| [re-kit](https://github.com/telltaleatheist/re-kit) | The shared "find your game files" kit and the contract between the launcher and each game | none (pinned by commit) | nothing |
 
 The hub's tags before v1.6.1 (v1.5.0 to v1.6.0) point at mech3-re's
 commits, from when the launcher was built there. From v1.6.1 the launcher is
@@ -29,7 +29,7 @@ mw3-re  (the original repo; the launcher and the download hub)
        └─ mech3-pm-re       a fork: the whole game with Pirate's Moon's changes in place
             └─ mech1-remake-re   a fork of Pirate's Moon: MW1's campaign on the same engine
 
-re-setup-kit  (a git submodule at extern/re-setup-kit in the hub and in each game repo)
+re-kit  (a git submodule at extern/re-kit in the hub and in each game repo)
 ```
 
 - **mw3-re is the base of all of them.** mech3-re was pushed with mw3-re's
@@ -276,4 +276,4 @@ approve.
 
 More detail: `docs/launcher.md` (the launcher, the setup kit's contract,
 updates, games on demand), `docs/launcher-split.md` (how the launcher left
-mech3-re) and re-setup-kit's `DESIGN.md`.
+mech3-re) and re-kit's `DESIGN.md`.

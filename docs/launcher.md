@@ -8,7 +8,7 @@ the mockups were handed over in the outbox (launcher-sketch).
 ## Where the code lives (BT-94, 2026-12-18)
 
 The launcher's code is the setup kit's `rekit_launcher` module
-(`extern/re-setup-kit/launcher/`: `src/frontend/sdl`, `src/platform`,
+(`extern/re-kit/launcher/`: `src/frontend/sdl`, `src/platform`,
 `src/upgrades/update`, and RmlUi in the kit's `third_party/rmlui`); the
 paths in these docs (`src/frontend/sdl/...`) are inside it. This repo
 keeps what makes it the BattleTech launcher, and builds it with the kit's
@@ -860,7 +860,7 @@ where to look, each trusted for what it holds:
   then taken on the next fetch. With no signed cache (a first start), every
   address is waited for. Each address is logged in the order above. The
   start says them: `catalog: asked at ...`.
-- **Signatures.** Ed25519 (Monocypher 4.0.2, in re-setup-kit: `rekit/sign.h`;
+- **Signatures.** Ed25519 (Monocypher 4.0.2, in re-kit: `rekit/sign.h`;
   the launcher uses the kit's copy). A signature is a detached `<file>.sig`,
   one line of 128 hex digits per key, each over the whole file; several
   lines let the old key and the next both sign while keys move. A fetched
@@ -1063,7 +1063,7 @@ into the launcher's folder, which then plays; the player's own install is
 never written to (the launcher only writes folders it made). The log:
 "games: pm: linked pm-v1.2.6 at <program>".
 
-From 2.3.0 (re-setup-kit's `--update`, G3, 2026-11-28), a linked copy whose
+From 2.3.0 (re-kit's `--update`, G3, 2026-11-28), a linked copy whose
 status says `"update": 1` updates itself in place instead, so a Setup's
 install or a copy the player unpacked stays where it is
 (`sdlfe::games::ask_update`). The launcher starts `<program> --update --to
@@ -1582,14 +1582,14 @@ up.
   taken: "kept from the programs it starts (the AppImage's): ...". Test:
   `sdl_program_launcher_keeps_the_appimage_from_its_games` (a stand-in writes each call's environment).
 - Every program the launcher starts is told so (2026-11-28): `RE_LAUNCHER` is set in SDL's environment at its start,
-  to the launcher's version. re-setup-kit and the games read it as non-empty: no start-up update check or prompt of
+  to the launcher's version. re-kit and the games read it as non-empty: no start-up update check or prompt of
   the game's own, no setup hint, the original files left to the launcher. No launcher before 2.3.0 set it, so the games
   it started ran their own check and could show their own update prompt. And `MW3_LAUNCHER_WATCHES` is set ("1")
   only for a game run from this AppImage's own mount, the one case where the launcher shows the crash box; otherwise
   it is unset. FIX (bug): it was set to "", which the games read as set (`getenv` non-null), so a game run from its
   own folder crashed with no box from either program. Test: `sdl_program_launcher_tells_its_games_it_started_them`.
 - A game's update, said to it (2026-11-29, launcher 2.3.1): a game this launcher installed is started with
-  `RE_UPDATE_AVAILABLE=<full tag>` when this run's check found a newer release of it (its card's UPDATE). re-setup-kit's
+  `RE_UPDATE_AVAILABLE=<full tag>` when this run's check found a newer release of it (its card's UPDATE). re-kit's
   in-game corner then shows UPDATE AVAILABLE and sends the player back here (the kit takes it only under `RE_LAUNCHER`,
   only for that game's own tag prefix, only when newer). Nothing is given for a game that is up to date, whose check
   failed or has not answered yet, one beside the launcher (not its to update), or one with no release tag. A value
@@ -1597,7 +1597,7 @@ up.
   start: `RE_UPDATE_AVAILABLE=<tag> for its start`. Test: `sdl_program_launcher_tells_a_game_its_update` (an
   installed Inception, newer and current; breaks caught: the tag given whatever the check found, the inherited value
   kept).
-- On Windows, a code page other than UTF-8 is said once at the start (re-setup-kit's `code_page_note()`: Windows
+- On Windows, a code page other than UTF-8 is said once at the start (re-kit's `code_page_note()`: Windows
   before 10 version 1903 ignores the manifest's UTF-8 setting, and a folder or file name outside the code page, such
   as the user's own name, will not work). Nothing is logged on UTF-8 or off Windows.
 - A kit game's output (2026-11-28): its stdout and stderr go to `<key>-output.log` in the launcher's data folder
@@ -1741,7 +1741,7 @@ anything is opened or made (2026-11-11: a package check wants all three programs
 
 ## The setup kit's contract (2026-11-21, branch setup-kit)
 
-The shared setup kit (github.com/telltaleatheist/re-setup-kit, `extern/re-setup-kit`)
+The shared setup kit (github.com/telltaleatheist/re-kit, `extern/re-kit`)
 lets each game answer the launcher on its own, so the launcher need not carry
 each game's recipe (DESIGN.md there).
 
@@ -1756,11 +1756,11 @@ released games' kits:
 |---|---|---|
 | `--describe`, `--search`, `--look`, `--install [--folder]` | `setup` >= 1 | kit before 88411ce (mech3-re 1.3.6, pm-v1.2.8 and earlier, mw1 1.1.1 and earlier, chi 0.1.0): they say no `setup` |
 | `--copies`, `--add`, `--first-run` | `setup` >= 1 and `play` >= 1 (both came with 78e1a76) | kit 2f0feb1: mech3-re 1.4.0 to 1.5.2, pm-v1.2.9 and 1.2.10 |
-| `--shared [--folder]` | `setup` >= 2 (`kServedShared`, re-setup-kit dev2/served-shared) | every release to 2026-11-28 |
+| `--shared [--folder]` | `setup` >= 2 (`kServedShared`, re-kit dev2/served-shared) | every release to 2026-11-28 |
 | `--update` (G3) | `update` >= 1 | every release to 2026-11-28 |
 
 A game too old for a verb gets the older path (its own setup screen, "update it
-to set up its game files", or straight to the download). From re-setup-kit
+to set up its game files", or straight to the download). From re-kit
 dev2/served-shared on, a game answers any `--setup --<verb>` it does not know
 "not a setup this game answers" (exit 2) instead of opening its screen, so a
 later verb fails safe on it; the rule stays for the games released before.
@@ -2735,7 +2735,7 @@ follows (decided 2026-11-26). Only the progress and the usual CANCEL show.
   (`original: <url>: <why>`), deleted and the next source tried.
 - **A slow source left for the next** (2.3.1, 2026-11-29). While a later
   source is listed, one that is too slow or would take too long is left
-  (`sdlfe::games::fetch_sources`, re-setup-kit's `rekit/slow_watch.h`, the
+  (`sdlfe::games::fetch_sources`, re-kit's `rekit/slow_watch.h`, the
   rule a game's own download uses). After `download_switch_after_seconds`
   (60), its speed over the last `download_switch_window_seconds` (30) under
   `download_switch_bytes_per_second` (256 KB/s), or at that speed past
@@ -2762,7 +2762,7 @@ follows (decided 2026-11-26). Only the progress and the usual CANCEL show.
     finds your own copy." (2.3.0; the card's button opens the files screen
     with RETRY first).
 - **A game run on its own** offers the same download from its find screen
-  when its recipe names a catalog (re-setup-kit DESIGN.md, Original files).
+  when its recipe names a catalog (re-kit DESIGN.md, Original files).
 - Checked: `sdl_program_launcher_gets_a_games_original_files`. A stand-in
   game's release is served by file://. Its status lacks files until its
   setup is handed a file. The cases are a good source, a wrong sum, a cut
@@ -2798,7 +2798,7 @@ says `missing`, whose setup is served and whose catalog lists a source
 - **Who pulls** (agreed with the Remake's side): started by the launcher
   (`RE_LAUNCHER`, non-empty) a game leaves its files to the launcher, which pulls at
   DOWNLOAD, UPDATE, link and start; started alone, the game's own setup
-  offers the download (re-setup-kit, Original files).
+  offers the download (re-kit, Original files).
 - **The files screen** offers DOWNLOAD THE GAME FILES first (`kGetOriginal`,
   the catalog's note and size under it) while the game's files are missing
   and a source is listed; after a failure it says RETRY THE DOWNLOAD and
@@ -2807,7 +2807,7 @@ says `missing`, whose setup is served and whose catalog lists a source
 ### Original files shared (2.3.0, 2026-11-28)
 
 Before anything is downloaded, `get_original` asks the game
-`--setup --shared [--folder <L>]` (re-setup-kit, served like `--install`,
+`--setup --shared [--folder <L>]` (re-kit, served like `--install`,
 its progress lines then done). The launcher has no game's file list, so
 the game itself copies another family game's install made from the same
 source, checked file by file: ok, with `where`, means set up and nothing

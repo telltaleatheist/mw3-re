@@ -11,7 +11,7 @@
 #        tools/deps/build_deps.sh mac built (build-deps/mac/prefix), not Homebrew's
 #
 # Signing (2026-11-26: releases are Developer ID signed and notarized from 1.7.0) is the setup kit's
-# (extern/re-setup-kit/tools/macos/sign_notarize.sh, its header and README), from the environment, so no name or
+# (extern/re-kit/tools/macos/sign_notarize.sh, its header and README), from the environment, so no name or
 # team is ever in the repo:
 #   RE_SIGN_IDENTITY    the keychain's "Developer ID Application: ..." identity (its name or SHA-1): every Mach-O,
 #                       the app and the DMG signed with it, the hardened runtime and a secure timestamp. Unset: ad
@@ -28,7 +28,7 @@
 #      build-mac/dist/BattleTech-Launcher-<git describe>-mac.dmg
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-SIGNER=extern/re-setup-kit/tools/macos/sign_notarize.sh
+SIGNER=extern/re-kit/tools/macos/sign_notarize.sh
 DEPS=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -233,12 +233,12 @@ if [ -f LICENSE ]; then cp LICENSE "$APP/Contents/Resources/LICENSE.txt"; fi
 mkdir -p "$APP/Contents/Resources/licenses/saira-condensed"
 cp assets/launcher/font-OFL.txt "$APP/Contents/Resources/licenses/saira-condensed/OFL.txt"
 mkdir -p "$APP/Contents/Resources/licenses/rmlui"
-cp extern/re-setup-kit/third_party/rmlui/LICENSE.txt "$APP/Contents/Resources/licenses/rmlui/"
-cp extern/re-setup-kit/third_party/rmlui/Include/RmlUi/Core/Containers/LICENSE.txt "$APP/Contents/Resources/licenses/rmlui/LICENSE-containers.txt"
+cp extern/re-kit/third_party/rmlui/LICENSE.txt "$APP/Contents/Resources/licenses/rmlui/"
+cp extern/re-kit/third_party/rmlui/Include/RmlUi/Core/Containers/LICENSE.txt "$APP/Contents/Resources/licenses/rmlui/LICENSE-containers.txt"
 mkdir -p "$APP/Contents/Resources/licenses/miniz"
-cp extern/re-setup-kit/third_party/miniz/LICENSE "$APP/Contents/Resources/licenses/miniz/"
+cp extern/re-kit/third_party/miniz/LICENSE "$APP/Contents/Resources/licenses/miniz/"
 mkdir -p "$APP/Contents/Resources/licenses/monocypher"
-cp extern/re-setup-kit/third_party/monocypher/LICENCE.md "$APP/Contents/Resources/licenses/monocypher/"
+cp extern/re-kit/third_party/monocypher/LICENCE.md "$APP/Contents/Resources/licenses/monocypher/"
 cp tools/macos/THIRD-PARTY.txt "$APP/Contents/Resources/THIRD-PARTY.txt"
 # libarchive, zlib, liblzma and FreeType: linked in with --deps (build_deps.sh
 # keeps their licences in the prefix); Homebrew's are dylibs, their licences

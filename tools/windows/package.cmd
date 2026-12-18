@@ -78,12 +78,12 @@ for /d %%d in ("%DIST%\licenses\*") do dir /b /a-d "%%d" >nul 2>nul || echo Warn
 mkdir "%DIST%\licenses\saira-condensed"
 copy /y assets\launcher\font-OFL.txt "%DIST%\licenses\saira-condensed\OFL.txt" >nul || exit /b 1
 mkdir "%DIST%\licenses\rmlui"
-copy /y extern\re-setup-kit\third_party\rmlui\LICENSE.txt "%DIST%\licenses\rmlui\" >nul || exit /b 1
-copy /y extern\re-setup-kit\third_party\rmlui\Include\RmlUi\Core\Containers\LICENSE.txt "%DIST%\licenses\rmlui\LICENSE-containers.txt" >nul || exit /b 1
+copy /y extern\re-kit\third_party\rmlui\LICENSE.txt "%DIST%\licenses\rmlui\" >nul || exit /b 1
+copy /y extern\re-kit\third_party\rmlui\Include\RmlUi\Core\Containers\LICENSE.txt "%DIST%\licenses\rmlui\LICENSE-containers.txt" >nul || exit /b 1
 mkdir "%DIST%\licenses\miniz"
-copy /y extern\re-setup-kit\third_party\miniz\LICENSE "%DIST%\licenses\miniz\" >nul || exit /b 1
+copy /y extern\re-kit\third_party\miniz\LICENSE "%DIST%\licenses\miniz\" >nul || exit /b 1
 mkdir "%DIST%\licenses\monocypher"
-copy /y extern\re-setup-kit\third_party\monocypher\LICENCE.md "%DIST%\licenses\monocypher\" >nul || exit /b 1
+copy /y extern\re-kit\third_party\monocypher\LICENCE.md "%DIST%\licenses\monocypher\" >nul || exit /b 1
 
 rem Every DLL the launcher loads is in the folder or part of Windows; no game file or game program is.
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\windows\check_dist.ps1 "%DIST%" || exit /b 1

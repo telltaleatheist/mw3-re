@@ -35,7 +35,7 @@ if [ -e "$dir" ]; then
 fi
 git worktree prune
 git worktree add --detach "$dir" "$REF" >/dev/null
-# extern/re-setup-kit; a checkout whose .git/config points it at a local clone (the kit's developers) is allowed
+# extern/re-kit; a checkout whose .git/config points it at a local clone (the kit's developers) is allowed
 # that clone (git refuses the file transport for submodules by default).
 git -C "$dir" -c protocol.file.allow=always submodule update --init --quiet
 # The deps the package scripts read from the checkout (build_deps.sh's), linked in.

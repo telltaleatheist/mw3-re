@@ -53,7 +53,7 @@ one is the front door.
 | MechWarrior 3 | [mech3-re](https://github.com/telltaleatheist/mech3-re) | [MechWarrior 3 alone](https://github.com/telltaleatheist/mech3-re/releases) |
 | Pirate's Moon | [mech3-pm-re](https://github.com/telltaleatheist/mech3-pm-re) | [Pirate's Moon alone](https://github.com/telltaleatheist/mech3-pm-re/releases) |
 | MechWarrior 1 Remake | [mech1-remake-re](https://github.com/telltaleatheist/mech1-remake-re) | [its releases](https://github.com/telltaleatheist/mech1-remake-re/releases) |
-| The shared "find your game files" setup | [re-setup-kit](https://github.com/telltaleatheist/re-setup-kit) | (a library the games build in) |
+| The shared "find your game files" setup | [re-kit](https://github.com/telltaleatheist/re-kit) | (a library the games build in) |
 | MechWarrior 1: Reverse Engineered: MechWarrior (1989) rebuilt as C++ | [mech1-re](https://github.com/telltaleatheist/mech1-re) | [its releases](https://github.com/telltaleatheist/mech1-re/releases) |
 | BattleTech: The Crescent Hawk's Inception rebuilt | [inception-re](https://github.com/telltaleatheist/inception-re) | [its releases](https://github.com/telltaleatheist/inception-re/releases) |
 | Inception Remake | [inception-remake-re](https://github.com/telltaleatheist/inception-remake-re) | not released yet |

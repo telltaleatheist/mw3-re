@@ -4,7 +4,7 @@ The aim: the BattleTech launcher lives on mw3-re's main (the hub), built from
 its own code. Each game works on its own: MechWarrior 3, Pirate's Moon, the
 MW1 Remake, MW1 Rebuild and Inception's two. MW1 Rebuild and Inception already
 work that way: their own setup finds the player's files and answers through
-re-setup-kit's contract (`rekit/status.h`, `rekit/sdl/setup_serve.h`;
+re-kit's contract (`rekit/status.h`, `rekit/sdl/setup_serve.h`;
 launcher.md, The setup kit's contract). MW3 and Pirate's Moon do not. The
 launcher sets them up itself with MW3's code, so `mw3launcher` links `mw3core`.
 
@@ -19,7 +19,7 @@ The order, each step shippable on its own:
 - **(d)** The old copy comes out of mech3-re.
 
 This is a survey and a plan. It was surveyed on mech3-re main at fbe9dcfd8.
-Done since: a1 (re-setup-kit main 78e1a76) and a2 (mech3-re branch
+Done since: a1 (re-kit main 78e1a76) and a2 (mech3-re branch
 mac5/mw3-recipe). The decisions of 2026-11-25 are in Decided, at the end.
 
 ## 1. Where the launcher reaches into game code
@@ -46,7 +46,7 @@ and mw3pm a setup screen of their own (section 3, d1).
 ### What each piece is for, and where it goes
 
 "Game" means the game's program, answering through the contract. "Kit" means
-re-setup-kit, as a general optional piece that names no game. "Own" means a
+re-kit, as a general optional piece that names no game. "Own" means a
 small copy that is the launcher's own.
 
 **MW3's and Pirate's Moon's setup recipe: to the game.**

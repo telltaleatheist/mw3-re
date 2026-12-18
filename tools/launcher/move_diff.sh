@@ -1,10 +1,10 @@
 #!/bin/sh
-# BT-94: each launcher file the hub had at <commit> beside its copy in the setup kit (extern/re-setup-kit/launcher, or
+# BT-94: each launcher file the hub had at <commit> beside its copy in the setup kit (extern/re-kit/launcher, or
 # <kit dir>): identical, or how many lines differ. -v prints the differences.
 #   tools/launcher/move_diff.sh [-v] <commit> [<kit dir>]
 set -e
 v=; [ "$1" = -v ] && { v=1; shift; }
-C=${1:?usage: move_diff.sh [-v] <commit> [<kit dir>]}; K=${2:-extern/re-setup-kit}
+C=${1:?usage: move_diff.sh [-v] <commit> [<kit dir>]}; K=${2:-extern/re-kit}
 same=0; diff=0; gone=0
 for f in $(git ls-tree -r --name-only "$C" -- src/frontend src/platform src/upgrades/update third_party/rmlui); do
   case $f in src/upgrades/update/games.json) continue;; third_party/*) k=$K/$f;; *) k=$K/launcher/$f;; esac

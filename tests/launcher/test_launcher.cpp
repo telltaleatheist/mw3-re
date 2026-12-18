@@ -1440,7 +1440,7 @@ TEST(sdl_program_launcher_keeps_the_appimage_from_its_games) {
 }
 
 
-// Every program the launcher starts is told so (RE_LAUNCHER, non-empty: re-setup-kit's games then leave updates and
+// Every program the launcher starts is told so (RE_LAUNCHER, non-empty: re-kit's games then leave updates and
 // the setup hint to the launcher; 2026-11-28, no launcher had set it), its --status as well as its start; and a game
 // run from its own folder (not this AppImage's mount) gets no MW3_LAUNCHER_WATCHES at all: the games read the name
 // alone, and the "" it was given turned their own crash box off while the launcher showed none.
@@ -1598,7 +1598,7 @@ TEST(sdl_program_launcher_splits_play_with_its_update) {
   EXPECT(line.find("MECHWARRIOR 3 UPDATE") == std::string::npos);
 }
 
-// RE_UPDATE_AVAILABLE (2026-11-29, re-setup-kit's game_menu.h): a game the launcher installed is started with the
+// RE_UPDATE_AVAILABLE (2026-11-29, re-kit's game_menu.h): a game the launcher installed is started with the
 // full tag of the newer release this run found for it (its card's UPDATE), and nothing when it is up to date. One
 // given to the launcher itself never reaches a game, MechWarrior 3 beside it (not its to update) included. Inception
 // as the game (a kit game installed in the family folder), pressed once its check has answered.
@@ -1972,7 +1972,7 @@ TEST(sdl_program_launcher_takes_a_fetched_catalog) {
   if (!check::failures) fs::remove_all(dir, ec);
 }
 
-// A kit game that serves its setup (its status says `"setup": 1`; re-setup-kit's rekit/sdl/setup_serve.h) has its game
+// A kit game that serves its setup (its status says `"setup": 1`; re-kit's rekit/sdl/setup_serve.h) has its game
 // files found and copied in on the launcher's own screens; its own setup window never opens. A stand-in answers.
 TEST(sdl_program_launcher_sets_a_kit_game_up) {
   namespace fs = std::filesystem;
@@ -6008,7 +6008,7 @@ TEST(launcher_download_resumes_after_a_dropped_connection) {
 #endif
 
 #if !defined(_WIN32)
-// A game's original files from the next source when this one is too slow or would take too long (2.3.1, re-setup-kit's
+// A game's original files from the next source when this one is too slow or would take too long (2.3.1, re-kit's
 // rekit/slow_watch.h, the launcher's download_switch_* settings): a stand-in server on this computer sends /slow at
 // about 20 KB/s and /fast at once. Slow first then fast: left after the grace, its part removed, the fast one taken;
 // the same by the time rule alone; a slow source that is the last one is never left (it ends whole).
@@ -6930,7 +6930,7 @@ TEST(sdl_games_reads_a_status_among_other_text) {
 #endif
 
 #if !defined(_WIN32)
-// A linked copy updated by the game itself (re-setup-kit's --update, G3, 2026-11-28): the launcher passes the tag and
+// A linked copy updated by the game itself (re-kit's --update, G3, 2026-11-28): the launcher passes the tag and
 // follows the lines (a log line among them passed over); done in place, refused (the game's words), cancelled (a
 // "cancel" line on its stdin); handed over: the helper's script waited for, never the program started meanwhile,
 // then its --status once (the tag's version, or update_failed's words); a script whose folder is gone counts as
@@ -7297,7 +7297,7 @@ TEST(sdl_games_names_every_games_folder) {
 }
 
 #if !defined(_WIN32)
-// A copy in the family folder found and linked (2026-11-28, re-setup-kit's family root): <root>/<Game>, marked as the
+// A copy in the family folder found and linked (2026-11-28, re-kit's family root): <root>/<Game>, marked as the
 // game's, its program directly in it; in the recorded root (battletech-root.txt) as well as the default one; a folder by
 // that name without the game's mark is not taken. Only when the computer's own places are read (system).
 TEST(sdl_games_finds_a_copy_in_the_family_folder) {
@@ -7444,7 +7444,7 @@ TEST(launcher_settings_shipped_file_is_the_table) {
   EXPECT(st::get(st::kCatalogEveryHours) == 4 && st::get(st::kReleasesCount) == 20 && st::get(st::kUpdateCount) == 40 &&
          st::get(st::kSlowBytesPerSecond) == 1024 && st::get(st::kWindowWidth) == 1280 && st::get(st::kWindowHeight) == 720 &&
          st::get(st::kSetupShare) == 0.15 && sdlfe::job::Job::stall() == 10);
-  // The slow-source switch: re-setup-kit's names and defaults (rekit/settings.h), so a game's download and ours agree.
+  // The slow-source switch: re-kit's names and defaults (rekit/settings.h), so a game's download and ours agree.
   EXPECT(st::get(st::kSwitchAfterSeconds) == 60 && st::get(st::kSwitchWindowSeconds) == 30 && st::get(st::kSwitchBytesPerSecond) == 262144 &&
          st::get(st::kSwitchMaxSeconds) == 1200);
 }
