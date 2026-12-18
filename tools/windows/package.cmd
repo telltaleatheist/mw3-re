@@ -18,7 +18,7 @@ rem FreeType 2.13.2 draws TTF text a few pixels apart, docs/deps.md).
 if not exist deps\ttf\cmake\SDL3_ttfConfig.cmake (echo No deps\ttf: run tools\windows\build_deps_ttf.cmd first. & exit /b 1)
 if not exist deps\ttf\share\licenses\freetype-2.14.3\FTL.TXT (echo deps\ttf has no licences: run tools\windows\build_deps_ttf.cmd again. & exit /b 1)
 set SDL3_ttf_DIR=%CD%\deps\ttf\cmake
-rem The same FreeType for the launcher's RmlUi (linked in, third_party/rmlui).
+rem The same FreeType for the launcher's RmlUi (linked in, the setup kit's third_party/rmlui).
 set Freetype_ROOT=%CD%\deps\ttf
 rem The setup kit's archives: a package always reads them.
 if not exist deps\archive\lib\archive.lib (echo No deps\archive: run tools\windows\build_deps_archive.cmd first. & exit /b 1)
@@ -80,8 +80,8 @@ for /d %%d in ("%DIST%\licenses\*") do dir /b /a-d "%%d" >nul 2>nul || echo Warn
 mkdir "%DIST%\licenses\saira-condensed"
 copy /y assets\launcher\font-OFL.txt "%DIST%\licenses\saira-condensed\OFL.txt" >nul || exit /b 1
 mkdir "%DIST%\licenses\rmlui"
-copy /y third_party\rmlui\LICENSE.txt "%DIST%\licenses\rmlui\" >nul || exit /b 1
-copy /y third_party\rmlui\Include\RmlUi\Core\Containers\LICENSE.txt "%DIST%\licenses\rmlui\LICENSE-containers.txt" >nul || exit /b 1
+copy /y extern\re-setup-kit\third_party\rmlui\LICENSE.txt "%DIST%\licenses\rmlui\" >nul || exit /b 1
+copy /y extern\re-setup-kit\third_party\rmlui\Include\RmlUi\Core\Containers\LICENSE.txt "%DIST%\licenses\rmlui\LICENSE-containers.txt" >nul || exit /b 1
 mkdir "%DIST%\licenses\miniz"
 copy /y extern\re-setup-kit\third_party\miniz\LICENSE "%DIST%\licenses\miniz\" >nul || exit /b 1
 mkdir "%DIST%\licenses\monocypher"

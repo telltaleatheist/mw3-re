@@ -315,16 +315,15 @@ std::string game_release(const std::string& tag, const std::vector<std::string>&
 }  // namespace
 
 TEST(games_tags_and_files) {
-  using G = u::Game;
-  EXPECT(u::game_tag(G::kMw3, "v1.2.4") && !u::game_tag(G::kMw3, "pm-v1.2.3") && !u::game_tag(G::kMw3, "v1.2.4-rc1"));
-  EXPECT(u::game_tag(G::kPm, "pm-v1.2.3") && !u::game_tag(G::kPm, "v1.2.3") && !u::game_tag(G::kPm, "mw1-v1.0.6"));
-  EXPECT(u::game_tag(G::kMw1, "mw1-v1.0.7") && !u::game_tag(G::kMw1, "mw1-v1.0"));
+  EXPECT(u::game_tag(u::game_at(0), "v1.2.4") && !u::game_tag(u::game_at(0), "pm-v1.2.3") && !u::game_tag(u::game_at(0), "v1.2.4-rc1"));
+  EXPECT(u::game_tag(u::game_at(1), "pm-v1.2.3") && !u::game_tag(u::game_at(1), "v1.2.3") && !u::game_tag(u::game_at(1), "mw1-v1.0.6"));
+  EXPECT(u::game_tag(u::game_at(2), "mw1-v1.0.7") && !u::game_tag(u::game_at(2), "mw1-v1.0"));
   // The names the packaging gave them up to 2026-11-28 (docs/release.md); Windows' zip, never its Setup. The
   // catalog's `assets`, always the last name asked (a catalog's `files` come first).
-  EXPECT(u::game_asset_names(G::kMw3, "v1.2.4", u::Platform::kWindows).back() == "MW3-alone-v1.2.4-win64.zip");
-  EXPECT(u::game_asset_names(G::kPm, "pm-v1.2.3", u::Platform::kWindows).back() == "mw3pm-pm-v1.2.3-win64.zip");
-  EXPECT(u::game_asset_names(G::kPm, "pm-v1.2.3", u::Platform::kMac).back() == "PM-Rebuild-pm-v1.2.3-mac.dmg");
-  EXPECT(u::game_asset_names(G::kMw1, "mw1-v1.0.7", u::Platform::kLinux).back() == "MW1-Remake-mw1-v1.0.7-x86_64.AppImage");
+  EXPECT(u::game_asset_names(u::game_at(0), "v1.2.4", u::Platform::kWindows).back() == "MW3-alone-v1.2.4-win64.zip");
+  EXPECT(u::game_asset_names(u::game_at(1), "pm-v1.2.3", u::Platform::kWindows).back() == "mw3pm-pm-v1.2.3-win64.zip");
+  EXPECT(u::game_asset_names(u::game_at(1), "pm-v1.2.3", u::Platform::kMac).back() == "PM-Rebuild-pm-v1.2.3-mac.dmg");
+  EXPECT(u::game_asset_names(u::game_at(2), "mw1-v1.0.7", u::Platform::kLinux).back() == "MW1-Remake-mw1-v1.0.7-x86_64.AppImage");
   EXPECT(u::game_version("pm-v1.2.3") == "1.2.3" && u::game_version("v1.2.4") == "1.2.4");
   // MW1's prefix has a digit of its own (found on the PC: "1-v1.0.7", and every mw1 tag compared equal).
   EXPECT(u::game_version("mw1-v1.0.7") == "1.0.7" && u::compare_game("mw1-v1.0.7", "mw1-v1.0.6") > 0 &&
@@ -333,55 +332,53 @@ TEST(games_tags_and_files) {
 }
 
 TEST(games_newest_for_the_platform) {
-  using G = u::Game;
   // PM's repo: a newer release without the Mac's file, a draft, and the hub-style combined files are passed over.
   const std::string json = list({game_release("pm-v1.2.4", {"mw3pm-pm-v1.2.4-win64.zip", "SHA256SUMS"}),
                                  game_release("pm-v1.2.5", {"PM-Rebuild-pm-v1.2.5-mac.dmg"}, true),
                                  game_release("pm-v1.2.3", {"PM-Rebuild-pm-v1.2.3-mac.dmg", "mw3pm-pm-v1.2.3-win64.zip", "SHA256SUMS"}),
                                  game_release("v1.2.4", {"MW3-Rebuild-v1.2.4-mac.dmg"})});
-  u::GameCheck c = u::judge_game(G::kPm, "", {{json, ""}}, u::Platform::kMac);
+  u::GameCheck c = u::judge_game(u::game_at(1), "", {{json, ""}}, u::Platform::kMac);
   EXPECT(c.kind == u::GameCheck::kNewer && c.release.tag == "pm-v1.2.3" && c.asset() && c.asset()->name == "PM-Rebuild-pm-v1.2.3-mac.dmg");
   std::printf("  %s\n", c.words.c_str());
-  c = u::judge_game(G::kPm, "", {{json, ""}}, u::Platform::kWindows);
+  c = u::judge_game(u::game_at(1), "", {{json, ""}}, u::Platform::kWindows);
   EXPECT(c.kind == u::GameCheck::kNewer && c.release.tag == "pm-v1.2.4");
-  EXPECT(u::judge_game(G::kPm, "pm-v1.2.3", {{json, ""}}, u::Platform::kMac).kind == u::GameCheck::kUpToDate);
-  EXPECT(u::judge_game(G::kPm, "pm-v1.2.2", {{json, ""}}, u::Platform::kMac).kind == u::GameCheck::kNewer);
-  EXPECT(u::judge_game(G::kPm, "pm-v1.2.4", {{json, ""}}, u::Platform::kMac).kind == u::GameCheck::kUpToDate);  // a newer one from a file
-  EXPECT(u::judge_game(G::kMw1, "", {{json, ""}}, u::Platform::kMac).kind == u::GameCheck::kNoRelease);
+  EXPECT(u::judge_game(u::game_at(1), "pm-v1.2.3", {{json, ""}}, u::Platform::kMac).kind == u::GameCheck::kUpToDate);
+  EXPECT(u::judge_game(u::game_at(1), "pm-v1.2.2", {{json, ""}}, u::Platform::kMac).kind == u::GameCheck::kNewer);
+  EXPECT(u::judge_game(u::game_at(1), "pm-v1.2.4", {{json, ""}}, u::Platform::kMac).kind == u::GameCheck::kUpToDate);  // a newer one from a file
+  EXPECT(u::judge_game(u::game_at(2), "", {{json, ""}}, u::Platform::kMac).kind == u::GameCheck::kNoRelease);
   const std::string mw1 = list({game_release("mw1-v1.0.6", {"MW1-Remake-mw1-v1.0.6-mac.dmg"}),
                                 game_release("mw1-v1.0.7", {"MW1-Remake-mw1-v1.0.7-mac.dmg"})});
-  const u::GameCheck m = u::judge_game(G::kMw1, "mw1-v1.0.6", {{mw1, ""}}, u::Platform::kMac);
+  const u::GameCheck m = u::judge_game(u::game_at(2), "mw1-v1.0.6", {{mw1, ""}}, u::Platform::kMac);
   EXPECT(m.kind == u::GameCheck::kNewer && m.release.tag == "mw1-v1.0.7");
   std::printf("  %s\n", m.words.c_str());
-  EXPECT(u::judge_game(G::kMw1, "mw1-v1.0.7", {{mw1, ""}}, u::Platform::kMac).kind == u::GameCheck::kUpToDate);
-  const u::GameCheck off = u::judge_game(G::kMw3, "v1.2.4", {{"", "Could not resolve host"}}, u::Platform::kMac);
+  EXPECT(u::judge_game(u::game_at(2), "mw1-v1.0.7", {{mw1, ""}}, u::Platform::kMac).kind == u::GameCheck::kUpToDate);
+  const u::GameCheck off = u::judge_game(u::game_at(0), "v1.2.4", {{"", "Could not resolve host"}}, u::Platform::kMac);
   EXPECT(off.kind == u::GameCheck::kFailed && off.words.find("Could not resolve host") != std::string::npos);
-  EXPECT(u::judge_game(G::kMw3, "", {{"<html>", ""}}, u::Platform::kMac).kind == u::GameCheck::kFailed);
+  EXPECT(u::judge_game(u::game_at(0), "", {{"<html>", ""}}, u::Platform::kMac).kind == u::GameCheck::kFailed);
 }
 
 // A game's repo in both homes (2026-11-22): the newest on either, one home down fine, GitHub's file first.
 TEST(games_read_both_homes) {
-  using G = u::Game;
   const std::string gh = list({game_release("pm-v1.2.3", {"PM-Rebuild-pm-v1.2.3-mac.dmg", "SHA256SUMS"})});
   const std::string newer = list({game_release("pm-v1.2.4", {"PM-Rebuild-pm-v1.2.4-mac.dmg", "SHA256SUMS"}),
                                   game_release("pm-v1.2.3", {"PM-Rebuild-pm-v1.2.3-mac.dmg", "SHA256SUMS"})});
   const auto backup = [](const std::string& json) { return u::Answer{on_backup(json), "", false}; };
   const auto github = [](const std::string& json) { return u::Answer{json, "", true}; };
   // The same on both: GitHub's file, the backup's behind it.
-  u::GameCheck c = u::judge_game(G::kPm, "", {backup(gh), github(gh)}, u::Platform::kMac);
+  u::GameCheck c = u::judge_game(u::game_at(1), "", {backup(gh), github(gh)}, u::Platform::kMac);
   EXPECT(c.kind == u::GameCheck::kNewer && c.asset() && c.asset()->url == "https://github.com/x/PM-Rebuild-pm-v1.2.3-mac.dmg");
   EXPECT(c.release.other_homes.size() == 1 && c.release.other_homes[0][0].url == "https://git.owenmorgan.com/x/PM-Rebuild-pm-v1.2.3-mac.dmg");
   // Newer on the backup only, then on GitHub only.
-  c = u::judge_game(G::kPm, "pm-v1.2.3", {backup(newer), github(gh)}, u::Platform::kMac);
+  c = u::judge_game(u::game_at(1), "pm-v1.2.3", {backup(newer), github(gh)}, u::Platform::kMac);
   std::printf("  %s\n", c.words.c_str());
   EXPECT(c.kind == u::GameCheck::kNewer && c.release.tag == "pm-v1.2.4" && c.asset()->url.rfind("https://git.owenmorgan.com/", 0) == 0);
-  c = u::judge_game(G::kPm, "pm-v1.2.3", {backup(gh), github(newer)}, u::Platform::kMac);
+  c = u::judge_game(u::game_at(1), "pm-v1.2.3", {backup(gh), github(newer)}, u::Platform::kMac);
   EXPECT(c.kind == u::GameCheck::kNewer && c.release.tag == "pm-v1.2.4" && c.asset()->url.rfind("https://github.com/", 0) == 0 &&
          c.release.other_homes.empty());
   // One home down, either one; both down: the first one's reason.
-  EXPECT(u::judge_game(G::kPm, "", {{"", "timed out", false}, github(gh)}, u::Platform::kMac).kind == u::GameCheck::kNewer);
-  EXPECT(u::judge_game(G::kPm, "", {backup(gh), {"", "404", true}}, u::Platform::kMac).kind == u::GameCheck::kNewer);
-  const u::GameCheck off = u::judge_game(G::kPm, "", {{"", "timed out", false}, {"", "404", true}}, u::Platform::kMac);
+  EXPECT(u::judge_game(u::game_at(1), "", {{"", "timed out", false}, github(gh)}, u::Platform::kMac).kind == u::GameCheck::kNewer);
+  EXPECT(u::judge_game(u::game_at(1), "", {backup(gh), {"", "404", true}}, u::Platform::kMac).kind == u::GameCheck::kNewer);
+  const u::GameCheck off = u::judge_game(u::game_at(1), "", {{"", "timed out", false}, {"", "404", true}}, u::Platform::kMac);
   EXPECT(off.kind == u::GameCheck::kFailed && off.words.find("timed out") != std::string::npos);
 }
 
@@ -428,14 +425,14 @@ TEST(games_catalog_built_in_as_the_tables_were) {
                      {"mw1r", "MechWarrior 1 Rebuild", "mech1-re", "mw1r-v", "mw1r", "MECHWARRIOR 1", "badge_mw1o.png"},
                      {"chi", "Inception Rebuild", "inception-re", "chi-v", "chi", "THE CRESCENT HAWK'S INCEPTION", "badge_inception.png"},
                      {"chirm", "Inception Remake", "inception-remake-re", "chirm-v", "chirm", "INCEPTION REMAKE", "badge_inception.png"}};
-  for (int i = 0; i < u::kGameCount; ++i) {
-    const u::GameInfo& g = u::game_info(u::kGames[i]);
-    const u::CatalogGame& e = u::catalog_game(u::kGames[i]);
+  for (int i = 0; i < 6; ++i) {  // the family's known games (src/battletech_family.cpp), by place
+    const u::GameInfo& g = u::game_info(u::game_at(i));
+    const u::CatalogGame& e = u::catalog_game(u::game_at(i));
     EXPECT(std::string(g.key) == was[i].key && std::string(g.name) == was[i].name && std::string(g.repo) == was[i].repo &&
            std::string(g.prefix) == was[i].prefix && std::string(g.program) == was[i].program);
     EXPECT(e.heading == was[i].heading && (e.heading_badge.empty() ? e.badge : e.heading_badge) == was[i].heading_badge);
     u::Game back;
-    EXPECT(u::game_of_key(was[i].key, &back) && back == u::kGames[i]);
+    EXPECT(u::game_of_key(was[i].key, &back) && back == u::game_at(i));
   }
   // launcher.cpp's panel rows (top to bottom), their badges and its panel buttons' names.
   struct Row {
@@ -460,18 +457,18 @@ TEST(games_catalog_built_in_as_the_tables_were) {
   EXPECT(c.games.size() == 6 && c.games[5].state == u::CatalogGame::kComingSoon && c.games[4].state == u::CatalogGame::kReleased);
   // The files of a release, as game_asset_name made them before the catalog.
   auto was_asset = [](u::Game g, const std::string& tag, u::Platform p) {
-    const char* stem = g == u::Game::kMw3    ? "MW3-alone"
-                       : g == u::Game::kPm   ? (p == u::Platform::kWindows ? "mw3pm" : "PM-Rebuild")
-                       : g == u::Game::kMw1  ? "MW1-Remake"
-                       : g == u::Game::kMw1r ? "MW1-Rebuild"
-                       : g == u::Game::kChi  ? "CHI-Rebuild"
+    const char* stem = g == u::game_at(0) ? "MW3-alone"
+                       : g == u::game_at(1) ? (p == u::Platform::kWindows ? "mw3pm" : "PM-Rebuild")
+                       : g == u::game_at(2) ? "MW1-Remake"
+                       : g == u::game_at(3) ? "MW1-Rebuild"
+                       : g == u::game_at(4) ? "CHI-Rebuild"
                                              : "CHI-Remake";
     const char* tail = p == u::Platform::kWindows ? "-win64.zip" : p == u::Platform::kMac ? "-mac.dmg" : "-x86_64.AppImage";
     return std::string(stem) + "-" + tag + tail;
   };
-  for (u::Game g : u::kGames)
+  for (int i = 0; i < 6; ++i)
     for (u::Platform p : {u::Platform::kWindows, u::Platform::kMac, u::Platform::kLinux})
-      EXPECT(u::game_asset_names(g, "x-v1.2.3", p).back() == was_asset(g, "x-v1.2.3", p));
+      EXPECT(u::game_asset_names(u::game_at(i), "x-v1.2.3", p).back() == was_asset(u::game_at(i), "x-v1.2.3", p));
 }
 
 // A catalog that is not one the launcher can use is refused, saying which entry and what.
@@ -1134,8 +1131,8 @@ TEST(games_catalog_compact_and_game_min) {
   }
 }
 
-// Where the launcher looks (2026-11-26, docs/launcher.md, Where the launcher looks): sources.json read and checked;
-// the shipped file used when it reads, the built-in copy (the same file, built in) when it is missing or bad; the keys
+// Where the launcher looks (2026-11-26, docs/launcher.md, Where the launcher looks): sources read and checked; a
+// check run's file (MW3_SOURCES_FILE) used when it reads, the built-in copy (family.json's) otherwise or when bad; the keys
 // learned from signed catalogs added after the shipped ones; the releases lists whose unsigned SHA256SUMS are taken.
 TEST(sources_read_shipped_and_built_in) {
   namespace fs = std::filesystem;
@@ -1147,9 +1144,11 @@ TEST(sources_read_shipped_and_built_in) {
          s.catalog[1].rfind("https://raw.githubusercontent.com/", 0) == 0 && s.catalog[2].rfind("https://git.owenmorgan.com/", 0) == 0);
   EXPECT(s.unsigned_sums.size() == 1 && s.unsigned_sums[0] == "https://api.github.com/repos/telltaleatheist/");
   EXPECT(s.keys.size() == 1 && s.keys[0] == "4e2d26a76ab9f92876ca86aa915b9d61de1ed93b854610be07c70179136bfced");  // the release key
-  {  // the built-in copy is the shipped file, byte for byte
+  {  // the built-in copy (family.json's "sources", BT-94) reads as the shipped file (unread since BT-94, BT-129)
     std::ifstream f(fs::path(MW3_ASSETS_FOR_TESTS) / "launcher" / "sources.json", std::ios::binary);
-    EXPECT(std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()) == u::builtin_sources_text());
+    u::Sources shipped;
+    EXPECT(u::read_sources(std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()), false, &shipped, &why));
+    EXPECT(shipped.catalog == s.catalog && shipped.keys == s.keys && shipped.unsigned_sums == s.unsigned_sums);
   }
   const std::string k(64, 'C');
   const auto doc = [&](const std::string& catalog, const std::string& keys, const std::string& more = "") {
@@ -1179,6 +1178,8 @@ TEST(sources_read_shipped_and_built_in) {
   std::ofstream(dir / "bad.json") << "{\"sources\": 1";
   s = u::load_sources((dir / "good.json").string(), false, &said);
   EXPECT(s.catalog.size() == 1 && s.catalog[0] == "https://a.example.org/c.json" && said == "sources: " + (dir / "good.json").string());
+  s = u::load_sources("", false, &said);  // no check run's file: the built-in copy, nothing beside the program read
+  EXPECT(s.catalog.size() == 3 && said == "sources: the built-in copy");
   s = u::load_sources((dir / "none.json").string(), false, &said);
   EXPECT(s.catalog.size() == 3 && said == "sources: the built-in copy (" + (dir / "none.json").string() + ": it is not there)");
   s = u::load_sources((dir / "bad.json").string(), false, &said);

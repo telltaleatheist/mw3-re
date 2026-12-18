@@ -5,6 +5,41 @@ starts and plays with no command lines (2026-10-30). The design
 sketch's screens: `assets/launcher/` holds the art (with its prompts);
 the mockups were handed over in the outbox (launcher-sketch).
 
+## Where the code lives (BT-94, 2026-12-18)
+
+The launcher's code is the setup kit's `rekit_launcher` module
+(`extern/re-setup-kit/launcher/`: `src/frontend/sdl`, `src/platform`,
+`src/upgrades/update`, and RmlUi in the kit's `third_party/rmlui`); the
+paths in these docs (`src/frontend/sdl/...`) are inside it. This repo
+keeps what makes it the BattleTech launcher, and builds it with the kit's
+`rekit_add_launcher(mw3launcher FAMILY ... CATALOG ... SOURCES ...)`:
+
+- `assets/launcher/family.json`: the family's names and words (the
+  program's file name, the launcher's name, its window title, its older
+  name in the update words), its addresses (the owner, the counts' site,
+  the self-update repos and file stems), the Setup's AppId, the variables'
+  prefix (`MW3_`: the code reads `sdlfe::family::env("GAMES_DIR")`) and
+  the catalog's sources and keys (Where the launcher looks, below).
+- `src/upgrades/update/games.json`: the built-in catalog.
+- `src/battletech_family.cpp`: the hooks (`frontend/sdl/family_games.h`):
+  the games the code knows by place (the catalog's first six: their kit
+  ids and the `MW3_<KEY>_BIN` names of their programs beside the
+  launcher) and where each game's copies installed without the launcher
+  are found (its Setups' AppIds, its older folder, its Mac bundle id).
+
+The module names no game, except on MechWarrior 3's and Pirate's Moon's
+older path (the first two places; the find and notes screens), which
+leaves it when b6 ends (BT-130). The build's names: `REKIT_LAUNCHER_VERSION`
+(was `MW3_VERSION`), `REKIT_LAUNCHER_ASSETS_DIR` (`MW3_ASSETS_DIR`),
+`REKIT_LAUNCHER_PACKAGE` (`MW3_PACKAGE_BUILD`). Two variables stay
+literal, being contracts with other programs: `MW3_LAUNCHER_WATCHES` (set
+for the games) and `MW3_RESTARTED_FROM` (the Setup's). A check run with
+`MW3_CRASH_TEST` crashes at the crash report's install and prints the
+box's words (`crash box: MechWarrior 3 crashed (...)`, the title family.json's
+`box_title`) in place of the box. The shots
+(`tools/launcher/shots.sh`, 104) and `tools/launcher/move_diff.sh` (each
+file against its kit copy) checked the move.
+
 ## The flow
 
 Since SETUP from any source (2026-10-31, docs/setup-sources.md and
@@ -540,7 +575,7 @@ SOON rule and the kit's contract are unchanged.
 ## The games catalog (2026-11-26, launcher-split.md b0)
 
 The families and the games are data: `src/upgrades/update/games.json`,
-built into the launcher as text (CMake writes `games_catalog.cpp` from it)
+built into the launcher as text (`rekit_add_launcher`'s CATALOG, BT-94)
 and read once by `parse_catalog` (games.h). It replaced games.cpp's table
 (key, name, repo, tag prefix, program), the release files' names
 (`assets`, `{tag}` for the tag) and launcher.cpp's panel rows, badges,
@@ -784,21 +819,26 @@ Nothing the launcher fetches from is fixed in its code. Three files say
 where to look, each trusted for what it holds:
 
 - **sources.json** (`assets/launcher/sources.json`, shipped beside the
-  badges): `{"sources": 1, "catalog": [...], "keys": [...],
+  badges, and since the launcher moved into the setup kit (BT-94) the
+  `sources` object of `assets/launcher/family.json`, built in):
+  `{"sources": 1, "catalog": [...], "keys": [...],
   "unsigned_sums": [...]}`. `catalog` is the catalog's addresses in order
   (reverse-engineered.com's `/launcher/catalog.json`, the hub's main on
   GitHub, the mirror's copy; up to 6, https and a plain host), `keys` the
   public Ed25519 keys (64 hex digits, up to 8) that sign the catalog and
   the releases' sums, and `unsigned_sums` the releases lists (address
   prefixes) whose unsigned `SHA256SUMS` are still taken: GitHub's. It is
-  the source of truth: the build embeds the same file
-  (`sources_builtin.cpp`, from CMake), used only when the shipped one is
-  missing or does not read (`sources: the built-in copy (<path>: <why>)`
-  in the log; a build whose embedded copy does not read stops at the
-  start). CMake warns while `keys` is empty: such a build takes no fetched
+  the source of truth: the build embeds family.json's copy
+  (`rekit_add_launcher` writes it into `<target>_family/family_json.cpp`),
+  and from BT-94 the launcher reads only that (`sources: the built-in
+  copy` in the log; a build whose embedded copy does not read stops at
+  the start). The shipped sources.json is still packaged but never read:
+  launchers up to 2.5.x read it beside the program, and BT-129 drops it
+  from the packages. The two must say the same until then. CMake warns while `keys` is empty: such a build takes no fetched
   catalog (`catalog: sources.json lists no key`), and its built-in catalog
   is used. A check run reads `MW3_SOURCES_FILE` instead (file:// taken
-  there). `upgrades/update/sources.h`.
+  there; one missing or unreadable falls back to the built-in copy,
+  `sources: the built-in copy (<path>: <why>)`). `upgrades/update/sources.h`.
 - **The catalog** names everything else: `homes` (below, Two homes) for
   every repo's releases, the games and their `original`, and
   `catalog_sources`, its own addresses. The launcher keeps the last good
@@ -1402,7 +1442,7 @@ named install or `--install-from`/`--patch`; `--no-launcher` skips it):
   `add_music`), BACK. Each operation on a worker thread with the bar, its
   stage and file, and CANCEL; its summary on the main screen's line.
 - Art from `assets/launcher` (beside the exe in a package, the repo's in a
-  development build: `MW3_ASSETS_DIR`); the font `assets/launcher/font.ttf`,
+  development build: `REKIT_LAUNCHER_ASSETS_DIR`); the font `assets/launcher/font.ttf`,
   Saira Condensed Bold (SIL OFL, `font-OFL.txt` beside it; from 1.0.4, after
   an Arch player with none of the fixed paths got empty buttons), else a
   condensed system face (Bahnschrift on Windows, DIN Condensed on the Mac,

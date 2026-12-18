@@ -6067,7 +6067,7 @@ TEST(sdl_games_mend_finishes_a_removal_stopped_part_way) {
   fs::remove_all(base, ec);
   fs::create_directories(L, ec), fs::create_directories(U, ec);
   std::string error;
-  EXPECT(sdlfe::games::claim_game_folder(L.string(), Game::kMw3, &error));
+  EXPECT(sdlfe::games::claim_game_folder(L.string(), upgrades::update::game_at(sdlfe::kMw3At), &error));
   auto put = [](const fs::path& f) {
     std::error_code e;
     fs::create_directories(f.parent_path(), e);
@@ -6076,17 +6076,17 @@ TEST(sdl_games_mend_finishes_a_removal_stopped_part_way) {
   const fs::path gone = L / ".rebuild-gone", held = gone / "held";
   put(gone / ".rebuild-staging"), put(gone / "mw3"), put(gone / "lib" / "a.so"), put(held / "SDL3.dll");
   fs::permissions(held, fs::perms::owner_read | fs::perms::owner_exec, ec);  // its file can't be deleted
-  sdlfe::games::mend(L.string(), Game::kMw3);
+  sdlfe::games::mend(L.string(), upgrades::update::game_at(sdlfe::kMw3At));
   const bool part = fs::exists(gone / ".rebuild-staging") && fs::exists(held / "SDL3.dll") && !fs::exists(gone / "mw3") && !fs::exists(gone / "lib");
   std::printf("  stopped part way: %s\n", part ? "the rest gone, the mark kept" : "not as expected");
   EXPECT(part);
   fs::permissions(held, fs::perms::owner_all, ec);  // the program closed
-  sdlfe::games::mend(L.string(), Game::kMw3);
+  sdlfe::games::mend(L.string(), upgrades::update::game_at(sdlfe::kMw3At));
   EXPECT(!fs::exists(gone) && fs::exists(L));
   // An older launcher's leftover, its mark taken first: by its name, in the game's marked folder only.
   put(gone / "mw3.exe"), put(U / ".rebuild-gone" / "mw3.exe");
-  sdlfe::games::mend(L.string(), Game::kMw3);
-  sdlfe::games::mend(U.string(), Game::kMw3);
+  sdlfe::games::mend(L.string(), upgrades::update::game_at(sdlfe::kMw3At));
+  sdlfe::games::mend(U.string(), upgrades::update::game_at(sdlfe::kMw3At));
   EXPECT(!fs::exists(gone) && fs::exists(U / ".rebuild-gone" / "mw3.exe"));
   if (!check::failures) fs::remove_all(base, ec);
 }
@@ -6112,7 +6112,7 @@ TEST(sdl_games_uninstall_keeps_the_players_files) {
   put(L / "rebuild-game-folder.txt", "game=mw3\n"), copy_in(L);
   EXPECT(rekit::write_manifest(L.string(), {{"rebuild-game.txt", ""}, {"rebuild-game-folder.txt", ""}}, nullptr, &why));
   put(L / "notes.txt", "the game wrote this"), put(L / "music" / "track02.ogg", "rip"), put(L / "install" / "Mech3.exe", "x");
-  EXPECT(sdlfe::games::uninstall(L.string(), Game::kMw3, &error));
+  EXPECT(sdlfe::games::uninstall(L.string(), upgrades::update::game_at(sdlfe::kMw3At), &error));
   EXPECT(!fs::exists(L / "mw3", ec) && !fs::exists(L / "lib", ec) && !fs::exists(L / "rebuild-game.txt", ec) && !fs::exists(L / "rebuild-files.sha256", ec));
   EXPECT(fs::exists(L / "notes.txt", ec) && fs::exists(L / "music" / "track02.ogg", ec) && fs::exists(L / "install" / "Mech3.exe", ec) &&
          fs::exists(L / "rebuild-game-folder.txt", ec));
@@ -6121,23 +6121,23 @@ TEST(sdl_games_uninstall_keeps_the_players_files) {
   const fs::path bare = base / "bare" / "MechWarrior 3";
   put(bare / "rebuild-game-folder.txt", "game=mw3\n"), put(bare / "rebuild-games.txt", "# x\n"), copy_in(bare);
   EXPECT(rekit::write_manifest(bare.string(), {{"rebuild-game.txt", ""}, {"rebuild-game-folder.txt", ""}, {"rebuild-games.txt", ""}}, nullptr, &why));
-  EXPECT(sdlfe::games::uninstall(bare.string(), Game::kMw3, &error) && !fs::exists(bare, ec));
+  EXPECT(sdlfe::games::uninstall(bare.string(), upgrades::update::game_at(sdlfe::kMw3At), &error) && !fs::exists(bare, ec));
   // An older launcher's games/mw3: a rip in its music/ keeps it; without one, it all goes.
   const fs::path games = base / "games", kept = base / "games2";
   copy_in(games / "mw3"), put(games / "mw3" / "music" / "track03.ogg", "rip");
-  EXPECT(sdlfe::games::uninstall(games.string(), Game::kMw3, &error));
+  EXPECT(sdlfe::games::uninstall(games.string(), upgrades::update::game_at(sdlfe::kMw3At), &error));
   EXPECT(fs::exists(games / "mw3" / "music" / "track03.ogg", ec) && !fs::exists(games / "mw3" / "mw3", ec) && !fs::exists(games / "mw3" / "rebuild-game.txt", ec));
   copy_in(kept / "mw3");
-  EXPECT(sdlfe::games::uninstall(kept.string(), Game::kMw3, &error) && !fs::exists(kept / "mw3", ec));
+  EXPECT(sdlfe::games::uninstall(kept.string(), upgrades::update::game_at(sdlfe::kMw3At), &error) && !fs::exists(kept / "mw3", ec));
   // Each of the three alone (the original game files the player gave, a rip, the converted movies): kept, in both layouts.
   for (const char* d : {"install", "music", "video"}) {
     const fs::path one = base / (std::string("one_") + d), inL = base / (std::string("L_") + d) / "MechWarrior 3";
     copy_in(one / "mw3"), put(one / "mw3" / d / "f.bin", d);
-    EXPECT(sdlfe::games::uninstall(one.string(), Game::kMw3, &error) && fs::exists(one / "mw3" / d / "f.bin", ec) && !fs::exists(one / "mw3" / "mw3", ec));
+    EXPECT(sdlfe::games::uninstall(one.string(), upgrades::update::game_at(sdlfe::kMw3At), &error) && fs::exists(one / "mw3" / d / "f.bin", ec) && !fs::exists(one / "mw3" / "mw3", ec));
     put(inL / "rebuild-game-folder.txt", "game=mw3\n"), copy_in(inL);
     EXPECT(rekit::write_manifest(inL.string(), {{"rebuild-game.txt", ""}, {"rebuild-game-folder.txt", ""}}, nullptr, &why));
     put(inL / d / "f.bin", d);
-    EXPECT(sdlfe::games::uninstall(inL.string(), Game::kMw3, &error) && fs::exists(inL / d / "f.bin", ec) && !fs::exists(inL / "mw3", ec));
+    EXPECT(sdlfe::games::uninstall(inL.string(), upgrades::update::game_at(sdlfe::kMw3At), &error) && fs::exists(inL / d / "f.bin", ec) && !fs::exists(inL / "mw3", ec));
   }
   if (!check::failures) fs::remove_all(base, ec);
 }
@@ -6165,7 +6165,7 @@ TEST(sdl_games_move_leaves_no_bare_games_folder) {
     put(L / "rebuild-game-folder.txt", "game=mw3\n"), put(L / "rebuild-game.txt", "game=mw3\ntag=v1.8.3\nfrom=github\n");
     put(L / "mw3", "#!/bin/sh\necho '{\"kit\": 1, \"game\": \"mech3\", \"version\": \"1.8.3\", \"files\": {\"state\": \"ready\", \"where\": \"/x\"}, \"first_run\": {\"pending\": []}, \"needs\": []}'\n");
     fs::permissions(L / "mw3", fs::perms::owner_all, ec);
-    const sdlfe::games::Moved m = sdlfe::games::finish_move(L.string(), Game::kMw3, old.string());
+    const sdlfe::games::Moved m = sdlfe::games::finish_move(L.string(), upgrades::update::game_at(sdlfe::kMw3At), old.string());
     std::printf("bare, %s: %s\n", other ? "other" : "bare", m.words.c_str());
     EXPECT(m.removed && !fs::exists(old, ec) && fs::exists(L / "install" / "Mech3.exe", ec));
     EXPECT(other ? fs::exists(games / "someone.txt", ec) && fs::exists(games / "rebuild-games.txt", ec) : !fs::exists(games, ec));
@@ -6284,7 +6284,7 @@ TEST(sdl_games_asks_a_linked_copy_to_update_itself) {
     std::string last;
     int steps = 0;
     const auto t0 = std::chrono::steady_clock::now();
-    const sdlfe::games::Done d = sdlfe::games::ask_update(bin, upgrades::update::Game::kMw3, "v1.4.0", {"--write-dir", "/wd"},
+    const sdlfe::games::Done d = sdlfe::games::ask_update(bin, upgrades::update::game_at(sdlfe::kMw3At), "v1.4.0", {"--write-dir", "/wd"},
                                                          [&](double, const std::string& w) {
                                                            last = w, ++steps;
                                                            return std::string(c.mode) != "cancel";
@@ -6462,7 +6462,7 @@ TEST(sdl_games_finds_a_copy_in_the_family_folder) {
   setenv("HOME", home.c_str(), 1), setenv("XDG_DATA_HOME", (home / "share").c_str(), 1);
   setenv("REKIT_APPLICATIONS", (home / "Applications").c_str(), 1), setenv("RE_KIT_TEST", "1", 1);
   fs::create_directories(home / "Applications", ec);
-  const upgrades::update::Game g = upgrades::update::Game::kMw3;
+  const upgrades::update::Game g = upgrades::update::game_at(sdlfe::kMw3At);
   auto place = [&](const fs::path& dir, bool mark) {
     fs::create_directories(dir, ec);
     const std::string stamp = std::string("MW3-PROGRAM") + "-VERSION:v1.8.3";
@@ -6615,7 +6615,7 @@ TEST(whats_new_picks_the_versions_between) {
       rel("pm-v1.3.0", "three"), rel("pm-v1.2.10", "two ten"), rel("pm-v1.2.9", "two nine"),
       rel("pm-v1.4.0", "draft", true), rel("pm-v1.4.0-rc1", "rc", false, true), rel("v9.0.0", "the launcher's"),
       rel("pm-v1.2.0", "two"), rel("pm-v1.2.10", "the second home's")};
-  const std::vector<u::Notes> all = u::collect_notes(homes, [](const u::Release& r) { return u::game_tag(u::Game::kPm, r.tag); });
+  const std::vector<u::Notes> all = u::collect_notes(homes, [](const u::Release& r) { return u::game_tag(u::game_at(sdlfe::kPmAt), r.tag); });
   std::string tags;
   for (const u::Notes& n : all) tags += n.tag + "=" + n.text + " ";
   std::printf("  collected: %s\n", tags.c_str());
@@ -6794,7 +6794,7 @@ TEST(launcher_portable_shares_mw3s_portable_folder) {
     return;
   }
   EXPECT(fs::path(sdlfe::own::usual_folder("Pirate's Moon")) == L / "Pirate's Moon" / rekit::kPortableData);
-  EXPECT(fs::path(sdlfe::games::family_place(u::Game::kMw3, false, nullptr)) == mw3);
+  EXPECT(fs::path(sdlfe::games::family_place(u::game_at(sdlfe::kMw3At), false, nullptr)) == mw3);
   EXPECT(fs::path(sdlfe::catalog::cache_dir(wd)) == L / rekit::kPortableData / "catalog");
   EXPECT(fs::path(rekit::family_root_record_path()) == L / rekit::kPortableData / rekit::kFamilyRootRecord);
   // The launcher's start makes its write dir and writes there first: the game's folder holds only user-data.
@@ -6827,7 +6827,7 @@ TEST(launcher_portable_shares_mw3s_portable_folder) {
   }
   const sdlfe::games::Done d = sdlfe::games::install_file((top / "games").string(), [&](u::Game) { return mw3.string(); }, zip, "", nullptr);
   std::printf("portable launcher's install: %s\n", d.words.c_str());
-  EXPECT(d.ok && d.game == u::Game::kMw3 && fs::is_regular_file(mw3 / "mw3", ec) && fs::is_regular_file(mw3 / rekit::kPortableMark, ec));
+  EXPECT(d.ok && d.game == u::game_at(sdlfe::kMw3At) && fs::is_regular_file(mw3 / "mw3", ec) && fs::is_regular_file(mw3 / rekit::kPortableMark, ec));
   // MW3's own folder as its start finds it (portable_mode beside its program, plan-portable.md): the launcher's.
   const rekit::Portable g = rekit::portable_mode(mw3.string());
   EXPECT(g.on && fs::path(g.data) == fs::path(wd));
@@ -7251,5 +7251,30 @@ TEST(launcher_starts_first_time_while_files_close) {
   std::printf("  %d of 200 answered, %d starts tried again\n", answered.load(), retries);
   EXPECT(answered == 200);
   if (!check::failures) fs::remove_all(dir, ec);
+}
+#endif
+
+#if !defined(_WIN32)  // posix_spawn, waitpid
+// The crash box (crash_report.cpp): its words name the family's box_title (family.json, BT-94). A check run
+// (MW3_CRASH_TEST) crashes at the report's install and prints the box's words in place of the box, then exits 70.
+TEST(sdl_program_launcher_crash_box_names_the_family) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_crash_box";
+  fs::remove_all(dir, ec);
+  fs::create_directories(dir + "/wd", ec);
+  for (const char* kind : {"segv", "abort"}) {
+    setenv("MW3_CRASH_TEST", kind, 1);
+    const std::string log = dir + "/" + kind + ".log";
+    const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--window", "640x480", "--nosound"}, log);
+    unsetenv("MW3_CRASH_TEST");
+    int status = 0;
+    EXPECT(waited(pid, &status, 60) && WIFEXITED(status) && WEXITSTATUS(status) == 70);
+    std::ifstream in(log, std::ios::binary);
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string reason = std::string(kind) == "segv" ? "segmentation fault" : "aborted";
+    EXPECT(has(text, ("crash box: MechWarrior 3 crashed (" + reason + ").\n\nThe log is " + dir + "/wd/mw3launcher.log\n").c_str()));
+    std::printf("  %s: %s\n", kind, text.find("crash box: ") == std::string::npos ? "no box words" : "box words");
+  }
 }
 #endif

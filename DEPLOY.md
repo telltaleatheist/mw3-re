@@ -91,7 +91,7 @@ when the download counts show the old names are no longer fetched.
 
 ## How updates work
 
-The launcher's own update (src/upgrades/update, src/frontend/sdl/sdl_update.cpp):
+The launcher's own update (the setup kit's launcher/src/upgrades/update and src/frontend/sdl/sdl_update.cpp):
 
 1. Asks GitHub for the releases of **mw3-re** and then **mech3-re** (`curl`,
    HTTPS only), and the mirror's copy of each. One not answering is fine.
