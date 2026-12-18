@@ -131,9 +131,11 @@ Releases are cut by the lead session when the project owner clears them.
    passing (`build/launchertests`), the release notes, and the catalog: a
    change to the games list goes in `catalog/games.json` with its `revision`
    raised, and the built-in copy follows it at the launcher's next release:
-   `catalog/games.json` (with its art sums) copied over
-   `src/upgrades/update/games.json`, and any new badge from `catalog/art`
-   into `assets/launcher`. The package build refuses otherwise
+   `python3 -I tools/package/check_catalog.py --write` writes
+   `src/upgrades/update/games.json` from `catalog/games.json` (with its art
+   sums) less its `latest` entries, which a launcher takes only from a fetched
+   catalog (the built-in may be one revision behind when only those changed),
+   and any new badge goes from `catalog/art` into `assets/launcher`. The package build refuses otherwise
    (`tools/package/check_catalog.py`, run by `combined.sh` and
    `combined.cmd` on the tag's checkout): a launcher with an older built-in
    shows an older list on any start without a signed cache (1.8.0 shipped
@@ -179,7 +181,9 @@ the mirror's copy installs too). It needs no launcher release: installed launche
 the catalog. A new game, or a game's new asset names, is a catalog change on
 the hub.
 
-**The catalog** (a change to `catalog/games.json`, its `revision` raised):
+**The catalog** (a change to `catalog/games.json`, its `revision` raised; and
+after every release of a game or the launcher, hotfixes included, once its files
+are live, so the catalog names it):
 
 0. Look at it first: sign a copy with a throwaway key (`sign.py --new-key`),
    list that key and the copy's `file://` address in a sources file, and run
@@ -187,7 +191,11 @@ the hub.
    (`MW3_LAUNCHER_LIST_Y=<px>` scrolls the list). The real key signs only
    what was looked at.
 1. `MW3_SIGNING_KEY=<key file> python3 -I tools/package/publish_catalog.py <folder>`
-   checks that it reads as a catalog, writes each art's SHA-256 into it from
+   checks that it reads as a catalog, writes each game's newest release and
+   the launcher's into it (`catalog_latest.py`, BT-97: each releases list read
+   through `gh`, signed in; each release's `SHA256SUMS` checked against its
+   `.sig` with the launcher's keys; every file of the release in it, or nothing
+   is signed; the revision raised once when anything changed), writes each art's SHA-256 into it from
    `catalog/art` (`badge_sha256`; a stale one corrected and said; a named art
    missing from `catalog/art` refused), writes `catalog/games.json.sig`
    beside it, and stages `catalog.json`, `catalog.json.sig` and `art/` in
@@ -202,7 +210,11 @@ the hub.
    not check, and launchers fall back to GitHub for that minute.
 4. Check the live copy: byte-identical to the signed one, the new
    revision, its signature checking, served uncached; then a launcher's run
-   logs `catalog: revision N, fetched`. The site's own runbook (kept with the
+   logs `catalog: revision N, fetched`. Last of all, after every release:
+   `python3 -I tools/package/catalog_latest.py --live` fetches each catalog
+   address the launcher asks, checks its signature, and compares every
+   `latest` entry with its repo's newest release; it fails naming each game
+   (or the launcher) that a catalog lags, which players would not be offered. The site's own runbook (kept with the
    site, not here) has the server's side: where it goes and what is never
    touched there.
 
@@ -214,8 +226,8 @@ one word in `catalog/games.json` and run
 `MW3_ORIGINAL_SOURCES=<file> python3 -I tools/package/catalog_switch.py`
 (`publish_catalog.py` runs it first): off moves the lists into the private file
 and takes them out of the entry; on brings them back (refused when the file has
-none); either way `revision` goes up by one. Then copy the file over
-`src/upgrades/update/games.json`, sign and publish as above. A launcher takes
+none); either way `revision` goes up by one. Then sign and publish as above;
+the built-in copy follows at the launcher's next release (`check_catalog.py --write`). A launcher takes
 the new entry whole when its revision is higher, and a game with no sources
 offers none. `check_catalog.py` refuses an entry whose switch and lists
 disagree. The files a list pointed at on the site's own path are moved by hand.

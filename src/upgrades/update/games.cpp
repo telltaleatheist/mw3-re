@@ -72,6 +72,15 @@ void read_homes(const Json& homes, Catalog* out, std::string* why) {
     const size_t repo = h.releases.find("{repo}");
     if (repo == std::string::npos || h.releases.find("{repo}", repo + 1) != std::string::npos || !check_address(&h.releases))
       return void(f.fail(h.releases + " is not https:// and a plain host with {repo} once"));
+    if (!f.text("downloads", &h.downloads, false)) return;
+    if (!h.downloads.empty()) {  // BT-97: {repo}, {tag} and {name} once each
+      bool once = check_address(&h.downloads);
+      for (const char* mark : {"{repo}", "{tag}", "{name}"}) {
+        const size_t at = h.downloads.find(mark);
+        once = once && at != std::string::npos && h.downloads.find(mark, at + 1) == std::string::npos;
+      }
+      if (!once) return void(f.fail(h.downloads + " is not https:// and a plain host with {repo}, {tag} and {name} once each"));
+    }
     for (const CatalogHome& o : list)
       if (o.key == h.key || o.releases == h.releases) return void(f.fail("the home " + h.releases + " twice"));
     list.push_back(std::move(h));
@@ -121,6 +130,42 @@ void read_original(const Json& o, const std::string& key, std::vector<CatalogGam
     list.push_back(std::move(s));
   }
   *out = std::move(list);
+}
+
+// A "latest" (BT-97) into `out`: its tag `prefix` and a dotted version, its notes (at most kMaxLatestNotes), and its
+// files, each a plain name with a size and a sha256, none twice; the first thing wrong in `why` (and `out` left empty).
+void read_latest(const Json& v, const std::string& prefix, Latest* out, std::string* why) {
+  Fields f{v, "its latest", why};
+  if (v.type != Json::kObject) return void(f.fail("not an entry"));
+  Latest l;
+  if (!f.text("tag", &l.tag) || !f.text("notes", &l.notes, false)) return;
+  const std::string version = l.tag.rfind(prefix, 0) == 0 ? l.tag.substr(prefix.size()) : std::string();
+  const bool dotted = !version.empty() && version.size() <= 24 && std::isdigit(static_cast<unsigned char>(version.front())) &&
+                      std::isdigit(static_cast<unsigned char>(version.back())) && version.find("..") == std::string::npos &&
+                      version.find_first_not_of("0123456789.") == std::string::npos;
+  if (!dotted) return void(f.fail("its tag " + l.tag + " is not " + prefix + " and a dotted version"));
+  if (l.notes.size() > static_cast<size_t>(kMaxLatestNotes)) return void(f.fail("its notes are longer than " + std::to_string(kMaxLatestNotes)));
+  const Json* files = v.at("files");
+  if (!files || files->type != Json::kArray || files->items.empty() || files->items.size() > static_cast<size_t>(kMaxLatestFiles))
+    return void(f.fail("its files are not a list of 1 to " + std::to_string(kMaxLatestFiles)));
+  for (size_t i = 0; i < files->items.size(); ++i) {
+    const Json& j = files->items[i];
+    Fields e{j, "its latest files[" + std::to_string(i) + "]", why};
+    Latest::File file;
+    if (j.type != Json::kObject) return void(e.fail("not an entry"));
+    if (!e.text("name", &file.name) || !e.text("sha256", &file.sha256)) return;
+    if (!plain_file_name(file.name)) return void(e.fail("its name " + file.name + " is not a plain file name"));
+    if (!is_key_hex(&file.sha256)) return void(e.fail("its sha256 is not 64 hex digits"));
+    const Json* size = j.at("size");
+    if (!size || size->type != Json::kNumber || size->s.empty() || size->s.find_first_not_of("0123456789") != std::string::npos || size->s.size() > 12)
+      return void(e.fail("no size in bytes"));
+    file.size = std::strtoull(size->s.c_str(), nullptr, 10);
+    if (file.size == 0) return void(e.fail("no size in bytes"));
+    for (const Latest::File& o : l.files)
+      if (o.name == file.name) return void(e.fail("the file " + file.name + " twice"));
+    l.files.push_back(std::move(file));
+  }
+  *out = std::move(l);
 }
 
 // A date as the catalog writes one: YYYY-MM-DD.
@@ -251,6 +296,13 @@ bool read_catalog(const std::string& json, Catalog* out, std::string* why, std::
     else if (!ignored) return *why = "counts: " + v->s + " is not an https:// address", false;
     else ignored->push_back("counts: " + v->s + " is not an https:// address (left out)");
   }
+  if (const Json* v = ignored ? root.at("launcher") : nullptr) {  // BT-97, a fetched one's only: bad, left out
+    std::string bad_latest;
+    const Json* l = v->type == Json::kObject ? v->at("latest") : nullptr;
+    if (!l) bad_latest = "launcher has no latest";
+    else read_latest(*l, "v", &out->launcher_latest, &bad_latest);
+    if (!bad_latest.empty()) ignored->push_back("launcher: " + bad_latest + " (left out)");
+  }
   if (const Json* v = root.at("featured")) {  // 2.5.0: bad, refused (strict) or left out
     std::string bad_featured;
     read_featured(*v, &out->featured, &bad_featured);
@@ -338,6 +390,11 @@ bool read_catalog(const std::string& json, Catalog* out, std::string* why, std::
       if (const Json* b = j.at("panel_before_release")) {
         if (b->type != Json::kBool) return f.fail("panel_before_release is not true or false");
         g.panel_before_release = b->b;
+      }
+      if (const Json* l = ignored ? j.at("latest") : nullptr) {  // BT-97, a fetched one's only: bad, left out, the game kept
+        std::string bad_latest;
+        read_latest(*l, g.tag_prefix, &g.latest, &bad_latest);
+        if (!bad_latest.empty()) ignored->push_back(f.where + ": " + bad_latest + " (left out, the game kept)");
       }
       for (const char* key : {"original", "compact"})
         if (const Json* o = j.at(key)) {  // bad: the whole refused (strict) or the slot left out, the game kept
@@ -516,8 +573,15 @@ std::string catalog_owner() {
 }
 
 Catalog merged_catalog(const Catalog& builtin, const Catalog& fetched, std::vector<std::string>* ignored) {
-  if (fetched.revision <= builtin.revision) return builtin;
+  if (fetched.revision < builtin.revision) return builtin;
   Catalog out = builtin;
+  out.launcher_latest = fetched.launcher_latest;  // the newest releases (BT-97): a fetched one's, the built-in has none
+  if (fetched.revision == builtin.revision) {  // the built-in is the live one less its latest entries (check_catalog.py)
+    for (CatalogGame& g : out.games)
+      for (const CatalogGame& f : fetched.games)
+        if (f.key == g.key && f.tag_prefix == g.tag_prefix && f.repo == g.repo) g.latest = f.latest;
+    return out;
+  }
   out.revision = fetched.revision;
   if (fetched.has_homes) out.has_homes = true, out.homes = fetched.homes;
   out.catalog_sources = fetched.catalog_sources, out.next_keys = fetched.next_keys, out.revoked_keys = fetched.revoked_keys;
@@ -755,6 +819,65 @@ GameCheck judge_game(Game g, const std::string& installed, const std::vector<Ans
     c.words = name + " " + game_version(installed) + " is the newest.";
   }
   return c;
+}
+
+Release latest_release(const Latest& l, const std::vector<CatalogHome>& homes, const std::string& repo) {
+  Release r;
+  bool any = false;
+  for (const CatalogHome& h : homes) {
+    if (h.downloads.empty()) continue;
+    std::vector<Asset> assets;
+    for (const Latest::File& f : l.files) {
+      std::string url = h.downloads;
+      for (const auto& [mark, value] : {std::pair<std::string, std::string>{"{repo}", repo}, {"{tag}", l.tag}, {"{name}", f.name}})
+        if (const size_t at = url.find(mark); at != std::string::npos) url.replace(at, mark.size(), value);
+      assets.push_back({f.name, url, f.size, f.sha256});
+    }
+    if (!any) r.assets = std::move(assets), r.first_home = &h == &homes.front(), any = true;
+    else r.other_homes.push_back(std::move(assets)), r.other_unsigned_sums.push_back(false);
+  }
+  if (any) r.tag = l.tag, r.notes = l.notes;
+  return r;
+}
+
+bool judge_latest(Game g, const std::string& installed, Platform p, GameCheck* out) {
+  const CatalogGame& e = catalog_game(g);
+  if (e.latest.tag.empty() || (!installed.empty() && compare_game(installed, e.latest.tag) > 0)) return false;
+  GameCheck c;
+  c.platform = p;
+  c.release = latest_release(e.latest, active_homes(), e.repo);
+  if (c.release.tag.empty() || !game_asset(g, c.release, p)) return false;
+  const std::string name = game_info(g).name;
+  c.notes.push_back({e.latest.tag, e.latest.notes});
+  c.from_catalog = true;
+  if (installed.empty() || compare_game(e.latest.tag, installed) > 0) {
+    c.kind = GameCheck::kNewer;
+    c.words = installed.empty() ? name + " " + game_version(e.latest.tag) + " can be installed."
+                                : name + " " + game_version(e.latest.tag) + " is out (installed: " + game_version(installed) + ").";
+  } else {
+    c.kind = GameCheck::kUpToDate;
+    c.words = name + " " + game_version(installed) + " is the newest.";
+  }
+  *out = std::move(c);
+  return true;
+}
+
+bool judge_launcher_latest(const std::string& current, Platform p, Verdict* out) {
+  const Latest& l = active_catalog().launcher_latest;
+  if (l.tag.empty() || (release_version(current) && compare_versions(current, l.tag) > 0)) return false;
+  Verdict v;
+  v.release = latest_release(l, active_homes(), "mw3-re");
+  if (v.release.tag.empty() || !package_tag(v.release.tag) || !platform_asset(v.release, p)) return false;
+  v.notes.push_back({l.tag, l.notes});
+  if (!release_version(current) || compare_versions(l.tag, current) > 0) {
+    v.kind = Verdict::kNewer;
+    v.words = "MechWarrior 3 Rebuild " + plain_version(l.tag) + " is out (this is " + plain_version(current) + ").";
+  } else {
+    v.kind = Verdict::kUpToDate;
+    v.words = "This is the newest MechWarrior 3 Rebuild (" + plain_version(current) + ").";
+  }
+  *out = std::move(v);
+  return true;
 }
 
 std::string game_version(const std::string& tag) {

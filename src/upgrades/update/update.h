@@ -12,6 +12,7 @@ namespace upgrades::update {
 struct Asset {
   std::string name, url;  // assets[].name, assets[].browser_download_url
   uint64_t size = 0;      // assets[].size
+  std::string sha256;     // known from the signed catalog (BT-97): checked against it, no SHA256SUMS fetched; "" ask
 };
 struct Release {
   std::string tag;    // tag_name: "v1.2.0"

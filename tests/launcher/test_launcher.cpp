@@ -2988,6 +2988,84 @@ TEST(sdl_program_launcher_gets_a_games_original_files) {
   if (!check::failures) fs::remove_all(base, ec);
 }
 
+// A DOWNLOAD from the catalog's newest release (BT-97): the catalog names btech's release and its file's sum and the
+// home's downloads address, so the start asks no releases list (btech's has none here) and the file comes straight
+// from the address, checked against the catalog's sum, with no SHA256SUMS anywhere; a wrong sum: nothing installed.
+// The launcher's own update judged from the catalog too, asked nowhere.
+TEST(sdl_program_launcher_installs_from_the_catalogs_latest) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string base = std::string(MW3_TEST_TMP) + "/launcher_catalog_latest";
+  fs::remove_all(base, ec);
+  const std::string sh = "#!/bin/sh\necho '{\"kit\": 1, \"game\": \"btech\", \"version\": \"0.1.0\", \"files\": {\"state\": \"ready\"}, \"first_run\": "
+                         "{\"pending\": []}, \"needs\": [], \"setup\": 1}'\nexit 0\n";
+  for (const bool right : {true, false}) {
+    const std::string dir = base + (right ? "/right" : "/wrong"), rel = dir + "/rel/battletech-re/btech-v0.1.0";
+    for (const std::string& d : {dir + "/api", dir + "/games", dir + "/tmp", rel}) fs::create_directories(d, ec);
+    for (const char* repo : {"mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re", "revenge-re"})
+      std::ofstream(dir + "/api/" + repo + ".json") << "[]";
+    const std::string zip = rel + "/BT-btech-v0.1.0-test.zip";
+    {
+      archive* a = archive_write_new();
+      archive_write_set_format_zip(a);
+      archive_write_open_filename(a, zip.c_str());
+      archive_entry* e = archive_entry_new();
+      archive_entry_set_pathname(e, "btech");
+      archive_entry_set_size(e, static_cast<la_int64_t>(sh.size()));
+      archive_entry_set_filetype(e, AE_IFREG);
+      archive_entry_set_perm(e, 0755);
+      archive_write_header(a, e);
+      archive_write_data(a, sh.data(), sh.size());
+      archive_entry_free(e);
+      archive_write_close(a);
+      archive_write_free(a);
+    }
+    std::ifstream zf(zip, std::ios::binary);
+    const std::string zbytes((std::istreambuf_iterator<char>(zf)), std::istreambuf_iterator<char>());
+    const std::string sum = right ? rekit::sha256_hex(reinterpret_cast<const uint8_t*>(zbytes.data()), zbytes.size()) : std::string(64, 'e');
+    std::string launcher_files;
+    for (const char* n : {"BattleTech-Launcher-Setup-v9.9.9.exe", "BattleTech-Launcher-v9.9.9-mac.dmg", "BattleTech-Launcher-v9.9.9-x86_64.AppImage"})
+      launcher_files += std::string(launcher_files.empty() ? "" : ", ") + "{\"name\": \"" + n + "\", \"size\": 5, \"sha256\": \"" + std::string(64, 'f') + "\"}";
+    std::ofstream(dir + "/catalog.json")
+        << "{\"catalog\": 1, \"revision\": 4, \"homes\": [{\"key\": \"here\", \"releases\": \"file://" << dir << "/api/{repo}.json\", \"order\": 1, "
+           "\"downloads\": \"file://" << dir << "/rel/{repo}/{tag}/{name}\"}], \"launcher\": {\"latest\": {\"tag\": \"v9.9.9\", \"files\": [" << launcher_files
+        << "]}}, \"families\": [{\"key\": \"bt\", \"name\": \"BattleTech\", \"order\": 4}], \"games\": [{\"key\": \"btech\", "
+           "\"family\": \"bt\", \"order\": 7, \"state\": \"released\", \"name\": \"BattleTech Rebuild\", \"title\": \"BATTLETECH\", \"heading\": "
+           "\"BATTLETECH\", \"button\": \"BATTLETECH\", \"description\": \"A line.\", \"repo\": \"battletech-re\", \"tag_prefix\": \"btech-v\", "
+           "\"program\": \"btech\", \"assets\": {\"windows\": \"BT-{tag}-test.zip\", \"mac\": \"BT-{tag}-test.zip\", \"linux\": \"BT-{tag}-test.zip\"}, "
+           "\"badge\": \"badge_mw3.png\", \"min_launcher\": \"1.5.2\", \"latest\": {\"tag\": \"btech-v0.1.0\", \"notes\": \"The first.\", \"files\": [{\"name\": "
+           "\"BT-btech-v0.1.0-test.zip\", \"size\": " << zbytes.size() << ", \"sha256\": \"" << sum << "\"}]}}]}";
+    const std::vector<std::pair<std::string, std::string>> env{
+        {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_URL", "file://" + dir + "/catalog.json"},
+        {"MW3_UPDATE_API", "file://" + dir + "/api/launcher.json"}, {"MW3_LAUNCHER_FRAMES", "600"}, {"MW3_LAUNCHER_GAME_INSTALL", "btech"},
+        {"MW3_NO_IMPORT", "1"}, {"TMPDIR", dir + "/tmp"}, {"MW3_PM_BIN", ""}, {"MW3_MW1_BIN", ""}, {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""}};
+    const char* tmp_was = std::getenv("TMPDIR");
+    const std::string tmp_keep = tmp_was ? tmp_was : "";
+    // The first start fetches and caches the catalog; the second uses it from the start (the asks follow it).
+    for (const char* run : {"first", "second"}) {
+      for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
+      if (std::string(run) == "first") unsetenv("MW3_LAUNCHER_GAME_INSTALL");
+      const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--window", "640x480", "--nosound", "--hidden"}, dir + "/" + run + ".log");
+      for (const auto& [k, v] : env) unsetenv(k.c_str());
+      if (tmp_was) setenv("TMPDIR", tmp_keep.c_str(), 1);
+      int status = 0;
+      EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    }
+    std::ifstream lf(dir + "/second.log");
+    const std::string log((std::istreambuf_iterator<char>(lf)), std::istreambuf_iterator<char>());
+    std::printf("catalog's latest, %s sum:\n", right ? "right" : "wrong");
+    for (const char* what : {"from the catalog", "games: btech", "download of", "SHA256SUMS", "update check"})
+      for (size_t a = 0; (a = log.find(what, a)) != std::string::npos; ++a) std::printf("    %s\n", log.substr(a, log.find('\n', a) - a).c_str());
+    EXPECT(has(log, "games: btech: btech-v0.1.0 from the catalog, nothing asked") && !has(log, "games: btech at "));
+    EXPECT(has(log, "update check: v9.9.9 from the catalog, nothing asked") && !has(log, "update check at file:"));
+    EXPECT(!has(log, "SHA256SUMS from") && !has(log, "SHA256SUMS says"));  // never fetched
+    const bool in = fs::exists(dir + "/games/BattleTech Rebuild/btech", ec);
+    if (right) EXPECT(has(log, "games: btech now btech-v0.1.0 at ") && in);
+    else EXPECT(has(log, (", the signed catalog says " + std::string(64, 'e')).c_str()) && !has(log, "games: btech now") && !in);
+  }
+  if (!check::failures) fs::remove_all(base, ec);
+}
+
 // A DOWNLOAD whose game needs another not installed (2.0.1, docs/launcher.md, A game's needs): asked once with how much
 // may come ("Up to": the packages and the need's original files, its game files not known), then the need installed
 // as its own DOWNLOAD would be (its package, its original files through its setup), then the game, one job. Not
@@ -6698,6 +6776,75 @@ TEST(sdl_program_launcher_whats_new_after_an_update) {
   const auto [b_ok, b] = shot("again");
   for (const char* k : {"MW3_GAMES_API", "MW3_GAMES_DIR", "MW3_GAME_BIN", "MW3_MW1_BIN", "MW3_MW1R_BIN", "MW3_CHI_BIN", "MW3_CHIRM_BIN"}) unsetenv(k);
   EXPECT(b_ok && !has(b, "WHAT'S NEW, updated") && has(b, "screen game: SETTINGS, WHAT'S NEW, ") && has(b, ", GAME FILES, BACK\n"));
+}
+#endif
+
+#if !defined(_WIN32)
+// WHAT'S NEW with the catalog's newest release (BT-97): Inception installed at chi-v1.0.0, the signed catalog naming
+// chi-v1.2.0 (its notes, its files at the home's downloads address), the releases list holding 1.1.0 and 1.0.0. The
+// start asks no list; the page, opened with an update waiting, asks it once for the versions between, and shows 1.2.0
+// (the catalog's notes) over 1.1.0 (the list's). The first start only fetches and caches the catalog.
+TEST(sdl_program_launcher_whats_new_asks_the_lists_on_opening) {
+  namespace fs = std::filesystem;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_whats_new_latest";
+  auto read = [](const std::string& f) {
+    std::ifstream in(f);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  };
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  fs::create_directories(dir + "/api"), fs::create_directories(dir + "/games/chi"), fs::create_directories(dir + "/wd/whats-new");
+  for (const char* repo : {"mech3-re", "mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-remake-re"}) std::ofstream(dir + "/api/" + repo + ".json") << "[]";
+  std::ofstream(dir + "/api/inception-re.json") << R"([{"tag_name": "chi-v1.1.0", "body": "- **Faster maps.**", "assets": []},)"
+                                                    R"( {"tag_name": "chi-v1.0.0", "body": "The first release.", "assets": []}])";
+  {
+    std::ofstream sh(dir + "/games/chi/chi");
+    sh << "#!/bin/sh\ncase \"$1\" in --status) echo '{\"kit\": 1, \"game\": \"inception\", \"version\": \"1.0.0\", \"files\": {\"state\": \"ready\"}, "
+          "\"first_run\": {\"pending\": []}, \"needs\": [], \"setup\": 1}';; esac\nexit 0\n";
+  }
+  fs::permissions(dir + "/games/chi/chi", fs::perms::owner_all);
+  std::ofstream(dir + "/games/chi/rebuild-game.txt") << "# x\ngame=chi\ntag=chi-v1.0.0\nfile=x\nsha256=x\nfrom=github\n";
+  std::ofstream(dir + "/games/rebuild-games.txt") << "# x\n";
+  std::string files;
+  for (const char* n : {"CHI-Rebuild-chi-v1.2.0-mac.dmg", "CHI-Rebuild-chi-v1.2.0-x86_64.AppImage", "CHI-Rebuild-chi-v1.2.0-win64.zip"})
+    files += std::string(files.empty() ? "" : ", ") + "{\"name\": \"" + n + "\", \"size\": 5, \"sha256\": \"" + std::string(64, 'a') + "\"}";
+  std::ofstream(dir + "/catalog.json")
+      << "{\"catalog\": 1, \"revision\": 4, \"homes\": [{\"key\": \"here\", \"releases\": \"file://" << dir << "/api/{repo}.json\", \"order\": 1, "
+         "\"downloads\": \"file://" << dir << "/rel/{repo}/{tag}/{name}\"}], \"families\": [{\"key\": \"inception\", \"name\": \"Inception\", \"order\": 3}], "
+         "\"games\": [{\"key\": \"chi\", \"family\": \"inception\", \"order\": 5, \"state\": \"released\", \"name\": \"Inception Rebuild\", \"title\": \"INCEPTION\", "
+         "\"heading\": \"INCEPTION\", \"button\": \"INCEPTION\", \"description\": \"A line.\", \"repo\": \"inception-re\", \"tag_prefix\": \"chi-v\", "
+         "\"program\": \"chi\", \"assets\": {\"windows\": \"CHI-Rebuild-{tag}-win64.zip\", \"mac\": \"CHI-Rebuild-{tag}-mac.dmg\", \"linux\": "
+         "\"CHI-Rebuild-{tag}-x86_64.AppImage\"}, \"badge\": \"badge_inception.png\", \"min_launcher\": \"1.5.2\", \"latest\": {\"tag\": \"chi-v1.2.0\", "
+         "\"notes\": \"- **Bigger maps.**\", \"files\": [" << files << "]}}]}";
+  const std::vector<std::pair<std::string, std::string>> env{
+      {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_URL", "file://" + dir + "/catalog.json"},
+      {"MW3_GAME_BIN", ""}, {"MW3_MW1_BIN", ""}, {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""}};
+  auto run = [&](const char* name, const char* screen) {
+    for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
+    const std::string log = dir + "/" + name + ".log";
+    int status = 0;
+    const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--launcher-shot", dir + "/" + name + ".bmp", "--launcher-screen", screen}, log);
+    for (const auto& [k, v] : env) unsetenv(k.c_str());
+    const bool ok = waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    return std::make_pair(ok, read(log));
+  };
+  const auto [a_ok, a] = run("cache", "main");
+  EXPECT(a_ok && has(a, "catalog: revision 4 cached"));
+  std::ofstream(dir + "/wd/whats-new/seen.txt") << "chi\tchi-v0.9.0\n";  // the page lands on WHAT'S NEW
+  const auto [b_ok, b] = run("page", "game:chi");
+  for (size_t at = 0; at < b.size();) {
+    const size_t nl = std::min(b.find('\n', at), b.size());
+    const std::string line = b.substr(at, nl - at);
+    if (has(line, "whats new: version") || has(line, "games: chi") || has(line, "page chi") || has(line, "notes: chi")) std::printf("    %s\n", line.c_str());
+    at = nl + 1;
+  }
+  EXPECT(b_ok && has(b, "games: chi: chi-v1.2.0 from the catalog, nothing asked") && !has(b, "games: chi at "));
+  EXPECT(has(b, "page chi: the notes since chi-v1.0.0 asked of its releases lists\n") && has(b, "notes: chi at file://"));
+  EXPECT(has(b, "whats new: version: VERSION 1.2.0\n") && has(b, "whats new: version: VERSION 1.1.0\n") && !has(b, "VERSION 1.0.0"));
+  EXPECT(b.find("VERSION 1.2.0") < b.find("VERSION 1.1.0") && has(b, "Bigger maps.") && has(b, "Faster maps."));
+  const std::string cache = read(dir + "/wd/whats-new/chi.json");
+  EXPECT(has(cache, "chi-v1.2.0") && has(cache, "chi-v1.1.0") && has(cache, "chi-v1.0.0"));  // all three kept
+  if (!check::failures) fs::remove_all(dir, ec);
 }
 #endif
 

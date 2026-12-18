@@ -5,27 +5,49 @@ draws only those; the badges stay in the catalog and on the site for launchers b
 built-in shows an older list of games on any start that has no signed cache yet (2026-11-27: 1.8.0 shipped
 revision 1, with no Revenge, while revision 4 was live).
 
-    python3 -I tools/package/check_catalog.py [<checkout>]   exit 0 when it holds; else 1, saying what to do
+The newest releases (BT-97, catalog_latest.py) are the exception: a launcher's own release can't be listed in the
+catalog built into it, and every release raises the live revision. So the built-in copy is the live one less its
+"latest" entries and its "launcher" line, at the live revision or one before it that differs only in those
+(publish_catalog.py ran since). The launcher takes the newest releases from a fetched catalog only, one whose
+revision is at least its built-in one's. `--write` writes the built-in copy so from the live one.
+
+    python3 -I tools/package/check_catalog.py [<checkout>]           exit 0 when it holds; else 1, saying what to do
+    python3 -I tools/package/check_catalog.py --write [<checkout>]   the built-in copy written from the live one first
 """
 import hashlib
 import json
 import pathlib
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import catalog_latest  # noqa: E402
+
 ART = ('cover', 'banner')  # what 2.5.0 draws
 
 
 def main():
-    root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else '.')
+    args = sys.argv[1:]
+    write = bool(args) and args[0] == '--write'
+    root = pathlib.Path((args[1:] if write else args or ['.'])[0])
     built_in_path = root / 'src' / 'upgrades' / 'update' / 'games.json'
     live_path = root / 'catalog' / 'games.json'
+    if write:
+        built_in_path.write_text(catalog_latest.strip(live_path.read_text()), newline='\n')
+        print(f'check_catalog: {built_in_path} written from {live_path}, less its latest entries')
     built_in = json.loads(built_in_path.read_text())
-    live = json.loads(live_path.read_text())
+    live_full = json.loads(live_path.read_text())
+    live = json.loads(catalog_latest.strip(live_path.read_text()))
     bad = []
-    if built_in != live:
-        bad.append(f'the built-in catalog (revision {built_in.get("revision")}) is not the live one (revision '
-                   f'{live.get("revision")}): copy {live_path} over {built_in_path} (after publish_catalog.py has '
-                   f'written its art sums) and commit it')
+    if any('latest' in g for g in live.get('games', [])) or 'launcher' in live:
+        bad.append(f'{live_path}: a latest entry is not on a line of its own as catalog_latest.py writes it')
+    if any('latest' in g for g in built_in.get('games', [])) or 'launcher' in built_in:
+        bad.append(f'{built_in_path}: it carries latest entries: run check_catalog.py --write')
+    rev_b, rev_l = built_in.get('revision', 0), live_full.get('revision', 0)
+    same = {k: v for k, v in built_in.items() if k != 'revision'} == {k: v for k, v in live.items() if k != 'revision'}
+    if not same or rev_b > rev_l or rev_b < rev_l - 1:
+        bad.append(f'the built-in catalog (revision {rev_b}) is not the live one (revision {rev_l}) less its latest '
+                   f'entries: run check_catalog.py --write (after publish_catalog.py has written its art sums) and '
+                   f'commit it')
     # Launchers up to 2.2.0 leave out a game whose assets lack {tag} on any system; the release names from 2.3.0
     # go in "files" (docs/launcher.md, Release file names), each a plain name with {version} or {tag}.
     for name, cat in (('live', live), ('built-in', built_in)):
@@ -71,8 +93,8 @@ def main():
         for b in bad:
             print(f'check_catalog: {b}', file=sys.stderr)
         sys.exit(1)
-    print(f'check_catalog: the built-in catalog is the live one (revision {built_in.get("revision")}), '
-          f'its covers and banners shipped')
+    print(f'check_catalog: the built-in catalog is the live one less its latest entries (revision {rev_b}, live '
+          f'{rev_l}), its covers and banners shipped')
 
 
 if __name__ == '__main__':

@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""catalog_latest.py's tests (BT-97): the newest release written in for a game and the launcher, on one line each,
+the rest of the text kept; drafts, prereleases and other tags passed over; a SHA256SUMS signed by another key, or a
+file with no line in it, refused; strip() giving back the text; the live check (--live) naming a lagging game, a hand-edited sum, a missing entry and
+a catalog signed by another key, notes edited later said only; check_catalog's rule for the built-in copy.
+Run: python3 -I -m unittest discover -s tools/package -p 'test_catalog_latest.py'"""
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import catalog_latest  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
+from cryptography.hazmat.primitives import serialization  # noqa: E402
+
+CATALOG = '''{
+  "catalog": 1,
+  "revision": 7,
+  "homes": [
+    {"key": "gh", "releases": "https://api.github.com/repos/telltaleatheist/{repo}/releases?per_page={count}", "order": 1}
+  ],
+  "catalog_sources": [
+    "https://example.invalid/catalog.json"
+  ],
+  "families": [
+    {"key": "bt", "name": "BattleTech", "order": 1}
+  ],
+  "games": [
+    {
+      "key": "chr", "family": "bt", "order": 1, "state": "released",
+      "repo": "revenge-re", "tag_prefix": "chr-v",
+      "assets": {"windows": "X-{tag}.zip", "mac": "X-{tag}.dmg", "linux": "X-{tag}.AppImage"},
+      "needs": [], "min_launcher": "1.5.2"
+    },
+    {
+      "key": "soon", "family": "bt", "order": 2, "state": "coming_soon",
+      "repo": "soon-re", "tag_prefix": "soon-v",
+      "assets": {"windows": "X-{tag}.zip", "mac": "X-{tag}.dmg", "linux": "X-{tag}.AppImage"},
+      "needs": [], "min_launcher": "1.5.2"
+    }
+  ]
+}
+'''
+
+
+def public(key):
+    return key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+
+
+class Latest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.key, self.other = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+        os.environ['MW3_RELEASES_STANDIN'] = str(self.dir)
+        self.lists = {}
+
+    def tearDown(self):
+        os.environ.pop('MW3_RELEASES_STANDIN', None)
+        self.tmp.cleanup()
+
+    def release(self, repo, tag, files, signer=None, unlisted=(), draft=False, prerelease=False, body='Notes "quoted".\n- a'):
+        """A release in the stand-in: its files, SHA256SUMS over all but `unlisted`, signed by `signer`."""
+        d = self.dir / repo / tag
+        d.mkdir(parents=True, exist_ok=True)
+        assets, sums = [], ''
+        for name, data in files.items():
+            (d / name).write_bytes(data)
+            assets.append({'name': name, 'size': len(data), 'browser_download_url': (d / name).as_uri()})
+            if name not in unlisted:
+                sums += f'{hashlib.sha256(data).hexdigest()}  {name}\n'
+        (d / 'SHA256SUMS').write_text(sums)
+        (d / 'SHA256SUMS.sig').write_text((signer or self.key).sign(sums.encode()).hex() + '\n')
+        for n in ('SHA256SUMS', 'SHA256SUMS.sig'):
+            assets.append({'name': n, 'size': (d / n).stat().st_size, 'browser_download_url': (d / n).as_uri()})
+        self.lists.setdefault(repo, []).append({'tag_name': tag, 'body': body, 'draft': draft, 'prerelease': prerelease, 'assets': assets})
+        (self.dir / f'{repo}.json').write_text(json.dumps(self.lists[repo]))
+
+    def apply(self, text=CATALOG):
+        return catalog_latest.apply(text, [public(self.key)])
+
+    def test_written_newest_one_line_each(self):
+        self.release('revenge-re', 'chr-v1.9.0', {'R-1.9.0-win64.zip': b'old'})
+        self.release('revenge-re', 'chr-v1.10.0', {'R-1.10.0-win64.zip': b'new win', 'R-1.10.0-mac.dmg': b'new mac',
+                                                   'R-1.10.0-mac.dmg.sha256': b'sum'}, unlisted=('R-1.10.0-mac.dmg.sha256',))
+        self.release('revenge-re', 'chr-v1.11.0', {'R-1.11.0-win64.zip': b'draft'}, draft=True)
+        self.release('revenge-re', 'chr-v1.12.0', {'R-1.12.0-win64.zip': b'pre'}, prerelease=True)
+        self.release('revenge-re', 'other-v9.0.0', {'X.zip': b'x'})
+        self.release('mw3-re', 'v2.6.0', {'BattleTech-Launcher-v2.6.0-win64.zip': b'launcher'})
+        text, said = self.apply()
+        doc = json.loads(text)
+        chr_ = doc['games'][0]['latest']
+        self.assertEqual(chr_['tag'], 'chr-v1.10.0')
+        self.assertEqual(chr_['notes'], 'Notes "quoted".\n- a')
+        self.assertEqual([f['name'] for f in chr_['files']], ['R-1.10.0-mac.dmg', 'R-1.10.0-win64.zip'])
+        self.assertEqual(chr_['files'][1], {'name': 'R-1.10.0-win64.zip', 'size': 7, 'sha256': hashlib.sha256(b'new win').hexdigest()})
+        self.assertNotIn('latest', doc['games'][1])  # coming soon: none
+        self.assertEqual(doc['launcher']['latest']['tag'], 'v2.6.0')
+        self.assertEqual(said, ['chr: latest chr-v1.10.0', 'launcher: latest v2.6.0'])
+        self.assertEqual(catalog_latest.strip(text), CATALOG)  # only the two lines added
+        self.assertEqual(len(text.splitlines()), len(CATALOG.splitlines()) + 2)
+        again, said2 = self.apply(text)
+        self.assertEqual((again, said2), (text, []))  # nothing new: the same text, nothing said
+        self.assertIn('"revision": 8', catalog_latest.raise_revision(text))
+
+    def test_refusals(self):
+        self.release('mw3-re', 'v2.6.0', {'L.zip': b'l'})
+        self.release('revenge-re', 'chr-v1.0.0', {'R.zip': b'r'}, signer=self.other)
+        with self.assertRaisesRegex(catalog_latest.Refused, 'does not check'):
+            self.apply()
+        self.lists.clear()
+        self.release('mw3-re', 'v2.6.0', {'L.zip': b'l'})
+        self.release('revenge-re', 'chr-v1.0.1', {'R.zip': b'r', 'Extra.zip': b'e'}, unlisted=('Extra.zip',))
+        with self.assertRaisesRegex(catalog_latest.Refused, 'Extra.zip has no line'):
+            self.apply()
+        self.lists.clear()
+        self.release('mw3-re', 'v2.6.0', {'L.zip': b'l'})
+        self.release('revenge-re', 'chr-v1.0.2', {'R.zip': b'r', 'Gone.zip.sha256': b's'}, unlisted=('Gone.zip.sha256',))
+        with self.assertRaisesRegex(catalog_latest.Refused, 'Gone.zip.sha256 has no line'):  # no Gone.zip beside it
+            self.apply()
+
+    def test_live_check(self):
+        self.release('revenge-re', 'chr-v1.0.0', {'R.zip': b'r'})
+        self.release('mw3-re', 'v2.6.0', {'L.zip': b'l'})
+        text, _ = self.apply()
+        cat = self.dir / 'live.json'
+
+        def publish(t, signer=None):
+            cat.write_text(t)
+            Path(str(cat) + '.sig').write_text((signer or self.key).sign(t.encode()).hex() + '\n')
+            return catalog_latest.lags(catalog_latest.fetch_catalog(str(cat), [public(self.key)]), [public(self.key)])
+
+        self.assertEqual(publish(text), ([], []))
+        self.assertEqual(catalog_latest.live([str(cat)], [public(self.key)]), 0)
+        self.release('revenge-re', 'chr-v1.0.1', {'R.zip': b'r2'})  # a hotfix out, the catalog not run
+        fails, _ = publish(text)
+        self.assertEqual(fails, ['chr: lists chr-v1.0.0; the newest release is chr-v1.0.1'])
+        self.assertEqual(catalog_latest.live([str(cat)], [public(self.key)]), 1)
+        text2, _ = self.apply(text)
+        self.assertEqual(publish(text2), ([], []))
+        hand = text2.replace(hashlib.sha256(b'r2').hexdigest(), 'e' * 64)  # a hand-edited sum
+        self.assertEqual(publish(hand)[0], ['chr: chr-v1.0.1 listed with other files, sizes or sums than the release has'])
+        self.lists['revenge-re'][-1]['body'] = 'Edited later.'
+        (self.dir / 'revenge-re.json').write_text(json.dumps(self.lists['revenge-re']))
+        self.assertEqual(publish(text2), ([], ['chr: chr-v1.0.1: its notes differ from the release page (edited since)']))
+        self.assertEqual(publish(catalog_latest.strip(text2))[0], ['chr: no latest entry; the newest release is chr-v1.0.1',
+                                                                  'launcher: no latest entry; the newest release is v2.6.0'])
+        cat.write_text(text2)
+        Path(str(cat) + '.sig').write_text(self.other.sign(text2.encode()).hex() + '\n')  # another key
+        with self.assertRaisesRegex(catalog_latest.Refused, 'does not check'):
+            catalog_latest.fetch_catalog(str(cat), [public(self.key)])
+        self.assertEqual(catalog_latest.live([str(cat)], [public(self.key)]), 1)
+
+    def test_check_catalog_rule(self):
+        self.release('revenge-re', 'chr-v1.0.0', {'R.zip': b'r'})
+        self.release('mw3-re', 'v2.6.0', {'L.zip': b'l'})
+        live, _ = self.apply()
+        root = self.dir / 'checkout'
+        (root / 'catalog').mkdir(parents=True)
+        (root / 'src' / 'upgrades' / 'update').mkdir(parents=True)
+        (root / 'catalog' / 'games.json').write_text(catalog_latest.raise_revision(live))
+        built_in = root / 'src' / 'upgrades' / 'update' / 'games.json'
+        tool = [sys.executable, '-I', str(Path(__file__).resolve().parent / 'check_catalog.py')]
+        run = lambda *a: subprocess.run(tool + list(a), capture_output=True, text=True)
+        built_in.write_text(live)  # carrying latest entries: refused
+        self.assertIn('carries latest entries', run(str(root)).stderr)
+        built_in.write_text(catalog_latest.strip(live))  # one revision behind, only latest changed: taken
+        self.assertEqual(run(str(root)).returncode, 0)
+        built_in.write_text(catalog_latest.strip(live).replace('"revision": 7', '"revision": 6'))  # two behind
+        self.assertNotEqual(run(str(root)).returncode, 0)
+        built_in.write_text(catalog_latest.strip(live).replace('"order": 2', '"order": 3'))  # another change
+        self.assertNotEqual(run(str(root)).returncode, 0)
+        self.assertEqual(run('--write', str(root)).returncode, 0)
+        self.assertEqual(built_in.read_text(), catalog_latest.strip(catalog_latest.raise_revision(live)))
+
+
+if __name__ == '__main__':
+    unittest.main()
