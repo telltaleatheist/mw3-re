@@ -8448,10 +8448,10 @@ std::vector<std::string> pad_focus(const std::string& log) {
     out.push_back(log.substr(at + 10, log.find('\n', at) - at - 10));
   return out;
 }
-LauncherRun pad_run(const char* name, const char* steps, bool background) {
+LauncherRun pad_run(const char* name, const char* steps, bool background, const std::function<void(const std::string&)>& before = nullptr) {
   std::vector<std::pair<std::string, std::string>> env = {{"MW3_LAUNCHER_FRAMES", "400"}, {"MW3_LAUNCHER_VPAD", steps}};
   if (background) env.push_back({"MW3_LAUNCHER_PAD_BACKGROUND", "1"});
-  return run_launcher_with(name, "exit 0", nullptr, env, nullptr, false);
+  return run_launcher_with(name, "exit 0", nullptr, env, before, false);
 }
 std::string joined(const std::vector<std::string>& v) {
   std::string s;
@@ -8514,4 +8514,47 @@ TEST(launcher_arrows_move_by_what_is_drawn) {
   std::printf("  %s\n", joined(f).c_str());
   EXPECT(r.exited);
   EXPECT(joined(f) == "MECHWARRIOR 3 | MECHWARRIOR 1 ORIGINAL COVER | MECHWARRIOR 1 COVER | MECHWARRIOR 3 SETTINGS | MECHWARRIOR 3 COVER");
+}
+
+// WHAT'S NEW showing, the pad's up and down scroll the notes as before (held: on, and the stick too); left and right
+// move along the page's buttons, and LB goes back to SETTINGS.
+TEST(launcher_pad_scrolls_whats_new) {
+  const LauncherRun r = pad_run("launcher_pad_notes", "down,right,south,rb,down,down,hold:down:1000,up,stick:down,right,lb", true,
+                                [](const std::string& dir) {  // MechWarrior 3's notes as an earlier start cached them: 60 items
+                                  std::string md = "## Fixes\n\n";
+                                  for (int k = 1; k <= 60; ++k) md += "- Fix number " + std::to_string(k) + ".\n";
+                                  std::filesystem::create_directories(dir + "/wd/whats-new");
+                                  std::ofstream(dir + "/wd/whats-new/mw3.json") << upgrades::update::notes_cache({{"v1.12.0", md}});
+                                });
+  const std::vector<std::string> f = pad_focus(r.log);
+  std::printf("  %s\n", joined(f).c_str());
+  EXPECT(r.exited);
+  EXPECT(f.size() == 11);
+  if (f.size() != 11) return;
+  auto line = [](const std::string& s) {
+    const size_t at = s.find("(notes at line ");
+    return at == std::string::npos ? -1 : std::atoi(s.c_str() + at + 15);
+  };
+  EXPECT(line(f[3]) == 0 && line(f[4]) == 1 && line(f[5]) == 2);  // a press a line
+  EXPECT(line(f[6]) > line(f[5]) + 2);                             // held: on
+  EXPECT(line(f[7]) == line(f[6]) - 1 && line(f[8]) == line(f[7]) + 1);  // up back a line; the stick down one
+  EXPECT(f[8].substr(0, f[8].find(" (notes")) == f[3].substr(0, f[3].find(" (notes")));  // the focus stayed put
+  EXPECT(line(f[9]) == line(f[8]) && f[9].substr(0, f[9].find(" (notes")) != f[8].substr(0, f[8].find(" (notes")));  // right: a button
+  EXPECT(line(f[10]) == -1);  // LB: SETTINGS
+}
+
+// A game's page opened by a pad or the keys has its main button focused (the rebuild's DOWNLOAD when lit, else the
+// open tab: here MechWarrior 3's, installed beside the launcher), so A works at once; opened by the mouse, nothing is.
+TEST(launcher_page_opens_focused_for_a_pad) {
+  const LauncherRun r = pad_run("launcher_page_focus_pad", "down,right,south", true);
+  const std::vector<std::string> f = pad_focus(r.log);
+  std::printf("  %s\n", joined(f).c_str());
+  EXPECT(r.exited && has(r.log, "screen game"));
+  EXPECT(f.size() == 3 && f.back() == "SETTINGS");
+  const LauncherRun m = run_launcher_with("launcher_page_focus_mouse", "exit 0", nullptr,
+                                          {{"MW3_LAUNCHER_FRAMES", "300"}, {"MW3_LAUNCHER_MOUSE", "move 596,171;click 596,171;move 1,1;move 2,2"}}, nullptr, false);
+  const size_t at = m.log.find("launcher: screen game");
+  std::printf("  mouse: %s\n", at == std::string::npos ? "no page" : "page opened");
+  EXPECT(at != std::string::npos);
+  if (at != std::string::npos) EXPECT(m.log.find("launcher: focus ", at) == std::string::npos);
 }
