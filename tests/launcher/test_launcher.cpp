@@ -94,6 +94,7 @@ int unsetenv(const char* name) { return _putenv_s(name, ""); }
 #include "frontend/sdl/launcher_ui.h"  // updates_button, update_pulse
 #include <SDL3_ttf/SDL_ttf.h>
 #include "frontend/sdl/launcher_own.h"
+#include "rekit/controls.h"
 #include "rekit/status.h"
 #include "frontend/sdl/system_pickers.h"
 #include "platform/pointer_hands_off.h"
@@ -2047,7 +2048,7 @@ TEST(sdl_program_launcher_sets_a_kit_game_up) {
   int which = 0;
   // On the page the keys go down it (BT-117): the tabs, then 0: GAME FILES (a copy beside: no rebuild buttons); 1: the
   // rebuild row's LOCATE.
-  for (const char* nav : {"next,next,next,next,next,next,next,press,next,press,next,next,next,press,next,press", "next,next,next,next,next,next,next,press,next,press,next,next,next,press"}) {
+  for (const char* nav : {"next,next,next,next,next,next,next,press,next,press,next,next,press,next,press", "next,next,next,next,next,next,next,press,next,press,next,next,press"}) {
     const std::string e = gone[which] = std::string(MW3_TEST_TMP) + "/launcher_kit_ready" + std::to_string(which);
     stand_in(e, in_use.c_str(), look.c_str());
     std::ofstream(e + "/done") << "x";
@@ -2268,7 +2269,7 @@ TEST(sdl_program_launcher_page_after_an_uninstall) {
   const LauncherRun r = run_launcher_with("launcher_uninstalled", "exit 0", nullptr,
                                           {{"MW3_GAME_BIN", ""}, {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"},
                                            {"MW3_LAUNCHER_FRAMES", "400"}, {"MW3_LAUNCHER_NAV_LATE", "1"},
-                                           {"MW3_LAUNCHER_NAV", "next,next,next,press,next,next,next,next,press,next,press"}},
+                                           {"MW3_LAUNCHER_NAV", "next,next,next,press,next,next,next,press,next,press"}},
                                           lay, false);
   const size_t gone = r.log.find("MechWarrior 3 was uninstalled.");
   const size_t after = r.log.find("screen game: ", gone == std::string::npos ? r.log.size() : gone);
@@ -2318,7 +2319,7 @@ TEST(sdl_program_launcher_asks_its_own_copy_to_uninstall_itself) {
     const LauncherRun r = run_launcher_with(name.c_str(), "exit 0", nullptr,
                                             {{"MW3_GAME_BIN", ""}, {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"},
                                              {"MW3_LAUNCHER_FRAMES", "400"}, {"MW3_LAUNCHER_NAV_LATE", "1"},
-                                             {"MW3_LAUNCHER_NAV", "next,next,next,press,next,next,next,next,press,next,press"}},
+                                             {"MW3_LAUNCHER_NAV", "next,next,next,press,next,next,next,press,next,press"}},
                                             lay, false);
     std::ifstream uf(dir + "/uargs");
     const std::string uargs((std::istreambuf_iterator<char>(uf)), std::istreambuf_iterator<char>());
@@ -8557,4 +8558,108 @@ TEST(launcher_page_opens_focused_for_a_pad) {
   std::printf("  mouse: %s\n", at == std::string::npos ? "no page" : "page opened");
   EXPECT(at != std::string::npos);
   if (at != std::string::npos) EXPECT(m.log.find("launcher: focus ", at) == std::string::npos);
+}
+
+namespace {
+// A kit game (Inception's place, MW3_CHI_BIN) whose status says `controls` (or not), answering --controls with two
+// buttons, B skippable, its file <root>/user/settings.toml; a plain start waits `play_secs` (a game running).
+void controls_stand_in(const std::string& root, bool controls, int play_secs = 0) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  fs::create_directories(root + "/api", ec), fs::create_directories(root + "/games", ec), fs::create_directories(root + "/user", ec);
+  for (const char* repo : {"mech3-re", "mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re", "revenge-re", "mechcommander-re"})
+    std::ofstream(root + "/api/" + repo + ".json") << "[]";
+  rekit::Controls c;
+  c.keyboard_first = false;
+  c.entries = {{"a", "A", rekit::ControlEntry::kButton, false, {}, true}, {"b", "B", rekit::ControlEntry::kButton, true, {}, true}};
+  const std::string answer = rekit::controls_json(c, root + "/user/settings.toml");
+  std::ofstream sh(root + "/chi");
+  sh << "#!/bin/sh\nR='" << root << "'\necho \"$*\" >> \"$R/asked\"\ncase \"$1\" in\n"
+        "--status) echo '{\"kit\": 1, \"game\": \"inception\", \"version\": \"0.2.0\", \"files\": {\"state\": \"ready\"}, \"first_run\": "
+        "{\"pending\": []}, \"needs\": [], \"setup\": 1" << (controls ? ", \"controls\": 1" : "") << "}';;\n"
+        "--controls) cat <<'EOF'\n" << answer << "\nEOF\n;;\n"
+        "*) sleep " << play_secs << ";;\nesac\nexit 0\n";
+  sh.close();
+  fs::permissions(root + "/chi", fs::perms::owner_all, ec);
+}
+LauncherRun controls_run(const std::string& root, const char* name, const char* steps, bool joystick = false) {
+  std::vector<std::pair<std::string, std::string>> env = {
+      {"MW3_GAMES_API", "file://" + root + "/api/{repo}.json"}, {"MW3_GAMES_DIR", root + "/games"}, {"MW3_CHI_BIN", root + "/chi"},
+      {"MW3_LAUNCHER_FRAMES", joystick ? "3000" : "700"}, {"MW3_LAUNCHER_VPAD", steps}, {"MW3_LAUNCHER_PAD_BACKGROUND", "1"}};
+  if (joystick) env.push_back({"MW3_LAUNCHER_VJOY", "1"});
+  return run_launcher_with(name, "exit 0", nullptr, env, nullptr, false);
+}
+void said_lines(const std::string& log, std::initializer_list<const char*> heads) {
+  for (size_t at = 0; (at = log.find("mw3: launcher: ", at)) != std::string::npos; ++at) {
+    const std::string l = log.substr(at + 15, log.find('\n', at) - at - 15);
+    for (const char* h : heads)
+      if (l.rfind(h, 0) == 0) std::printf("    %s\n", l.substr(0, 400).c_str());
+  }
+}
+}  // namespace
+
+// CONTROLLERS on a kit game's page (BT-164): there only when its status says `controls`; the game's recipe asked
+// (--controls); a pad set up there by pad, B held to skip, saved in the game's own file as the in-game page saves it.
+// CONTROLLERS on a kit game's page (BT-164): there only when its status says `controls`; the game's recipe asked
+// (--controls); a pad set up there by pad (A, then B held to skip it, then the hotkey), saved in the game's own file as
+// the in-game page (the kit's Capture and save_capture) saves the same presses; SET UP greyed while the game runs.
+TEST(launcher_controllers_page_sets_a_pad_up) {
+  // Inception's cover, its banner's gear, down the page to CONTROLLERS; the check pad's SET UP.
+  const char* const to_page = "down,down,right,right,south,right,south,down,down,down";
+  const std::string root = std::string(MW3_TEST_TMP) + "/launcher_ctl";
+  controls_stand_in(root, true);
+  const LauncherRun r = controls_run(root, "launcher_ctl_run", (std::string(to_page) + ",south,down,south,east,hold:lb:1500,back").c_str());
+  said_lines(r.log, {"screen game", "screen controls", "controls:"});
+  std::ifstream in(root + "/user/settings.toml");
+  const std::string saved((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  std::printf("  saved:\n%s", saved.c_str());
+  EXPECT(r.exited && has(r.log, "screen game: SETTINGS, WHAT'S NEW, GAME FILES, CONTROLLERS, BACK\n"));
+  EXPECT(has(r.log, "screen controls: SET UP KEYBOARD, SET UP LAUNCHER CHECK PAD, BACK\n") && has(r.log, "controls: asks HOTKEY (step 3 of 3)"));
+  // The kit's own capture of the same presses, saved under the pad's GUID as the launcher found it.
+  rekit::Controls c;
+  c.entries = {{"a", "A", rekit::ControlEntry::kButton, false, {}, true}, {"b", "B", rekit::ControlEntry::kButton, true, {}, true}};
+  rekit::Capture cap(rekit::capture_steps(c, rekit::Input::kPad), rekit::Input::kPad);
+  cap.press({rekit::Input::kPad, "east"}, 0), cap.release({rekit::Input::kPad, "east"}, 100);
+  cap.press({rekit::Input::kPad, "leftshoulder"}, 200), cap.tick(1700), cap.release({rekit::Input::kPad, "leftshoulder"}, 1700);
+  cap.press({rekit::Input::kPad, "back"}, 1800), cap.release({rekit::Input::kPad, "back"}, 1900);
+  const size_t g = saved.find("[" + std::string(rekit::kDeviceTable) + ".");
+  const std::string guid = g == std::string::npos ? "" : saved.substr(g + 2 + strlen(rekit::kDeviceTable), saved.find(']', g) - g - 2 - strlen(rekit::kDeviceTable));
+  rekit::Toml want;
+  rekit::save_capture(&want, cap, rekit::Input::kPad, guid, "Launcher check pad");
+  EXPECT(cap.done() && !guid.empty() && saved == want.text);
+  EXPECT(has(saved, "a = [\"east\"]") && has(saved, "hotkey = [\"back\"]") && !has(saved, "\nb = "));
+  // A game whose status has no `controls`: no CONTROLLERS.
+  const std::string none = std::string(MW3_TEST_TMP) + "/launcher_ctl_none";
+  controls_stand_in(none, false);
+  const LauncherRun n = controls_run(none, "launcher_ctl_none_run", to_page);
+  said_lines(n.log, {"screen game"});
+  EXPECT(n.exited && has(n.log, "screen game: SETTINGS, WHAT'S NEW, GAME FILES, BACK\n") && !has(n.log, "CONTROLLERS"));
+  // The game running (started by its banner's button): every SET UP greyed, "Close the game first"; nothing asked.
+  const std::string run = std::string(MW3_TEST_TMP) + "/launcher_ctl_run";
+  controls_stand_in(run, true, 8);
+  const LauncherRun g2 = controls_run(run, "launcher_ctl_running_run", "down,down,right,right,south,south,right,south,down,down,south,down,south");
+  said_lines(g2.log, {"screen game", "screen controls", "controls:", "pad focus", "card INCEPTION"});
+  EXPECT(g2.exited && has(g2.log, "controls: SET UP greyed: the game is running\n") && !has(g2.log, "controls: set up "));
+}
+
+// CONTROLLERS with a joystick SDL has no layout for (BT-164): its layout asked first (the kit's generic pass: the hat
+// for the d-pad, buttons for START, SELECT, A and B, the rest held to skip), added to SDL and saved under
+// [gamepad_mapping], then the game's buttons on the pad it has become.
+TEST(launcher_controllers_page_maps_an_unknown_joystick) {
+  const std::string root = std::string(MW3_TEST_TMP) + "/launcher_ctl_joy";
+  controls_stand_in(root, true);
+  std::string steps = "down,down,right,right,south,right,south,down,down,down,south,down,down,south,jh1,jh4,jh8,jh2,jb7,jb6,jb0,jb1";
+  for (int k = 0; k < 13; ++k) steps += ",hold:jb11:1400";
+  steps += ",jb1,hold:jb0:1400,jb6";  // the game's: A on b1 (east), B skipped, the hotkey on b6 (back)
+  const LauncherRun r = controls_run(root, "launcher_ctl_joy_run", steps.c_str(), true);
+  said_lines(r.log, {"screen controls", "controls:", "virtual"});
+  std::ifstream in(root + "/user/settings.toml");
+  const std::string saved((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  std::printf("  saved:\n%s", saved.c_str());
+  EXPECT(r.exited && has(r.log, "controls: controllers: Launcher check pad, Launcher check joystick (unknown)\n"));
+  EXPECT(has(r.log, "screen controls: SET UP KEYBOARD, SET UP LAUNCHER CHECK PAD, SET UP LAUNCHER CHECK JOYSTICK, BACK\n"));
+  EXPECT(has(r.log, "controls: Launcher check joystick's layout added\n") && has(r.log, "controls: Launcher check joystick saved in "));
+  EXPECT(has(saved, "[gamepad_mapping]") && has(saved, "a:b0") && has(saved, "b:b1") && has(saved, "dpup:h0.1") && has(saved, "start:b7"));
+  EXPECT(has(saved, "a = [\"east\"]") && has(saved, "hotkey = [\"back\"]"));
 }

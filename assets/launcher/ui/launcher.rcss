@@ -314,6 +314,14 @@ btn.flat.tab.current { border-color: #f0a020; color: #ffb84d; }
 #page_more { display: none; position: absolute; top: 268dp; right: 6dp; font-size: 11dp; color: #787c82; }
 #page_more.on { display: block; }
 
+/* CONTROLLERS (BT-164): what it does, the step asked, a plate a device */
+.controls fit.title { top: 6dp; }
+.controls .words { position: absolute; top: 36dp; left: 80dp; width: 480dp; font-size: 13dp; line-height: 18dp; color: #b4bac4; }
+.controls .ask { position: absolute; top: 112dp; left: 80dp; width: 480dp; font-family: title; font-size: 24dp; color: #e4e6e8; }
+.controls .plates { top: 112dp; height: 128dp; overflow: hidden auto; }
+.controls .plates btn { height: 40dp; margin-bottom: 6dp; }
+.controls .plates btn .label { font-size: 17dp; }
+.controls > .status.over { top: 244dp; }
 .data .words { position: absolute; top: 20dp; left: 80dp; width: 480dp; font-size: 16dp; }
 .data .path { position: absolute; top: 68dp; left: 80dp; width: 480dp; }
 .data .plates { top: 153dp; }

@@ -130,6 +130,15 @@
       <div class="foot" buttons="foot"/>
     </div>
 
+    <div class="part controls" data-if="screen == 'controls'">
+      <fit class="title" data-attr-text="title"/>
+      <div class="words">{{words}}</div>
+      <div class="ask">{{path}}</div>
+      <div class="col plates" buttons="plates"/>
+      <div class="status over" data-attr-class="'status over ' + status_kind">{{status}}</div>
+      <div class="foot" buttons="foot"/>
+    </div>
+
     <div class="part data" data-if="screen == 'data'" data-class-two="variant == 'two'">
       <div class="words">{{words}}</div>
       <div class="path">{{path}}</div>

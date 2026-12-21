@@ -1207,6 +1207,20 @@ development build not linked, a wrong pick, LINK, UNLINK, every uninstall and
 `removal_of`'s answers; the game files there are links to game/pm, which
 stays whole). `MW3_LAUNCHER_TRASH=<dir>` is the checks' trash.
 
+### Keys and a pad (BT-164, 2026-12-21)
+
+The arrows, the d-pad and the left stick go to the nearest button that way as drawn (within 45 degrees of it; none:
+the next or previous in order); Tab and Shift+Tab step in order. Held, the d-pad and the stick repeat (400 ms, then
+every 120 ms) and stop at a row's end. A or Start presses, B or Back goes back, LB and RB switch a page's tabs. On
+WHAT'S NEW, up and down scroll the notes (held: on), left and right move along the buttons. A page opened by keys or a
+pad focuses its main button (the rebuild's DOWNLOAD when lit, else the open tab); by the mouse, nothing. A pad is
+ignored while another window has the focus (a game it started). The system file pickers still want a mouse: the find
+screen's PICK A FILE and PICK A FOLDER, GAME FILES' copies list (PICK A FILE), INSTALL FROM A DOWNLOADED FILE, ADD FROM
+MY DISC, and the data folder's MOVE.
+
+A kit game whose status says `"controls": 1` has CONTROLLERS beside BACK: the kit's controller setup on the
+launcher's screens (re-kit docs/controls.md, The launcher's page). MechWarrior 3 and Pirate's Moon don't serve it.
+
 ### WHAT'S NEW (2.2.0, 2026-11-27)
 
 The page has two tabs at its top, SETTINGS (its rows, above) and WHAT'S NEW
