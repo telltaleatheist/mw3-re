@@ -8440,6 +8440,7 @@ TEST(sdl_program_launcher_crash_box_names_the_family) {
 }
 #endif
 
+#if !defined(_WIN32)  // run_launcher_with (posix_spawn); on Windows the PC run starts the launcher by hand
 // BT-164: a pad drives the launcher by what is drawn (LAUNCHER_VPAD: a virtual pad through SDL's own events). Each
 // step's focus in turn; the window never has the focus here (--hidden), so LAUNCHER_PAD_BACKGROUND lets the pad in.
 namespace {
@@ -8663,3 +8664,4 @@ TEST(launcher_controllers_page_maps_an_unknown_joystick) {
   EXPECT(has(saved, "[gamepad_mapping]") && has(saved, "a:b0") && has(saved, "b:b1") && has(saved, "dpup:h0.1") && has(saved, "start:b7"));
   EXPECT(has(saved, "a = [\"east\"]") && has(saved, "hotkey = [\"back\"]"));
 }
+#endif
