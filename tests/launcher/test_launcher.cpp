@@ -8438,3 +8438,80 @@ TEST(sdl_program_launcher_crash_box_names_the_family) {
   }
 }
 #endif
+
+// BT-164: a pad drives the launcher by what is drawn (LAUNCHER_VPAD: a virtual pad through SDL's own events). Each
+// step's focus in turn; the window never has the focus here (--hidden), so LAUNCHER_PAD_BACKGROUND lets the pad in.
+namespace {
+std::vector<std::string> pad_focus(const std::string& log) {
+  std::vector<std::string> out;
+  for (size_t at = 0; (at = log.find("pad focus ", at)) != std::string::npos; ++at)
+    out.push_back(log.substr(at + 10, log.find('\n', at) - at - 10));
+  return out;
+}
+LauncherRun pad_run(const char* name, const char* steps, bool background) {
+  std::vector<std::pair<std::string, std::string>> env = {{"MW3_LAUNCHER_FRAMES", "400"}, {"MW3_LAUNCHER_VPAD", steps}};
+  if (background) env.push_back({"MW3_LAUNCHER_PAD_BACKGROUND", "1"});
+  return run_launcher_with(name, "exit 0", nullptr, env, nullptr, false);
+}
+std::string joined(const std::vector<std::string>& v) {
+  std::string s;
+  for (const std::string& x : v) s += (s.empty() ? "" : " | ") + x;
+  return s;
+}
+}  // namespace
+
+// The d-pad and the stick move to the nearest button that way (the tests' screen: MECHWARRIOR 3's PLAY and gear in the
+// banner, five covers under it, the top bar's gear above): from PLAY down to the cover under it, right along the row,
+// up to the banner's gear, the stick down, up twice to the top bar's gear, A opens its panel. In a game's page the
+// shoulders switch its tabs.
+TEST(launcher_pad_moves_by_what_is_drawn) {
+  const LauncherRun r = pad_run("launcher_pad_moves", "down,down,right,up,stick:down,up,up,south", true);
+  const std::string f = joined(pad_focus(r.log));
+  std::printf("  %s\n", f.c_str());
+  EXPECT(r.exited);
+  EXPECT(f == "MECHWARRIOR 3 | MECHWARRIOR 1 ORIGINAL COVER | MECHWARRIOR 1 COVER | MECHWARRIOR 3 SETTINGS | MECHWARRIOR 1 COVER | "
+              "MECHWARRIOR 3 SETTINGS | LAUNCHER SETTINGS | Update the launcher automatically [on]");
+  const LauncherRun t = pad_run("launcher_pad_tabs", "down,right,south,rb,lb", true);
+  std::vector<std::string> pages;
+  for (size_t at = 0; (at = t.log.find("launcher: screen game", at)) != std::string::npos; ++at)
+    pages.push_back(t.log.substr(at, t.log.find('\n', at) - at));
+  for (const std::string& s : pages) std::printf("  %s\n", s.substr(0, 110).c_str());
+  EXPECT(pages.size() >= 3);
+  if (pages.size() < 3) return;
+  EXPECT(has(pages[0], "GAME FILES") && !has(pages[pages.size() - 2], "GAME FILES") && has(pages.back(), "GAME FILES"));  // RB: WHAT'S NEW; LB: SETTINGS
+}
+
+// Held, the d-pad repeats (and stops at the row's end): from the row's middle, a tap moves one cover left, a held left
+// goes to the row's first.
+TEST(launcher_pad_held_repeats) {
+  const LauncherRun tap = pad_run("launcher_pad_tap", "down,down,left", true);
+  const LauncherRun held = pad_run("launcher_pad_held", "down,down,hold:left:1500", true);
+  const std::string a = joined(pad_focus(tap.log)), b = joined(pad_focus(held.log));
+  std::printf("  tap: %s\n  held: %s\n", a.c_str(), b.c_str());
+  EXPECT(a == "MECHWARRIOR 3 | MECHWARRIOR 1 ORIGINAL COVER | PIRATE'S MOON COVER");
+  EXPECT(b == "MECHWARRIOR 3 | MECHWARRIOR 1 ORIGINAL COVER | MECHWARRIOR 3 COVER");
+}
+
+// A pad never drives the launcher while another window has the keyboard (a game it started, played with the same
+// pad): the hidden window never has it, so nothing moves.
+TEST(launcher_pad_ignored_without_the_focus) {
+  const LauncherRun r = pad_run("launcher_pad_unfocused", "down,down,right,south", false);
+  const std::string f = joined(pad_focus(r.log));
+  std::printf("  %s\n", f.c_str());
+  EXPECT(r.exited && has(r.log, "virtual pad attached"));
+  EXPECT(f == "(none) | (none) | (none) | (none)");
+  EXPECT(!has(r.log, "Update the launcher automatically"));
+}
+
+// The keys' arrows go by what is drawn too (MW3_LAUNCHER_NAV's up, down, left, right are the arrows'); Tab's next in
+// order.
+TEST(launcher_arrows_move_by_what_is_drawn) {
+  const LauncherRun r = run_launcher_with("launcher_arrows", "exit 0", nullptr,
+                                          {{"MW3_LAUNCHER_FRAMES", "200"}, {"MW3_LAUNCHER_NAV", "down,down,right,up,next"}}, nullptr, false);
+  std::vector<std::string> f;
+  for (size_t at = 0; (at = r.log.find("launcher: focus ", at)) != std::string::npos; ++at)
+    f.push_back(r.log.substr(at + 16, r.log.find('\n', at) - at - 16));
+  std::printf("  %s\n", joined(f).c_str());
+  EXPECT(r.exited);
+  EXPECT(joined(f) == "MECHWARRIOR 3 | MECHWARRIOR 1 ORIGINAL COVER | MECHWARRIOR 1 COVER | MECHWARRIOR 3 SETTINGS | MECHWARRIOR 3 COVER");
+}
