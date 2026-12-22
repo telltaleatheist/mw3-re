@@ -1,11 +1,12 @@
-"""BT-109: the Mac release scripts never stop unsaid (tools/package/err_trap.sh; docs/launcher.md, Mac signing).
-combined.sh and make_app.sh are copied into a scratch tree and run with a stand-in git, cmake and signer on PATH, so
+"""BT-109, BT-168: the release scripts never stop unsaid (tools/package/err_trap.sh; docs/launcher.md, When a build
+stops). combined.sh, make_app.sh and make-appimage.sh are copied into a scratch tree and run with a stand-in git, cmake and signer on PATH, so
 nothing is built, signed or notarized; each is made to fail inside a step:
 
 - combined.sh: `git worktree add` fails (exit 3). Its log says the step and "combined.sh:<line>: stopped, exit 3".
 - make_app.sh: the signer's check refuses (exit 1). Its log says "make_app.sh:<line>: stopped, exit 1".
 - make_app.sh: the launcher's build fails with Ninja's words on stdout only (2.5.1's silent stop). Its log says the
   step, the build's last lines and the stop.
+- make-appimage.sh: the launcher's build fails (exit 1). Its log says the step and "make-appimage.sh:<line>: stopped".
 
     python3 -I tools/package/test_err_trap.py
 """
@@ -34,7 +35,8 @@ def tool(path, body):
 
 
 def tree(t):
-    for rel in ('tools/package/combined.sh', 'tools/package/err_trap.sh', 'tools/macos/make_app.sh'):
+    for rel in ('tools/package/combined.sh', 'tools/package/err_trap.sh', 'tools/macos/make_app.sh',
+                'tools/linux/make-appimage.sh'):
         (t / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / rel, t / rel)
     bin_ = t / 'bin'
@@ -44,6 +46,8 @@ def tree(t):
                          'echo "ninja: build stopped: subcommand failed."; exit 1; fi\nmkdir -p "$b"\n')
     tool(t / 'extern/re-kit/tools/macos/sign_notarize.sh',
          '[ -n "${REFUSE:-}" ] && { echo "refused: forced" >&2; exit 1; }\n[ "$1" = check ] && { echo unsigned; exit 0; }\nexit 9\n')
+    tool(t / 'tools/linux/get_appimage_tools.sh', 'exit 0\n')
+    (t / 'prefix').mkdir(exist_ok=True)
     return bin_
 
 
@@ -86,6 +90,15 @@ with tempfile.TemporaryDirectory() as d:
     print(r.stderr, end='')
     check(r.returncode == 1, f'make_app.sh exits 1 when the signer refuses (got {r.returncode})')
     check(f'make_app.sh:{n}: stopped, exit 1: MODE=' in r.stderr, f'make_app.sh says its line {n} and the command that stopped it')
+
+    r = run(t, bin_, ['tools/linux/make-appimage.sh', 'prefix', 'deps'])
+    n = line_of('tools/linux/make-appimage.sh', 'cmake --build build-linux-pkg --target mw3launcher')
+    print(r.stderr, end='')
+    check(r.returncode == 1, f'make-appimage.sh exits with the build\'s 1 (got {r.returncode})')
+    check("make-appimage.sh: the launcher's build\n" in r.stderr, 'make-appimage.sh logs the step it was in')
+    check(f'make-appimage.sh:{n}: stopped, exit 1: cmake --build build-linux-pkg --target mw3launcher' in r.stderr,
+          f'make-appimage.sh says its line {n} and the command that stopped it')
+    check('make-appimage.sh: the AppDir\n' not in r.stderr, 'make-appimage.sh stops at the build')
 
 print(f'{len(FAILS)} failed')
 sys.exit(1 if FAILS else 0)

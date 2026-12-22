@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Builds the launcher's Linux package: an AppImage with mw3launcher, its art, the read-me and the notices, and the
 # SDL3 and SDL3_ttf libraries it loads. No game is in it: the launcher downloads each game (docs/launcher.md, Games
 # on demand). Its own build tree, build-linux-pkg, configured with MW3_PACKAGE. Vulkan, X11, Wayland and the audio
@@ -9,18 +9,22 @@
 #           default ../prefix); TOOLS: the folder whose appimage-tools/ holds the AppImage
 #           tools, pinned and fetched by get_appimage_tools.sh (default ../deps).
 set -e
+. "$(dirname "$0")/../package/err_trap.sh"
 cd "$(dirname "$0")/../.."
 PREFIX=$(cd "${1:-../prefix}" && pwd)
 TOOLS="${2:-../deps}"; mkdir -p "$TOOLS"; TOOLS=$(cd "$TOOLS" && pwd)
 TOOLS="$TOOLS/appimage-tools"  # pinned by checksum; downloaded here when missing
+step "the AppImage tools"
 sh tools/linux/get_appimage_tools.sh "$TOOLS"
 export APPIMAGE_EXTRACT_AND_RUN=1  # no FUSE needed (WSL, containers)
 
+step "the launcher's build"
 rm -rf build-linux-pkg
 cmake -S . -B build-linux-pkg -G Ninja -DCMAKE_BUILD_TYPE=Release -DMW3_PACKAGE=ON -DCMAKE_PREFIX_PATH="$PREFIX"
 cmake --build build-linux-pkg --target mw3launcher
 
 VER=$(cat build-linux-pkg/mw3_version.txt)  # the program's own (CMakeLists.txt: never older than a release)
+step "the AppDir"
 APPDIR=build-linux-pkg/AppDir
 mkdir -p "$APPDIR/usr/bin/assets/launcher/ui" "$APPDIR/usr/share/doc/mw3/licenses"
 # The launcher is the AppImage's entry (mw3.desktop's Exec).
@@ -62,17 +66,21 @@ cp -R tools/linux/appimage-runtime "$APPDIR/usr/share/doc/mw3/licenses/appimage-
 # libarchive, zlib and liblzma are linked in: build_deps.sh keeps their licences in the prefix.
 [ -d "$PREFIX/share/licenses" ] && cp -R "$PREFIX/share/licenses/." "$APPDIR/usr/share/doc/mw3/licenses/"
 # Named BattleTech in menus (2026-11-20), found by its games' names too (Keywords).
-mkdir -p build-linux-pkg/desktop && DESKTOP=build-linux-pkg/desktop/mw3.desktop
+mkdir -p build-linux-pkg/desktop
+DESKTOP=build-linux-pkg/desktop/mw3.desktop
 sed -e 's/^Name=.*/Name=BattleTech/' -e "s/^Comment=.*/Comment=MechWarrior 3, Pirate's Moon and MechWarrior 1 rebuilt, with your own game files/" tools/linux/mw3.desktop > "$DESKTOP"
+step "the libraries (linuxdeploy)"
 # The libraries they load (SDL's from PREFIX), the desktop entry and icon.
 LD_LIBRARY_PATH="$PREFIX/lib:$LD_LIBRARY_PATH" "$TOOLS/linuxdeploy-x86_64.AppImage" --appdir "$APPDIR" $EXES \
   -d "$DESKTOP" -i tools/linux/mw3.png
+step "the AppDir's checks"
 # The launcher alone, as the entry (AppRun follows the desktop file's Exec): no game program in it.
 [ -x "$APPDIR/usr/bin/mw3launcher" ] || { echo "no mw3launcher in the AppDir" >&2; exit 1; }
 for p in mw3 mw3pm mw1 mw3import; do [ ! -e "$APPDIR/usr/bin/$p" ] || { echo "$p in the launcher's AppImage" >&2; exit 1; }; done
 grep -qx 'Exec=mw3launcher' "$APPDIR"/*.desktop || { echo "the AppImage does not start the launcher" >&2; exit 1; }
 # No local path or user name in anything shipped (release.md, Privacy).
 python3 -I tools/deps/check_paths.py "$APPDIR" || exit 1
+step "the AppImage"
 mkdir -p build-linux-pkg/dist
 OUT="build-linux-pkg/dist/BattleTech-Launcher-$VER-x86_64.AppImage"
 ARCH=x86_64 "$TOOLS/appimagetool-x86_64.AppImage" --runtime-file "$TOOLS/runtime-x86_64" "$APPDIR" "$OUT"

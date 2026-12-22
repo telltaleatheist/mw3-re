@@ -1,4 +1,4 @@
-# Sourced by the package scripts after set -euo pipefail (BT-109, docs/launcher.md, Mac signing):
+# Sourced after set -e by combined.sh, make_app.sh and make-appimage.sh (BT-109, BT-168; docs/launcher.md, When a build stops):
 # a command that stops the script says where first ("<script>:<line>: stopped, exit <n>: <command>"), and `step`
 # logs a step's start ("<script>: <words>"). Both on stderr. Bash 3.2 (the Mac's /bin/bash) included.
 set -o errtrace

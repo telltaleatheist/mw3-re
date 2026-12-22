@@ -2644,7 +2644,7 @@ too.
   and installs itself carry none, so the launcher's own DMG is the one players meet first.
 - No Windows signing for now.
 
-**When a build stops** (BT-109, 2026-12-21). `combined.sh` and `make_app.sh` source `tools/package/err_trap.sh`:
+**When a build stops** (BT-109, 2026-12-21; Linux BT-168). `combined.sh`, `make_app.sh` and `tools/linux/make-appimage.sh` (bash since) source `tools/package/err_trap.sh`:
 each step logs a start line (`make_app.sh: the launcher's build`), and a command that stops the script under
 `set -e` logs `<script>:<line>: stopped, exit <n>: <command>` first. The launcher's build keeps its output in
 `build-mac-pkg/build.log` and prints its last 40 lines when it fails. The 2.5.1 Mac build stopped after
@@ -2653,7 +2653,7 @@ with nothing on stderr was this build (`cmake --build ... >/dev/null`: Ninja pri
 hand it built, and 2.5.2 built too, so the build's own error was never seen. The other places named in the report
 (`rm -rf "$OUT" && mkdir -p "$OUT"`, the `make_app.sh` subshell, `nice` and the redirect) all print on stderr when
 they fail. Checked: `python3 -I tools/package/test_err_trap.py` (a failed `git worktree add` in combined.sh, a
-refused signing check and a failed build in make_app.sh, with a stand-in git, cmake and signer: nothing is built or
+refused signing check and a failed build in make_app.sh, a failed build in make-appimage.sh (whose build output was never hidden), with a stand-in git, cmake and signer: nothing is built or
 signed).
 
 ## Games on demand (2026-11-22)
