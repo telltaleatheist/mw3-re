@@ -2648,7 +2648,7 @@ too.
 each step logs a start line (`make_app.sh: the launcher's build`), and a command that stops the script under
 `set -e` logs `<script>:<line>: stopped, exit <n>: <command>` first. The launcher's build keeps its output in
 `build-mac-pkg/build.log` and prints its last 40 lines when it fails. The 2.5.1 Mac build stopped after
-check_catalog with exit 1 and nothing else in its log; stderr was in that log, and the only step that could fail
+check_catalog with exit 1 and nothing else in its log; stderr was in that log, and the one step found that fails
 with nothing on stderr was this build (`cmake --build ... >/dev/null`: Ninja prints what failed on stdout). Run by
 hand it built, and 2.5.2 built too, so the build's own error was never seen. The other places named in the report
 (`rm -rf "$OUT" && mkdir -p "$OUT"`, the `make_app.sh` subshell, `nice` and the redirect) all print on stderr when
