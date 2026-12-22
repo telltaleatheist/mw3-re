@@ -8680,8 +8680,8 @@ TEST(launcher_configure_starts_the_games_settings) {
   const std::string asked((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   std::printf("  asked:\n%s", asked.c_str());
   EXPECT(r.exited && has(r.log, "screen game: SETTINGS, WHAT'S NEW, GAME FILES, CONFIGURE, CONTROLLERS, BACK\n"));
-  EXPECT(has(r.log, "configure inception: ") && has(r.log, " --setup --configure started") && has(asked, "--setup --configure\n"));
-  EXPECT(has(r.log, "configure inception: exit 0\n") && !has(r.log, "Inception exited ("));
+  EXPECT(has(r.log, "configure chi: ") && has(r.log, " --setup --configure started") && has(asked, "--setup --configure\n"));
+  EXPECT(has(r.log, "configure chi: exit 0\n") && !has(r.log, "Inception exited ("));
   // The game running (started by its banner's button): CONFIGURE greyed; nothing more asked.
   const std::string run = std::string(MW3_TEST_TMP) + "/launcher_cfg_running";
   controls_stand_in(run, true, 8, true);
