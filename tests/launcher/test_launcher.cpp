@@ -8562,9 +8562,10 @@ TEST(launcher_page_opens_focused_for_a_pad) {
 }
 
 namespace {
-// A kit game (Inception's place, MW3_CHI_BIN) whose status says `controls` (or not), answering --controls with two
-// buttons, B skippable, its file <root>/user/settings.toml; a plain start waits `play_secs` (a game running).
-void controls_stand_in(const std::string& root, bool controls, int play_secs = 0) {
+// A kit game (Inception's place, MW3_CHI_BIN) whose status says `controls` (or not), and `configure` when asked, answering
+// --controls with two buttons, B skippable, its file <root>/user/settings.toml; any other start (a plain one, or
+// --setup --configure) waits `play_secs` (a game running). Each start's arguments are added to <root>/asked.
+void controls_stand_in(const std::string& root, bool controls, int play_secs = 0, bool configure = false) {
   namespace fs = std::filesystem;
   std::error_code ec;
   fs::remove_all(root, ec);
@@ -8578,7 +8579,7 @@ void controls_stand_in(const std::string& root, bool controls, int play_secs = 0
   std::ofstream sh(root + "/chi");
   sh << "#!/bin/sh\nR='" << root << "'\necho \"$*\" >> \"$R/asked\"\ncase \"$1\" in\n"
         "--status) echo '{\"kit\": 1, \"game\": \"inception\", \"version\": \"0.2.0\", \"files\": {\"state\": \"ready\"}, \"first_run\": "
-        "{\"pending\": []}, \"needs\": [], \"setup\": 1" << (controls ? ", \"controls\": 1" : "") << "}';;\n"
+        "{\"pending\": []}, \"needs\": [], \"setup\": 1" << (controls ? ", \"controls\": 1" : "") << (configure ? ", \"configure\": 1" : "") << "}';;\n"
         "--controls) cat <<'EOF'\n" << answer << "\nEOF\n;;\n"
         "*) sleep " << play_secs << ";;\nesac\nexit 0\n";
   sh.close();
@@ -8665,3 +8666,28 @@ TEST(launcher_controllers_page_maps_an_unknown_joystick) {
   EXPECT(has(saved, "a = [\"east\"]") && has(saved, "hotkey = [\"back\"]"));
 }
 #endif
+
+// CONFIGURE on a kit game's page (BT-133): there only when its status says `configure` (launcher_controllers_page_sets_a_pad_up:
+// none without it), before CONTROLLERS; pressed, the game started with --setup --configure and watched as a run, its
+// exit logged as CONFIGURE's; greyed while the game runs, "Close the game first", nothing started.
+TEST(launcher_configure_starts_the_games_settings) {
+  const char* const to_page = "down,down,right,right,south,right,south,down,down,down";
+  const std::string root = std::string(MW3_TEST_TMP) + "/launcher_cfg";
+  controls_stand_in(root, true, 1, true);
+  const LauncherRun r = controls_run(root, "launcher_cfg_run", (std::string(to_page) + ",south").c_str());
+  said_lines(r.log, {"screen game", "configure", "pad focus", "Inception"});
+  std::ifstream in(root + "/asked");
+  const std::string asked((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  std::printf("  asked:\n%s", asked.c_str());
+  EXPECT(r.exited && has(r.log, "screen game: SETTINGS, WHAT'S NEW, GAME FILES, CONFIGURE, CONTROLLERS, BACK\n"));
+  EXPECT(has(r.log, "configure inception: ") && has(r.log, " --setup --configure started") && has(asked, "--setup --configure\n"));
+  EXPECT(has(r.log, "configure inception: exit 0\n") && !has(r.log, "Inception exited ("));
+  // The game running (started by its banner's button): CONFIGURE greyed; nothing more asked.
+  const std::string run = std::string(MW3_TEST_TMP) + "/launcher_cfg_running";
+  controls_stand_in(run, true, 8, true);
+  const LauncherRun g = controls_run(run, "launcher_cfg_running_run", "down,down,right,right,south,south,right,south,down,down,south");
+  said_lines(g.log, {"screen game", "configure", "card INCEPTION"});
+  std::ifstream in2(run + "/asked");
+  const std::string asked2((std::istreambuf_iterator<char>(in2)), std::istreambuf_iterator<char>());
+  EXPECT(g.exited && has(g.log, "configure: CONFIGURE greyed: the game is running\n") && !has(asked2, "--configure"));
+}
