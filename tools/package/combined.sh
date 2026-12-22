@@ -13,6 +13,7 @@
 # The ref: the tag for a release (v1.6.1); any commit for a check (origin/main). The worktree is build-pkg/main
 # (ours, replaced each run); the deps (build-deps/, ../prefix) are linked or passed.
 set -euo pipefail
+. "$(dirname "$0")/err_trap.sh"
 cd "$(dirname "$0")/../.."
 ROOT="$PWD"
 PLATFORM="${1:?mac or linux}"
@@ -28,6 +29,7 @@ W="$ROOT/build-pkg"
 OUT="$W/dist/$PLATFORM"
 mkdir -p "$W"
 
+step "a clean worktree at $REF"
 # A clean worktree at the ref in build-pkg/main: an earlier one of ours removed first (only this path).
 dir="$W/main"
 if [ -e "$dir" ]; then
@@ -41,10 +43,13 @@ git -C "$dir" -c protocol.file.allow=always submodule update --init --quiet
 # The deps the package scripts read from the checkout (build_deps.sh's), linked in.
 [ -d "$ROOT/build-deps" ] && ln -s "$ROOT/build-deps" "$dir/build-deps"
 echo "main: $(git -C "$dir" describe --tags --always --dirty) ($(git -C "$dir" rev-parse --short HEAD))"
+step "the built-in catalog"
 # The built-in games catalog is the live one, its badges shipped (DEPLOY.md, step 1): refused otherwise.
 python3 -I "$dir/tools/package/check_catalog.py" "$dir"
-rm -rf "$OUT" && mkdir -p "$OUT"
+rm -rf "$OUT"
+mkdir -p "$OUT"
 
+step "the $PLATFORM package"
 if [ "$PLATFORM" = mac ]; then
   (cd "$dir" && tools/macos/make_app.sh ${EXTRA[@]+"${EXTRA[@]}"})
   cp "$dir"/build-mac/dist/BattleTech-Launcher-*-mac.dmg "$OUT/"
@@ -54,6 +59,7 @@ else
 fi
 # MW3-Rebuild-* byte copies of the same files, the names 2.2.0 and older (and MW3 alone 1.8.x's launcher) take
 # (tools/package/old_names.txt; DEPLOY.md, What a player downloads); checked once SHA256SUMS lists them.
+step "the old names, the sums and their check"
 python3 -I tools/package/old_names.py "$OUT"
 python3 -I tools/package/sums.py "$OUT"
 python3 -I tools/package/old_names.py --check "$OUT"

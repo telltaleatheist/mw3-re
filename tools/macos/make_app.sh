@@ -27,6 +27,7 @@
 # Out: build-mac/dist/MechWarrior 3.app and
 #      build-mac/dist/BattleTech-Launcher-<git describe>-mac.dmg
 set -euo pipefail
+. "$(dirname "$0")/../package/err_trap.sh"
 cd "$(dirname "$0")/../.."
 SIGNER=extern/re-kit/tools/macos/sign_notarize.sh
 DEPS=""
@@ -40,6 +41,7 @@ done
 if [ -n "$DEPS" ] && [ ! -d "$DEPS/lib" ]; then echo "no $DEPS: run tools/deps/build_deps.sh mac first" >&2; exit 1; fi
 # Notarized, or said why not, before anything is built.
 [ -x "$SIGNER" ] || { echo "no $SIGNER: git submodule update --init" >&2; exit 1; }
+step "the signing check"
 MODE=$("$SIGNER" check)  # refused here unless it will be notarized or RE_ALLOW_UNSIGNED=1
 NOTARIZE=0; [ "$MODE" = notarize ] && NOTARIZE=1
 if [ -z "$DEPS" ]; then
@@ -56,10 +58,17 @@ CONF=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DMW3_PACKAGE=ON)
 if [ -n "$DEPS" ]; then
   CONF+=(-DCMAKE_PREFIX_PATH="$DEPS" -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0)
 fi
+step "the launcher's build"
 cmake -S . -B build-mac-pkg "${CONF[@]}" >/dev/null
-cmake --build build-mac-pkg --target mw3launcher >/dev/null
+# Ninja says what failed on stdout: kept in a log, its end printed when the build fails (2.5.1 stopped here unsaid).
+if ! cmake --build build-mac-pkg --target mw3launcher > build-mac-pkg/build.log 2>&1; then
+  tail -n 40 build-mac-pkg/build.log >&2
+  echo "make_app.sh: the launcher's build failed (build-mac-pkg/build.log)" >&2
+  exit 1
+fi
 VER="$(cat build-mac-pkg/mw3_version.txt)"  # the program's own (CMakeLists.txt: never older than a release)
 
+step "the app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
 # The launcher is the app's own executable; each game is its own download (docs/launcher.md, Games on demand).
@@ -70,6 +79,7 @@ cp assets/launcher/ui/* "$APP/Contents/Resources/assets/launcher/ui/"
 cp assets/launcher/*.png assets/launcher/font.ttf assets/launcher/font_body.ttf "$APP/Contents/Resources/assets/launcher/"
 cp assets/launcher/launcher-settings.json "$APP/Contents/Resources/assets/launcher/"  # its settings' defaults (docs/launcher-config.md)
 
+step "the libraries"
 # Every library outside the system, followed through the ones they load:
 # copied by their real file, named by their install name's file, and every
 # reference to them rewritten to @rpath/<that name>.
@@ -166,6 +176,7 @@ if left:
 print(f'{len(set(copied.values()))} libraries bundled:', ' '.join(sorted(set(copied.values()))))
 EOF
 
+step "the icon, Info.plist and the read-me"
 # The icon: make_icon.py's drawing at each iconset size.
 ICONSET="build-mac/mw3.iconset"
 rm -rf "$ICONSET" && mkdir -p "$ICONSET"
@@ -251,6 +262,7 @@ if [ -n "$DEPS" ]; then
   done
 fi
 
+step "signing the app"
 # Signing: every Mach-O inside first (the libraries), then the app (the kit's script). With an identity: the
 # hardened runtime and a secure timestamp. tools/macos/mw3.entitlements grants nothing: no JIT, nothing loaded at
 # run time, no sandbox.
@@ -262,12 +274,14 @@ for p in mw3 mw3pm mw1 mw3import; do [ ! -e "$APP/Contents/MacOS/$p" ] || { echo
 # Notarizing: the app's own ticket stapled before it goes into the DMG (2026-11-29, 2.3.1: until then only the DMG
 # and the copy left in dist were stapled, so the app a player dragged out asked Apple online at its first open).
 # Nothing may start the app before this: a launched bundle cannot be stapled (stapler error 73).
-if [ "$NOTARIZE" = 1 ]; then "$SIGNER" notarize "$APP"; fi
+if [ "$NOTARIZE" = 1 ]; then step "notarizing the app"; "$SIGNER" notarize "$APP"; fi
 
+step "the DMG"
 # The DMG: the app and a link to Applications, compressed, signed.
 DMG="$OUT/BattleTech-Launcher-$VER-mac.dmg"
 STAGE="build-mac/dmg"
-rm -rf "$STAGE" "$DMG" && mkdir -p "$STAGE"
+rm -rf "$STAGE" "$DMG"
+mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 cp build-mac/README.txt "$STAGE/Read me.txt"
@@ -277,6 +291,7 @@ hdiutil create -volname "$NAME" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/de
 
 # The DMG signed; when notarizing, its ticket stapled to it and to the app here, Gatekeeper's verdict on both, and
 # a rejection stops the build with Apple's log (the kit's script).
+step "signing the DMG"
 "$SIGNER" dmg "$DMG"
 # The app as a player gets it, inside the DMG: its own ticket there.
 if [ "$NOTARIZE" = 1 ]; then
