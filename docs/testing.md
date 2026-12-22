@@ -42,6 +42,12 @@ The game install (`game/`) is not. It reads Ninja builds
 only (configure with `cmake -S . -B build -G Ninja`), and covers the test binaries that take `MW3_TEST`, not the tests ctest runs as CMake scripts.
 `tools/test_ledger.py selftest` checks the tool itself.
 
+macOS can leave a crashed process stuck exiting (`ps` state `E`), where no signal ends it and only a reboot clears it.
+The runner waits 10 seconds for a test it killed, then prints its pid and "stuck exiting, needs a reboot" and ends with
+the same code (124 time, 125 memory, 130 interrupted); the ledger stops reading there, as the stuck process still holds
+its output. `python3 tests/differential/test_run_capped.py` checks this with a stand-in child, and the ledger's
+self-test with a stand-in runner.
+
 ### Per-test reach (measured 2026-11-29, not done)
 
 The ledger's fingerprint covers a whole binary. A finer one by test file was tried: each test file's reach found from the

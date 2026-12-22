@@ -69,6 +69,7 @@ VERSION_DEFINE = re.compile(r'-DMW3_VERSION=(\\"[^ ]*\\"|"[^"]*"|\S+)')
 # Written by CMake with the version in them (tools/windows/version.rc.in): left out like the version define.
 VERSIONED = ('.rc', '.manifest')
 RESULT_LINE = re.compile(r'^(ok|FAIL)\s+(\S+)\s*$')
+STUCK_LINE = re.compile(r'^run_capped: pid \d+ is stuck exiting')
 TEST_MACRO = re.compile(r'^TEST\((\w+)\)', re.M)
 
 
@@ -386,8 +387,12 @@ def cmd_run(args):
                             text=True, errors='replace', bufsize=1)
     seen, secs = {}, {}
     mark = time.monotonic()
+    stuck = False
     for line in proc.stdout:
         sys.stdout.write(line)
+        stuck = stuck or bool(STUCK_LINE.match(line))
+        if stuck and line.startswith('run_capped: exit '):
+            break  # the stuck child still holds the pipe: its end never comes
         m = RESULT_LINE.match(line.rstrip('\n'))
         if m:
             now_m = time.monotonic()
@@ -593,6 +598,29 @@ def selftest():
         code, out = run('--data', 'data', '--tests', 'beta')
         check('a tools/ file that is no script, and the ledger itself, run nothing', code == 0 and
               len(lines()) == n + 2, out)
+        # A test stuck exiting keeps the runner's pipe open after the runner has ended: a stand-in runner that leaves a
+        # sleeping process on it.
+        (src / 'value.h').write_text('constexpr int kValue = 1;  // f\n')
+        build_it()
+        runner, held = src / 'tests' / 'differential' / 'run_capped.py', tmp / 'held.pid'
+        runner.parent.mkdir(parents=True)
+        runner.write_text('import subprocess, sys\n'
+                          'p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])\n'
+                          f'open({str(held)!r}, "w").write(str(p.pid))\n'
+                          'print("ok   beta")\n'
+                          'print("run_capped: pid 1 is stuck exiting, needs a reboot")\n'
+                          'print("run_capped: exit 124, 1 s, peak 0.00 GB", flush=True)\n'
+                          'sys.exit(124)\n')
+        n, began = len(lines()), time.monotonic()
+        code, out = run('--tests', 'beta')
+        took = time.monotonic() - began
+        try:
+            os.kill(int(held.read_text()), 9)
+        except ProcessLookupError:
+            pass
+        runner.unlink()
+        check('a test stuck exiting, still holding the pipe: the run ends, fails and is recorded', code == 1 and
+              took < 40 and len(lines()) == n + 1 and 'run_capped exit 124' in out, f'{took:.0f} s\n{out}')
         r = subprocess.run(me + ['run', str(bin_), '--tests', 'gamma'], env=env, **quiet)
         check('an unknown test is refused', r.returncode == 2 and 'not a test' in r.stderr, r.stderr)
         print(f'selftest: {sum(checks)} of {len(checks)} passed')
