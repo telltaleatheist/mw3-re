@@ -1218,6 +1218,24 @@ ignored while another window has the focus (a game it started). The system file 
 screen's PICK A FILE and PICK A FOLDER, GAME FILES' copies list (PICK A FILE), INSTALL FROM A DOWNLOADED FILE, ADD FROM
 MY DISC, and the data folder's MOVE.
 
+Since BT-175 (2026-12-23):
+
+- **The picked button stays picked** when the same screen is drawn again: a check that answers, a background update
+  (`layout`: the same screen, page, question and box as before, `laid_`). A button now grayed stays the place the
+  arrows go on from; one that is gone (an UPDATE that was made) gives way to the first of its row. LB and RB leave the
+  tab they open picked.
+- **A mouse click asks what is under the mouse** at the press and again as it is let go, so a second click without a
+  move works (a layout forgets what the mouse was over). A press counts only when let go on the button it began on.
+- **While a download or an install runs,** B, Back or Escape cancels it. Any other of the keys above picks CANCEL
+  first; A or Enter then presses it, so a double press on DOWNLOAD never cancels what it began (`work_keys`).
+- **A pad plugged in at any time is heard** (a download, a game starting, a system picker up). A check (`--hidden`)
+  opens virtual pads only.
+- Checks: `MW3_LAUNCHER_MOUSE` also takes `still X,Y` (a click with no move before it), `key <SDL's name>` and `wait
+  <file>`; `MW3_LAUNCHER_VPAD` also takes `unplug` (out and in again) and `wait:<file>`. Tests:
+  `launcher_click_without_a_move_presses`, `launcher_keeps_the_picked_button_when_redrawn`,
+  `launcher_shoulders_pick_the_tab_they_open`, `launcher_download_canceled_by_a_pad_or_the_keys`,
+  `launcher_pad_plugged_in_during_a_start_works`.
+
 A kit game whose status says `"controls": 1` has CONTROLLERS beside BACK: the kit's controller setup on the
 launcher's screens (re-kit docs/controls.md, The launcher's page). MechWarrior 3 and Pirate's Moon don't serve it.
 
@@ -1238,7 +1256,8 @@ three versions behind sees all three. Not installed: the newest's.
   cache, "Notes need a connection."
 - **The Markdown, done simply** (`whats_new_lines`): headings, items (nested ones
   indented), a paragraph's or item's wrapped lines joined, marks dropped, a link
-  as its text. Left out for every repo alike, no per-repo rules: a section headed
+  as its text. A line of # signs alone is a blank line (BT-175; it ended the program,
+  `whats_new_reads_a_line_of_only_hashes`). Left out for every repo alike, no per-repo rules: a section headed
   "Download..." or "Before you install" (to the next heading as high), a
   paragraph naming SHA256SUMS, a "Reporting a bug" paragraph. The wheel scrolls
   the notes; Up and Down, Page Up and Page Down, Home and End and the d-pad's up
@@ -2276,7 +2295,11 @@ player clicks once more.
 put in place once nothing runs it: neither the launcher's own PLAY nor any copy of its program the player started
 (found by its path: `proc_pidpath` for the user's own processes on the Mac, `/proc` on Linux, the process list on
 Windows; nothing that needs an entitlement). A game whose copy still has to move into its folder keeps its UPDATE
-button (the move is the UPDATE's). An UPDATE pressed while that game updates in the background says so. A game on the
+button (the move is the UPDATE's). An UPDATE pressed while that game updates in the background says so. UPDATE ALL waits
+for it ("updating in the background"), then goes on, the launcher's own update last (until BT-175 the row said "failed:
+it could not start" and held that back). CANCEL ends the wait, not the background update. One that only waits for its
+game to be closed is skipped, and one that fails is tried again as the game's own UPDATE
+(`launcher_update_all_waits_for_a_background_update`). A game on the
 kit's second update contract gets `--to <version>` after it closes, as its UPDATE does; `--from <file>` (the
 launcher's checked download handed over) is for the per-game pass.
 
@@ -2411,7 +2434,8 @@ or family lookup.
   `portable.txt` and finds the same folder for itself (its `<program folder>\user-data`), so the two share one
   `mw3.cfg`, `mw3.log` and `install/`, as the usual folder is shared (the lead, 2026-11-30).
 - **The launcher's own `user-data`:** the family record (through the kit's `family_settings_root`) and the catalog
-  cache (`catalog::cache_dir`).
+  cache (`catalog::cache_dir`). Until BT-175 a fetched catalog was written there and looked for in the write dir, so
+  none was ever used (`games_catalog_portable_fetch_is_used_at_the_next_start`).
 - **The family root** (`family_place`) is the launcher's own folder. The copies search looks there first.
 - **No registry:** no Setup registration read (`found_elsewhere`, the LINK picker's start, `registered_scope`) and no
   pins.

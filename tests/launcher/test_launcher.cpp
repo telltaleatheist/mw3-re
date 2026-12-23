@@ -58,6 +58,7 @@ int unsetenv(const char* name) { return _putenv_s(name, ""); }
 #include "rekit/game_folder.h"
 #include "rekit/hash.h"
 #include "rekit/manifest.h"
+#include "rekit/portable.h"
 #include "test_keys.h"
 #if MW3_HAVE_LIBARCHIVE
 #if defined(_WIN32)  // archive_entry.h brings in <windows.h>: none of its macros (max, near, small) past here
@@ -8907,3 +8908,415 @@ TEST(launcher_configure_starts_the_games_settings) {
   const std::string asked2((std::istreambuf_iterator<char>(in2)), std::istreambuf_iterator<char>());
   EXPECT(g.exited && has(g.log, "configure: CONFIGURE greyed: the game is running\n") && !has(asked2, "--configure"));
 }
+
+// BT-175: the launcher's mouse, keys, pad, portable, notes and UPDATE ALL fixes.
+// A heading of # signs alone in release notes is a blank line (it ended the program: substr past the end), in the
+// page's reader and the UPDATE box's.
+TEST(whats_new_reads_a_line_of_only_hashes) {
+  for (const char* odd : {"#", "##", "######", "#######", "  ## ", "#\t", "# #"}) {
+    const std::string md = std::string("## Fixes\n\n- One.\n\n") + odd + "\n\n- Two.\n";
+    std::string said = "threw";
+    size_t blanks = 0;
+    try {
+      const std::vector<upgrades::update::NoteLine> page = upgrades::update::whats_new_lines(md);
+      const std::vector<std::string> box = upgrades::update::notes_lines(md);
+      said.clear();
+      for (const auto& l : page)
+        if (!l.text.empty()) said += l.text + "|";
+      for (size_t k = 1; k < box.size(); ++k) blanks += box[k].empty() && box[k - 1].empty();
+    } catch (const std::exception&) {
+    }
+    std::printf("  \"%s\": %s\n", odd, said.c_str());
+    EXPECT(said.find("Fixes|") != said.npos && said.find("One.|") != said.npos && said.find("Two.|") != said.npos);
+    EXPECT(blanks == 0);  // no blank line doubled
+  }
+}
+
+#if !defined(_WIN32)
+// The portable launcher uses the games list it fetched (it wrote one folder and read another): portable.txt beside it,
+// its files in its game's folder; one start fetches revision 2, the next (nothing asked) has it in use. A process a
+// start, as the catalog in use is the program's. The same without portable.txt.
+TEST(games_catalog_portable_fetch_is_used_at_the_next_start) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  for (const bool on : {true, false}) {
+    const std::string dir = std::string(MW3_TEST_TMP) + (on ? "/catalog_portable" : "/catalog_usual");
+    fs::remove_all(dir, ec);
+    const std::string wd = dir + "/MechWarrior 3/user-data", cat = dir + "/src/games.json";
+    fs::create_directories(wd, ec), fs::create_directories(dir + "/src", ec);
+    if (on) std::ofstream(dir + "/" + rekit::kPortableMark) << "x";
+    std::ofstream(cat) << "{\"catalog\": 1, \"revision\": 2, \"families\": [], \"games\": []}";
+    sign_fixture(cat, {1});
+    write_sources(dir + "/sources.json", {"file://" + cat}, {1});
+    // 0: portable as asked, and the revision the start has in use is `want`.
+    const auto start = [&](bool fetches, int want) {
+      std::fflush(stdout);
+      const pid_t pid = fork();
+      if (pid == 0) {
+        setenv("REKIT_PORTABLE_ANY_SYSTEM", "1", 1);  // portable.txt read off Windows too (the kit's test build)
+        rekit::use_portable(rekit::portable_mode(dir));
+        setenv("MW3_SOURCES_FILE", (dir + "/sources.json").c_str(), 1), setenv("MW3_CATALOG_START", "none", 1);
+        const sdlfe::catalog::Here h{wd, "2.6.0", "", [](const std::string&) { return std::string(); }};
+        sdlfe::catalog::at_start(h, true);
+        const int in_use = sdlfe::catalog::in_use_revision();
+        if (fetches) sdlfe::catalog::fetch(h, true);
+        std::printf("  %s, %s: revision %d in use\n", on ? "portable" : "usual", fetches ? "first start" : "next start", in_use);
+        std::fflush(stdout);
+        _exit(rekit::portable().on != on ? 3 : in_use != want ? 4 : 0);
+      }
+      int status = 0;
+      return waited(pid, &status) && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    };
+    EXPECT(start(true, 1) == 0);
+    EXPECT(fs::exists((on ? dir + "/user-data" : wd) + "/catalog/games.json", ec));
+    EXPECT(start(false, 2) == 0);
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
+namespace {
+std::string text_of(const std::string& f) {
+  std::ifstream in(f, std::ios::binary);
+  return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+bool log_has(const std::string& log, const std::string& what, int secs) {  // waited for in a running launcher's log
+  for (int i = 0; i < secs * 20; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(50)))
+    if (has(text_of(log), what.c_str())) return true;
+  return false;
+}
+// A stand-in web server for the files under `root`; one whose name ends with `held` comes half, the rest once `go`.
+class HeldServer {
+ public:
+  HeldServer(std::string root, std::string held) : root_(std::move(root)), held_(std::move(held)) {
+    sockaddr_in a{};
+    a.sin_family = AF_INET, a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    srv_ = socket(AF_INET, SOCK_STREAM, 0);
+    EXPECT(srv_ >= 0 && bind(srv_, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0 && listen(srv_, 8) == 0);
+    socklen_t al = sizeof a;
+    getsockname(srv_, reinterpret_cast<sockaddr*>(&a), &al);
+    url = "http://127.0.0.1:" + std::to_string(ntohs(a.sin_port));
+    pipe_was_ = std::signal(SIGPIPE, SIG_IGN);
+    th_ = std::thread([this] {
+      for (int c; (c = accept(srv_, nullptr, nullptr)) >= 0;) served_.emplace_back([this, c] { serve(c); });
+    });
+  }
+  ~HeldServer() {
+    go = true;
+    shutdown(srv_, SHUT_RDWR), close(srv_);
+    th_.join();
+    for (std::thread& t : served_) t.join();
+    std::signal(SIGPIPE, pipe_was_);
+  }
+  std::string url;
+  std::atomic<bool> go{false};
+
+ private:
+  void serve(int c) {
+    std::string req;
+    char buf[2048];
+    while (req.find("\r\n\r\n") == std::string::npos) {
+      const ssize_t got = recv(c, buf, sizeof buf, 0);
+      if (got <= 0) return void(close(c));
+      req.append(buf, static_cast<size_t>(got));
+    }
+    const size_t from = req.find(' ') + 1;
+    const std::string path = req.substr(from, req.find(' ', from) - from), body = text_of(root_ + path);
+    const auto put = [c](const std::string& s) { send(c, s.data(), s.size(), 0); };
+    put("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n");
+    const bool holds = path.size() >= held_.size() && path.compare(path.size() - held_.size(), held_.size(), held_) == 0;
+    const size_t half = holds ? body.size() / 2 : body.size();
+    put(body.substr(0, half));
+    while (holds && !go) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    put(body.substr(half));
+    close(c);
+  }
+  std::string root_, held_;
+  int srv_ = -1;
+  std::thread th_;
+  std::vector<std::thread> served_;
+  void (*pipe_was_)(int) = nullptr;
+};
+
+// Game X (btx) of a test catalog, 0.2.0 out, its releases list and its download from `web`; installed at 0.1.0 when
+// asked. Its program runs until <dir>/stop is there. `launcher`: a 98.1.0 out too, its download nowhere.
+struct GameX {
+  std::string dir, log;
+  std::vector<std::pair<std::string, std::string>> env;
+  GameX(const std::string& d, const std::string& web, bool installed, bool launcher = false, bool good_sum = true) : dir(d), log(d + "/launcher.log") {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    for (const char* s : {"/api", "/games", "/wd/music", "/tmp", "/rel"}) fs::create_directories(dir + s, ec);
+    std::ofstream(dir + "/wd/music/track02.wav") << "x";
+    std::ofstream(dir + "/games/rebuild-games.txt") << "# the launcher's games folder\n";
+    for (const char* repo : {"mech3-re", "mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re", "revenge-re", "mechcommander-re"})
+      std::ofstream(dir + "/api/" + repo + ".json") << "[]";
+    const auto program = [&](const std::string& v) {
+      return "#!/bin/sh\nif [ \"$1\" = --status ]; then echo '{\"kit\": 1, \"game\": \"btx\", \"version\": \"" + v + "\", \"files\": "
+             "{\"state\": \"ready\", \"where\": \"" + dir + "\"}, \"first_run\": {\"pending\": []}, \"needs\": []}'; exit 0; fi\n"
+             ": > '" + dir + "/btx-started'\nwhile [ ! -f '" + dir + "/stop' ]; do sleep 0.1; done\nexit 0\n";
+    };
+    if (installed) {
+      const std::string L = dir + "/games/Game X";
+      fs::create_directories(L, ec);
+      std::ofstream(L + "/" + rekit::kGameFolderMark) << "game=btx\n";
+      std::ofstream(L + "/rebuild-game.txt") << "game=btx\ntag=btx-v0.1.0\nfrom=github\n";
+      std::ofstream(L + "/btx") << program("0.1.0");
+      fs::permissions(L + "/btx", fs::perms::owner_all);
+    }
+    const std::string zip = dir + "/rel/btx-v0.2.0-test.zip", sh = program("0.2.0");
+    archive* z = archive_write_new();
+    archive_write_set_format_zip(z);
+    archive_write_open_filename(z, zip.c_str());
+    archive_entry* e = archive_entry_new();
+    archive_entry_set_pathname(e, "btx");
+    archive_entry_set_size(e, static_cast<la_int64_t>(sh.size()));
+    archive_entry_set_filetype(e, AE_IFREG);
+    archive_entry_set_perm(e, 0755);
+    archive_write_header(z, e);
+    archive_write_data(z, sh.data(), sh.size());
+    archive_entry_free(e);
+    archive_write_close(z);
+    archive_write_free(z);
+    const std::string bytes = text_of(zip);
+    std::ofstream(dir + "/rel/SHA256SUMS") << (good_sum ? rekit::sha256_hex(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()) : std::string(64, '0'))
+                                           << "  btx-v0.2.0-test.zip\n";
+    std::ofstream(dir + "/api/btx-re.json")
+        << "[{\"tag_name\": \"btx-v0.2.0\", \"draft\": false, \"prerelease\": false, \"body\": \"x\", \"assets\": [{\"name\": \"btx-v0.2.0-test.zip\", "
+        << "\"size\": " << bytes.size() << ", \"browser_download_url\": \"" << web << "/rel/btx-v0.2.0-test.zip\"}, {\"name\": \"SHA256SUMS\", \"size\": 10, "
+        << "\"browser_download_url\": \"" << web << "/rel/SHA256SUMS\"}]}]";
+    std::ofstream(dir + "/catalog.json")
+        << "{\"catalog\": 1, \"revision\": 4, \"families\": [{\"key\": \"bt\", \"name\": \"BattleTech\", \"order\": 4}], \"games\": [{\"key\": \"btx\", "
+        << "\"family\": \"bt\", \"order\": 7, \"state\": \"released\", \"name\": \"Game X\", \"title\": \"GAME X\", \"heading\": \"H\", \"button\": \"GAME X\", "
+        << "\"description\": \"A line.\", \"repo\": \"btx-re\", \"tag_prefix\": \"btx-v\", \"program\": \"btx\", \"assets\": {\"windows\": \"{tag}-test.zip\", "
+        << "\"mac\": \"{tag}-test.zip\", \"linux\": \"{tag}-test.zip\"}, \"badge\": \"badge_mw3.png\", \"min_launcher\": \"1.5.2\"}]}";
+#if defined(__APPLE__)
+    const std::string tail = "-mac.dmg";
+#else
+    const std::string tail = "-x86_64.AppImage";
+#endif
+    std::ofstream(dir + "/api/launcher.json")
+        << (launcher ? "[{\"tag_name\": \"v98.1.0\", \"draft\": false, \"prerelease\": false, \"body\": \"x\", \"assets\": [{\"name\": \"BattleTech-Launcher-98.1.0" +
+                           tail + "\", \"size\": 1000, \"browser_download_url\": \"file:///nowhere/x\"}, {\"name\": \"SHA256SUMS\", \"size\": 10, "
+                                  "\"browser_download_url\": \"file:///nowhere/s\"}]}]"
+                     : std::string("[]"));
+    env = {{"MW3_GAMES_API", web + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_URL", "file://" + dir + "/catalog.json"},
+           {"MW3_UPDATE_API", "file://" + dir + "/api/launcher.json"}, {"MW3_LAUNCHER_FRAMES", "300"}, {"MW3_LAUNCHER_FRAMES_HOLD", "checks,background"},
+           {"MW3_NO_IMPORT", "1"}, {"TMPDIR", dir + "/tmp"}, {"MW3_DOWNLOAD_LOCAL_HTTP", "1"}, {"MW3_LAUNCHER_PAD_BACKGROUND", "1"},
+           {"MW3_COUNTS_TO", "http://127.0.0.1:9/hit"}, {"MW3_REPORT_TO", "http://127.0.0.1:9/report"}, {"MW3_PM_BIN", ""}, {"MW3_MW1_BIN", ""},
+           {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""}};
+  }
+  void put(const char* name) const { std::ofstream(dir + "/" + name) << "x"; }  // a file a step waits for
+  pid_t start() const {
+    const char* tmp_was = std::getenv("TMPDIR");
+    const std::string tmp_keep = tmp_was ? tmp_was : "";
+    for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
+    const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--window", "854x480", "--nosound", "--hidden"}, log);
+    for (const auto& [k, v] : env) unsetenv(k.c_str());
+    if (tmp_was) setenv("TMPDIR", tmp_keep.c_str(), 1);
+    return pid;
+  }
+  std::string end(pid_t pid) const {
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    return text_of(log);
+  }
+};
+void lines_with(const std::string& log, std::initializer_list<const char*> what) {  // in the log's order, each once in a row
+  std::istringstream in(log);
+  std::string last;
+  for (std::string l; std::getline(in, l);)
+    for (const char* w : what)
+      if (has(l, w) && l != last) {
+        std::printf("    %s\n", (last = l).substr(0, 230).c_str());
+        break;
+      }
+}
+}  // namespace
+
+// A click with no mouse move before it (a layout forgot what was under the mouse until it moved): the settings' third
+// switch clicked twice; BACK on a game's page, then the cover the main screen draws there. Pressed on one switch and let go
+// over another: neither.
+TEST(launcher_click_without_a_move_presses) {
+  // At 854x480's points: the gear, the third switch, the second.
+  const LauncherRun s = run_launcher_with("launcher_still_switch", "exit 0", nullptr, {{"MW3_LAUNCHER_FRAMES", "240"},
+                                          {"MW3_LAUNCHER_MOUSE", "click 600,24;click 766,184;still 766,184;still 766,184;down 766,184;up 766,140"}}, nullptr, false);
+  lines_with(s.log, {"mouse: ", "launcher: setting "});
+  std::string flips;
+  for (size_t at = 0; (at = s.log.find("launcher: setting ", at)) != std::string::npos; ++at) flips += s.log.substr(at + 18, s.log.find('\n', at) - at - 18) + "|";
+  EXPECT(s.exited && flips == "Send anonymous usage counts: off, saved|Send anonymous usage counts: on, saved|Send anonymous usage counts: off, saved|");
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_still_screen";
+  GameX x(dir, "file://" + dir, true);  // BACK at 427,400 on its page, the third cover there on the main screen
+  x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X SETTINGS"});
+  x.env.push_back({"MW3_LAUNCHER_MOUSE", "wait " + dir + "/opened;still 427,400;still 427,400"});
+  const pid_t pid = x.start();
+  EXPECT(log_has(x.log, "launcher: screen game", 30));
+  x.put("opened");
+  const std::string log = x.end(pid);
+  lines_with(log, {"mouse: ", "launcher: screen "});
+  const size_t page = log.find("launcher: screen game"), first = log.find("mouse: still", page), back = log.find("launcher: screen main", first);
+  const size_t second = log.find("mouse: still", back);
+  EXPECT(page != std::string::npos && first != std::string::npos && back != std::string::npos && second != std::string::npos);
+  EXPECT(second != std::string::npos && log.find("launcher: screen main", second) != std::string::npos);  // the cover's press draws the banner again
+}
+
+// The button a pad or the keys picked stays picked when a check that answers draws the page again (Game X's releases list
+// held until the pick), so A or Enter presses it; its button gone (an UPDATE made in the background), the first of its row.
+TEST(launcher_keeps_the_picked_button_when_redrawn) {
+  for (const char* by : {"pad", "keys", "gone"}) {
+    const std::string c = by, dir = std::string(MW3_TEST_TMP) + "/launcher_kept_" + c;
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    HeldServer web(dir, c == "gone" ? ".zip" : "btx-re.json");
+    GameX x(dir, web.url, true);
+    const std::string w = dir + "/answered";
+    if (c == "pad") x.env.push_back({"MW3_LAUNCHER_VPAD", "down,down,right,wait:" + w + ",south,wait:" + w});
+    if (c == "keys") x.env.push_back({"MW3_LAUNCHER_MOUSE", "key Down;key Down;key Right;key F9;wait " + w + ";key Return;key F9"});
+    if (c == "gone") {
+      x.env.push_back({"MW3_GAMES_AUTO_UPDATE", "1"}), x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X COVER"});
+      x.env.push_back({"MW3_LAUNCHER_VPAD", "wait:" + dir + "/btx-asked,down,right,wait:" + w + ",wait:" + w});
+    }
+    const pid_t pid = x.start();
+    const std::string picked = c == "pad" ? "pad focus MECHWARRIOR 1" : c == "keys" ? "key F9, at " : "pad focus GAME X UPDATE";
+    if (c == "gone") {
+      EXPECT(log_has(x.log, "pressed GAME X COVER", 30));
+      x.put("btx-asked");
+    }
+    EXPECT(log_has(x.log, picked, 30));
+    web.go = true;
+    EXPECT(log_has(x.log, c == "gone" ? "background update: Game X 0.2.0 is installed" : "UPDATE ALL (1)", 30));
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    x.put("answered");
+    const std::string log = x.end(pid);
+    std::printf("  %s:\n", by);
+    lines_with(log, {"pad focus", "pad step", "launcher: key", "background update:", "UPDATE ALL (1)"});
+    if (c == "pad") {
+      const std::vector<std::string> f = pad_focus(log);
+      EXPECT(f.size() == 6 && f[2] == f[3] && has(f[2], " COVER") && f[4] != "(none)" && f[4] != f[3]);  // held through the answer; A: its banner's button
+    } else if (c == "keys") {
+      const size_t a = log.find("key F9, at "), b = log.find("key Return, at "), d = log.find("key F9, at ", b);
+      const auto name = [&](size_t at) { return at == std::string::npos ? std::string("no step") : log.substr(log.find("at ", at) + 3, log.find('\n', at) - log.find("at ", at) - 3); };
+      EXPECT(has(name(a), " COVER") && name(b) == name(a) && name(d) != "(none)" && name(d) != name(a));
+    } else {
+      const std::vector<std::string> f = pad_focus(log);
+      EXPECT(!f.empty() && f.back() == "GAME X");
+    }
+    if (!check::failures) std::filesystem::remove_all(dir, ec);
+  }
+}
+
+// LB and RB leave the tab they open picked, so A and the d-pad go on from there.
+TEST(launcher_shoulders_pick_the_tab_they_open) {
+  const LauncherRun r = pad_run("launcher_shoulders", "down,right,south,rb,lb,down", true);
+  const std::vector<std::string> f = pad_focus(r.log);
+  std::printf("  %s\n", joined(f).c_str());
+  EXPECT(r.exited && f.size() == 6);
+  if (f.size() != 6) return;
+  EXPECT(f[2] == "SETTINGS" && f[3].rfind("WHAT'S NEW", 0) == 0 && f[4] == "SETTINGS" && f[5] != "(none)" && f[5] != "SETTINGS");
+}
+
+// A download canceled without a mouse (its screen heard no pad or key): B or Escape; A or Enter, the first press picking
+// CANCEL; the d-pad or the stick, then A; a pad plugged in meanwhile.
+TEST(launcher_download_canceled_by_a_pad_or_the_keys) {
+  struct Case {
+    const char* name;
+    bool pad;
+    const char* steps;
+  };
+  for (const Case& c : {Case{"b", true, ",east"}, Case{"a", true, ",south,south"}, Case{"dpad", true, ",down,south"}, Case{"stick", true, ",stick:down,south"}, Case{"replug", true, ",unplug,east"},
+                        Case{"escape", false, ";key Escape"}, Case{"enter", false, ";key Return;key Return"}}) {
+    const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_cancel_" + c.name;
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    HeldServer web(dir, ".zip");
+    GameX x(dir, web.url, false);
+    x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "DOWNLOAD"});
+    x.env.push_back(c.pad ? std::pair<std::string, std::string>{"MW3_LAUNCHER_VPAD", "wait:" + dir + "/coming" + c.steps}
+                          : std::pair<std::string, std::string>{"MW3_LAUNCHER_MOUSE", "wait " + dir + "/coming" + c.steps});
+    const pid_t pid = x.start();
+    const bool work = log_has(x.log, "screen work: CANCEL", 30);
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));  // half of it in
+    x.put("coming");
+    const bool canceled = log_has(x.log, "anceled", 10);
+    web.go = true;  // never canceled: it ends by itself
+    const std::string log = x.end(pid);
+    std::printf("  %s:\n", c.name);
+    lines_with(log, {"pad step", "pad focus", "launcher: key", "screen work", "anceled", "is installed"});
+    EXPECT(work && canceled && !has(log, "is installed.") && !std::filesystem::exists(dir + "/games/Game X/btx", ec));
+    EXPECT(log.find("launcher: screen main", log.find("screen work")) != std::string::npos);
+    if (!check::failures) std::filesystem::remove_all(dir, ec);
+  }
+}
+
+// A pad plugged in while a game starts (before its first frame, when the launcher waits for it) works afterwards.
+TEST(launcher_pad_plugged_in_during_a_start_works) {
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_pad_start", s = dir + "/s-";
+  std::thread plugged([&] {  // the game's first frame once the pad is in again
+    const std::string log = dir + "/launcher.log";
+    for (int i = 0; i < 600; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(50))) {
+      const std::string t = text_of(log);
+      if (const size_t at = t.find("pad step unplug"); at != std::string::npos && t.find("virtual pad attached", at) != std::string::npos) break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    std::ofstream(s + "in") << "x";
+  });
+  const LauncherRun r = run_launcher_with("launcher_pad_start", ": > \"" + s + "started\"; while [ ! -f \"" + s + "in\" ]; do sleep 0.1; done; READY; sleep 1; : > \"" + s + "ready\"; sleep 1", nullptr,
+                                          {{"MW3_LAUNCHER_FRAMES", "300"}, {"MW3_LAUNCHER_FRAMES_HOLD", "running"}, {"MW3_LAUNCHER_PRESS", "MECHWARRIOR 3"}, {"MW3_LAUNCHER_PAD_BACKGROUND", "1"},
+                                           {"MW3_LAUNCHER_VPAD", "wait:" + s + "started,unplug,wait:" + s + "ready,down,down"}}, nullptr, false);
+  plugged.join();
+  lines_with(r.log, {"virtual pad", "pad step", "pad focus", "started ", "first frame "});
+  const size_t out = r.log.find("pad step unplug"), frame = r.log.find("the game's first frame");
+  const std::vector<std::string> f = pad_focus(r.log);
+  EXPECT(r.exited && out != std::string::npos && frame != std::string::npos && out < frame && r.log.find("started ") < out);
+  EXPECT(has(r.log, "pad step down") && !f.empty() && f.back() != "(none)");
+}
+
+// UPDATE ALL with a game whose update is already coming in the background: waited for, then done, and the launcher's own
+// goes after it (its download nowhere here). CANCEL ends the wait, not the background update. One that waits for the game to
+// be closed (started outside the launcher) is skipped; one that fails is tried again as the game's own UPDATE.
+TEST(launcher_update_all_waits_for_a_background_update) {
+  namespace fs = std::filesystem;
+  for (const char* name : {"done", "cancel", "open", "fails"}) {
+    const std::string c = name, dir = std::string(MW3_TEST_TMP) + "/launcher_all_bg_" + c;
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    HeldServer web(dir, ".zip");
+    GameX x(dir, web.url, true, true, c != "fails");
+    x.env.push_back({"MW3_GAMES_AUTO_UPDATE", "1"}), x.env.push_back({"MW3_LAUNCHER_PRESS", "UPDATE ALL (2)"});
+    x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", c == "cancel" ? "UPDATE ALL|CANCEL" : "UPDATE ALL"});
+    pid_t outside = -1;
+    if (c == "open") {  // a real program (a script runs as the shell): our stub, which answers no --status; its record is enough
+      const std::string prog = dir + "/games/Game X/btx";
+      fs::remove(prog, ec), fs::copy_file(MW3_VERSION_STUB, prog, ec);
+      fs::permissions(prog, fs::perms::owner_all, ec);
+      char a1[] = "--sleep", a2[] = "120";
+      char* argv[] = {const_cast<char*>(prog.c_str()), a1, a2, nullptr};
+      EXPECT(posix_spawn(&outside, prog.c_str(), nullptr, nullptr, argv, environ) == 0);
+    }
+    const pid_t pid = x.start();
+    EXPECT(log_has(x.log, "update all: Game X 0.2.0: updating in the background: waited for", 30));
+    if (c == "cancel") EXPECT(log_has(x.log, "update all: ended: ", 30));
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    web.go = true;
+    if (outside > 0) {
+      EXPECT(log_has(x.log, "update all: ended: ", 30));
+      ::kill(outside, SIGTERM);
+      int st = 0;
+      EXPECT(waited(outside, &st));
+    }
+    const std::string log = x.end(pid);
+    std::printf("  %s:\n", name);
+    lines_with(log, {"pressed ", "in the background", "background update:", "update all:"});
+    const size_t at = log.find("update all: ended: ");
+    const std::string ended = at == std::string::npos ? std::string() : log.substr(at + 19, log.find('\n', at) - at - 19);
+    EXPECT(!has(log, "it could not start"));
+    if (c == "done") EXPECT(ended.rfind("Game X 0.2.0: done; BattleTech launcher 98.1.0: failed: ", 0) == 0 && has(log, "BattleTech launcher 98.1.0: at work"));
+    if (c == "cancel") EXPECT(ended == "Game X 0.2.0: skipped: canceled; BattleTech launcher 98.1.0: skipped: canceled");
+    if (c == "open") EXPECT(ended.rfind("Game X 0.2.0: skipped: it updates once it's closed; BattleTech launcher 98.1.0: failed: ", 0) == 0);
+    if (c == "fails")
+      EXPECT(has(log, "update all: Game X 0.2.0: at work") && ended.rfind("Game X 0.2.0: failed: ", 0) == 0 && has(ended, "98.1.0: not yet: it restarts"));
+    else
+      EXPECT(has(log, "background update: Game X 0.2.0 is installed.") && has(text_of(dir + "/games/Game X/rebuild-game.txt"), "tag=btx-v0.2.0"));
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+#endif
