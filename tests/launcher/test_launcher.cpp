@@ -5307,6 +5307,67 @@ TEST(sdl_program_launcher_sends_its_report) {
   if (!check::failures) fs::remove_all(dir, ec);
 }
 
+// BT-171: the report's address as a player's launcher gets it, from a signed catalog it fetched (no MW3_REPORT_TO,
+// which skips the catalog: sdl_program_launcher_sends_its_report could not see it dropped). "named": the start's report
+// and PLAY's both have an address, held back only because this is a check run. "late": the same for a catalog fetched
+// while the launcher is open (the start's; no PLAY). "unnamed": both say the catalog names none. Nothing is sent.
+TEST(sdl_program_launcher_reports_to_the_fetched_catalogs_address) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_report_address";
+  fs::remove_all(dir, ec);
+  for (const char* d : {"/api", "/games", "/tmp"}) fs::create_directories(dir + d, ec);
+  std::ofstream(dir + "/games/rebuild-games.txt") << "# the launcher's games folder\n";
+  for (const char* repo : {"mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re", "revenge-re", "btx-re", "launcher"})
+    std::ofstream(dir + "/api/" + repo + ".json") << "[]";
+  const std::string L = dir + "/games/Game X";
+  fs::create_directories(L, ec);
+  std::ofstream(L + "/" + rekit::kGameFolderMark) << "game=btx\n";
+  std::ofstream(L + "/rebuild-game.txt") << "game=btx\ntag=btx-v0.1.0\nfrom=github\n";
+  std::ofstream(L + "/btx") << "#!/bin/sh\nif [ \"$1\" = --status ]; then echo '{\"kit\": 1, \"game\": \"btx\", \"version\": \"0.1.0\", \"files\": "
+                               "{\"state\": \"ready\", \"where\": \"" << dir << "\"}, \"first_run\": {\"pending\": []}, \"needs\": []}'; exit 0; fi\nexit 0\n";
+  fs::permissions(L + "/btx", fs::perms::owner_all);
+  for (const char* name : {"named", "late", "unnamed"}) {
+    const std::string n = name, cat = dir + "/" + n + ".json", sources = dir + "/" + n + "-sources.json";
+    const bool named = n != "unnamed", late = n == "late";
+    std::ofstream(cat)
+        << "{\"catalog\": 1, \"revision\": 4, " << (named ? "\"report\": \"https://example.invalid/launcher/report\", " : "")
+        << "\"families\": [{\"key\": \"bt\", \"name\": \"BattleTech\", \"order\": 4}], \"games\": [{\"key\": \"btx\", "
+        << "\"family\": \"bt\", \"order\": 7, \"state\": \"released\", \"name\": \"Game X\", \"title\": \"GAME X\", \"heading\": \"H\", \"button\": \"GAME X\", "
+        << "\"description\": \"A line.\", \"repo\": \"btx-re\", \"tag_prefix\": \"btx-v\", \"program\": \"btx\", \"assets\": {\"windows\": \"{tag}-test.zip\", "
+        << "\"mac\": \"{tag}-test.zip\", \"linux\": \"{tag}-test.zip\"}, \"badge\": \"badge_mw3.png\", \"min_launcher\": \"1.5.2\"}]}";
+    sign_fixture(cat, {1});
+    write_sources(sources, {"file://" + cat}, {1});
+    std::vector<std::pair<std::string, std::string>> env{
+        {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_SOURCES_FILE", sources},
+        {"MW3_UPDATE_API", "file://" + dir + "/api/launcher.json"}, {"MW3_LAUNCHER_FRAMES", "120"}, {"MW3_LAUNCHER_FRAMES_HOLD", "checks"},
+        {"MW3_NO_IMPORT", "1"}, {"TMPDIR", dir + "/tmp"}, {"MW3_PM_BIN", ""}, {"MW3_MW1_BIN", ""}, {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""},
+        {"MW3_CHIRM_BIN", ""}, {"MW3_COUNTS_TO", "http://127.0.0.1:9/hit"}, {"REKIT_OWN_TRAFFIC", "1"}};
+    env.push_back(late ? std::pair<std::string, std::string>{"MW3_CATALOG_START", "late"} : std::pair<std::string, std::string>{"MW3_LAUNCHER_PRESS", "GAME X"});
+    const std::string wd = dir + "/wd-" + n;
+    fs::create_directories(wd, ec);
+    const char* tmp_was = std::getenv("TMPDIR");
+    const std::string tmp_keep = tmp_was ? tmp_was : "";
+    for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
+    const pid_t pid = spawn_launcher({"--write-dir", wd, "--window", "640x480", "--nosound", "--hidden"}, dir + "/" + n + ".log");
+    for (const auto& [k, v] : env) unsetenv(k.c_str());
+    if (tmp_was) setenv("TMPDIR", tmp_keep.c_str(), 1);
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    std::ifstream in(dir + "/" + n + ".log", std::ios::binary);
+    const std::string log((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::printf("report's address, %s:\n", name);
+    for (const char* what : {"catalog: revision", "report: "})
+      for (size_t at = 0; (at = log.find(what, at)) != std::string::npos; ++at) std::printf("    | %s\n", log.substr(at, log.find('\n', at) - at).c_str());
+    EXPECT(has(log, late ? "catalog: revision 4 in use (fetched while open" : "catalog: revision 4, fetched"));
+    const std::string why = named ? "(a check run)" : "(the catalog names no report address)";
+    EXPECT(has(log, ("report: the start's not sent " + why + "\n").c_str()));
+    if (!late) EXPECT(has(log, ("report: btx's play not sent " + why + "\n").c_str()));
+    EXPECT(has(log, "names no report address") == !named && !has(log, "report: sent") && !fs::exists(wd + "/" + sdlfe::report::kStateFile));
+  }
+  if (!check::failures) fs::remove_all(dir, ec);
+}
+
 // BT-136: the staged program's --version probe, as the release launcher answers it, writes nothing: no data folder,
 // no log, nothing in its home.
 TEST(sdl_program_launcher_version_writes_nothing) {

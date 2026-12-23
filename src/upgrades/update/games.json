@@ -1,11 +1,12 @@
 {
   "catalog": 1,
-  "revision": 24,
+  "revision": 26,
   "homes": [
     {"key": "gh", "releases": "https://api.github.com/repos/telltaleatheist/{repo}/releases?per_page={count}", "order": 1},
     {"key": "om", "releases": "https://git.owenmorgan.com/api/v1/repos/telltaleatheist/{repo}/releases?limit=40", "order": 2}
   ],
   "counts": "https://reverse-engineered.com/launcher/hit",
+  "report": "https://reverse-engineered.com/launcher/report",
   "featured": [{"key": "mcg", "until": "2027-01-17"}, {"key": "mw3"}],
   "catalog_sources": [
     "https://reverse-engineered.com/launcher/catalog.json",

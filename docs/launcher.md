@@ -2299,9 +2299,12 @@ report on (`launcher-report.txt` in its data folder: `launcher=<date>`,
 
 `GET <catalog "report">?r=1&e=start|play&launcher=<ver>&os=mac|windows|linux&d=0|1&w=0|1&m=0|1[&g=<key>.<ver>.<dwm>,...][&own=1]`
 
-- The address is the signed catalog's top-level field `report` (a new
-  catalog revision; launchers before 2.5.4 ignore it). No field: no report.
-  It is apart from `counts`.
+- The address is the signed catalog's top-level field `report` (in it since
+  revision 25). A newer fetched catalog's wins over the built-in's, none
+  included; at the same revision the built-in's stands. No field: no report.
+  It is apart from `counts`. Launchers before 2.5.4 ignore it, and 2.5.4
+  never sent one: the catalog had no `report` yet, and its merge of a fetched
+  catalog dropped the field (fixed in 2.6.0, BT-171).
 - `r`: the report's format, 1.
 - `e`: which report.
   - `e=start`, at each launcher start (once the catalog in use names the
@@ -2331,7 +2334,11 @@ report on (`launcher-report.txt` in its data folder: `launcher=<date>`,
   1,500-character cut, BT-143's marks) and
   `sdl_program_launcher_sends_its_report` (a stand-in server: the first
   start and PLAY, the same day again, a new year in the same ISO week, our
-  own run, the switch off, offline). `tools/package/check_old_launchers_take_report.py`
+  own run, the switch off, offline). `MW3_REPORT_TO` skips the catalog, so
+  the address itself is checked by
+  `sdl_program_launcher_reports_to_the_fetched_catalogs_address` (a signed
+  catalog with and without it, at the start and while open) and
+  `games_catalog_report_address_merges`. `tools/package/check_old_launchers_take_report.py`
   runs each released Mac launcher from 2.3.0 on a signed catalog with and
   without `report` and checks it takes both alike.
 

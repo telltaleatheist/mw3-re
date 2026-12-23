@@ -207,7 +207,7 @@ the uninstaller; the 30 s for Inno's copy after it stays); C `bar_setup_share`,
 `log_progress_seconds`; D `window_width`, `window_height`, `vsync`,
 `frames_without_vsync`, `hidden_wake_ms` (`sound_hover_volume` and `sound_select_volume` until 2.5.0,
 which has no sounds: a file that still sets them is read, those two said and ignored); and (2.1.0) `send_update_counts` (1 or true: a finished install or
-update is reported to the site's counts, and since 2.5.4 the start's and each PLAY's report; 0 or false: nothing is
+update is reported to the site's counts, and since 2.6.0 the start's and each PLAY's report; 0 or false: nothing is
 sent; docs/launcher.md, Counts and The report); and (BT-136)
 `update_launcher_automatically` and `update_games_automatically` (1 or true, the default: a newer launcher, or an
 installed game's update, downloads in the background and is put in place on its own; 0 or false: the UPDATE buttons

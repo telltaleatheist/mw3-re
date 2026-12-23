@@ -1301,9 +1301,58 @@ TEST(games_catalog_latest_merges_and_makes_the_release) {
   EXPECT(u::latest_release(same.games[0].latest, none, "mech3-re").tag.empty());  // no home serves it
 }
 
+// BT-171: the report's address through the merge, as counts': a newer fetched catalog's own (none included: the site
+// switches it off), and at the same revision or an older one the built-in's.
+namespace {
+u::Catalog report_catalog(int revision, const std::string& report, bool built_in = false) {
+  u::Catalog c;
+  std::vector<std::string> ignored;
+  std::string why, text = latest_catalog(revision, "", "");
+  if (!report.empty()) text = "{\"report\": \"" + report + "\", \"counts\": \"" + report + "/counts\", " + text.substr(1);
+  EXPECT(built_in ? u::parse_catalog(text, &c, &why) : u::read_fetched_catalog(text, "2.6.0", &c, &ignored, &why));
+  EXPECT(c.report == report && ignored.empty());
+  return c;
+}
+const char* const kReportA = "https://a.example.invalid/launcher/report";
+const char* const kReportB = "https://b.example.invalid/launcher/report";
+}  // namespace
+
+TEST(games_catalog_report_address_merges) {
+  const u::Catalog without = report_catalog(5, "", true), with = report_catalog(5, kReportA, true);
+  u::Catalog m = u::merged_catalog(without, report_catalog(6, kReportB));
+  EXPECT(m.revision == 6 && m.report == kReportB && m.counts == std::string(kReportB) + "/counts");
+  m = u::merged_catalog(with, report_catalog(6, kReportB));
+  EXPECT(m.report == kReportB);
+  m = u::merged_catalog(with, report_catalog(6, ""));
+  EXPECT(m.revision == 6 && m.report.empty() && m.counts.empty());
+  for (int revision : {5, 4})  // not newer: the built-in's
+    for (const char* fetched : {"", kReportB}) {
+      m = u::merged_catalog(with, report_catalog(revision, fetched));
+      EXPECT(m.revision == 5 && m.report == kReportA && m.counts == std::string(kReportA) + "/counts");
+    }
+}
+
 #if !defined(_WIN32)
 #include <sys/wait.h>
 #include <unistd.h>
+// BT-171: the merged catalog put in use names the report's address. In a child: the catalog in use is the process's.
+TEST(games_catalog_report_address_reaches_the_catalog_in_use) {
+  const pid_t pid = fork();
+  if (pid == 0) {
+    check::failures = 0;
+    const u::Catalog& builtin = u::builtin_catalog();
+    EXPECT(u::active_catalog().report.empty());  // the checks' built-in names none
+    EXPECT(u::replace_catalog(u::merged_catalog(builtin, report_catalog(builtin.revision + 1, kReportA))));
+    EXPECT(u::active_catalog().report == kReportA);
+    EXPECT(u::replace_catalog(u::merged_catalog(builtin, report_catalog(builtin.revision + 2, ""))));
+    EXPECT(u::active_catalog().report.empty());
+    std::fflush(stdout);
+    _exit(check::failures ? 1 : 0);
+  }
+  int status = 0;
+  EXPECT(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
 // A game's check and the launcher's own judged from the catalog in use (BT-97), asking nothing: a newer or the same
 // version, and false (the lists asked) when the installed copy is newer, the catalog lists none, no home serves it,
 // or it has no file for this computer. In a child: the catalog in use is the process's. (A revision above the test

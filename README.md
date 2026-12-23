@@ -813,7 +813,7 @@ yourself) and where the download came from (GitHub, the mirror, or none).
 Nothing else: no name, account, computer id or folder. A message that can't
 get through is dropped and never holds anything up.
 
-Since 2.5.4 it also sends a short report when it starts and when you press
+Since 2.6.0 it also sends a short report when it starts and when you press
 PLAY, so I can count how many people use the launcher and each game per day,
 week and month: the launcher's version, your system (Mac, Windows or Linux),
 the games installed and their versions (or, at PLAY, the one game), and
