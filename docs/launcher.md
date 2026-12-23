@@ -116,7 +116,9 @@ the no-music dialog (the systems' pickers take files or folders, never both).
 A file or a folder dropped on the window is taken as a pick on every screen
 that asks for one (`dropped`). ADD FROM MY DISC takes a download too (.zip,
 .7z, .rar, .tar): its disc image is unpacked into `<media>/setup-staging`,
-read, and that folder removed (`disc_pick`).
+read, and that folder removed (`disc_pick`). On a game's page a drop is
+LOCATE's (BT-176): a release's file is installed into a folder asked for,
+anything else linked; while LOCATE is grayed, linked only.
 
 **NO MUSIC ADDED (2026-11-24, confirm 8).** A pick with no CD audio in it was
 shown as an error. It is a question now: PLAY WITHOUT MUSIC (first), PICK
@@ -654,8 +656,9 @@ carry (`catalog/art/<name>` beside it on the hub; kept only when it is a
 PNG). A start reads the cache and merges it over the built-in catalog:
 an entry by its key replaces the built-in's, a new key adds a game, and
 anything it does not list stays as built in. Offline, the cache serves;
-with no cache, or one whose `revision` is not above the built-in's, the
-built-in catalog is used. A check run (hidden, a shot) fetches first, and
+with no cache, or one whose `revision` is below the built-in's, the
+built-in catalog is used. At the built-in's own revision the cache gives
+only its newest releases (`latest`; BT-176, never reached before). A check run (hidden, a shot) fetches first, and
 only when `MW3_CATALOG_URL` (one address, or `A|B`; `file://` there) or
 `MW3_SOURCES_FILE` is set, and never from an address that is not file://.
 
@@ -734,8 +737,9 @@ What an entry does:
   a newer built-in one) gets the entry back, its family too when missing,
   logged `catalog: <key> kept: installed here` (or `linked here`). It then
   plays and updates as before. Once the game is neither installed (its
-  folder's `rebuild-game.txt`, in the games folder or the folder its
-  INSTALL picked) nor linked (`link_<key>=` to a program still there), the
+  folder's `rebuild-game.txt`, in the folder its INSTALL picked, any folder
+  in the family's (BT-176: it was missed there, so the entry was dropped) or
+  an older launcher's games folder) nor linked (`link_<key>=` to a program still there), the
   kept file is removed at the next start (`catalog: <key> forgotten`). An
   entry set to `removed` is in the catalog, so it is not replaced.
 
@@ -979,6 +983,10 @@ the Work types (`Progress`, `ProgressFn`, `Result`, were `mech3::setup`'s), mw3.
 `find_discs`) go through `launcher_mw3_setup.h`, which turns their types into the launcher's; it is the one place
 that names `mech3::setup`, and it goes when b2 and b3 put those calls behind the games' served verbs.
 
+mw3.cfg is written to `mw3.cfg.part` and moved over it (BT-176), so a full disk leaves the old one whole; a link is
+followed, a read-only or unreadable file left alone. On Windows a game that holds it open stops the move: it is written
+in place then. Tests: `launcher_config_survives_a_failed_write`, `launcher_config_saves_while_a_game_holds_it` (Windows).
+
 Checked: `launcher_own_copies_do_as_the_games` (mw3sdltests: mw3.cfg byte for byte against sdl_install's on the
 same files, crc32 against zutl_zar's, any_case against zutl's on one tree, path_from_config); every
 `--launcher-shot` screen byte for byte as before (`tools/launcher/shots.sh`, 66 shots).
@@ -1017,7 +1025,9 @@ game's program records where it is: each start of a released build writes
 (`sdlfe::games::record_self`; mw3 into BattleTech/MechWarrior 3, mw3pm into
 BattleTech/Pirate's Moon, MechWarrior 1 Remake from its 1.1.0 into
 BattleTech/MechWarrior 1 Remake, read by path only; the kit's games when their
-builds do it). The
+builds do it: Revenge Rebuild does, Inception and MechCommander Gold do not yet).
+Every game after Pirate's Moon is looked for in BattleTech/<its catalog name>
+(BT-176; the first four alone before). The
 program is the file a player starts: `$APPIMAGE` for an AppImage, never a
 macOS App Translocation path. A development build (v1.3.1-29-g...) writes
 nothing. Nor does a copy the launcher installed (`launchers_own`: its
@@ -1028,8 +1038,8 @@ At the start, a game with nothing beside the launcher looks for such a copy
 folder's `<root>/<Game>` (2026-11-28: the recorded root in
 battletech-root.txt, then the per-user and all-users defaults; the folder
 must carry the game's mark, and the program sits directly in it), which is
-where the Setups and dmgs put a game; Windows' uninstall entry for its Setup (the AppId's InstallLocation; MW3, Pirate's Moon, MW1
-Remake, MW1 Rebuild and Inception), and
+where the Setups and dmgs put a game; Windows' uninstall entry for its Setup (the AppId's InstallLocation, for every game with one in
+the family's `game_places`; Revenge and MechCommander Gold too since BT-176), and
 the Mac's /Applications and ~/Applications. Each is checked before it is
 trusted (`identify`): the file is there and its stamp
 (MW3-PROGRAM-VERSION) is this game's release, or, for an AppImage (its stamp
@@ -1202,6 +1212,8 @@ DOWNLOADED FILE, where THE REBUILD is now.)
   game's own download (any game's: the file says which), as ADD FROM FILE did.
 
 `--launcher-screen game:<key>` and `game:<key>:uninstall` draw it. Checks:
+`sdl_games_finds_a_setups_copy_in_a_picked_folder` (Windows: every game's
+uninstall entry, in a stand-in registry),
 `sdl_program_launcher_links_and_uninstalls` (found by its record, a
 development build not linked, a wrong pick, LINK, UNLINK, every uninstall and
 `removal_of`'s answers; the game files there are links to game/pm, which
@@ -2319,6 +2331,8 @@ Who uses the launcher and each game, per UTC day, ISO week and calendar
 month, with no ID: the launcher keeps only the last UTC date it sent each
 report on (`launcher-report.txt` in its data folder: `launcher=<date>`,
 `game.<key>=<date>`), and a date is written only when the site answered.
+Where no date can be kept (a read-only folder, a full disk) every flag is 0:
+the start or play is counted, never as a first (BT-176).
 
 `GET <catalog "report">?r=1&e=start|play&launcher=<ver>&os=mac|windows|linux&d=0|1&w=0|1&m=0|1[&g=<key>.<ver>.<dwm>,...][&own=1]`
 
@@ -2979,6 +2993,13 @@ so a resume can never install a bad file. Test: `launcher_download_resumes_after
 stand-in server on this computer (plain http, allowed only for 127.0.0.1 under `MW3_DOWNLOAD_LOCAL_HTTP`) drops a 3 MB
 file halfway.
 
+**What a failed one says (BT-176).** curl's 23 is a full disk or a file it can't write, in the same words: the free
+space there tells which (`write_failure`). `failure_words` then names no room, a folder that can't be written, a
+damaged file (only our own size and SHA-256 checks), or the connection; it called every "destination" damaged before.
+Free space is always asked through the kit's `free_space` (`rekit/files.h`): the Mac's library says -1 for a full disk.
+Tests: `sdl_update_failure_words_name_the_cause`, `sdl_update_says_a_full_disk` (on Windows it needs
+`MW3_TEST_FULL_DISK`, a folder on a small virtual disk with under 8 MB free).
+
 ### A game's needs (2.0.1, 2026-11-27)
 
 DOWNLOAD on a game whose catalog `needs` names a game that is not installed
@@ -3073,7 +3094,9 @@ same fields.
 - **Off.** `"send_update_counts": false` (or 0) in the player's
   `launcher-settings.json` (docs/launcher-config.md) sends nothing, installs
   included (the key's name kept from 2.1.0), and since 2.5.4 no report
-  either (The report, below): one switch for everything sent.
+  either (The report, below): one switch for everything sent. A player's file
+  that is there but can't be read (a comma too many, a comment) sends nothing
+  either, nor does a value that is not a number, true or false (BT-176).
 - **Our own runs (BT-143, 2.5.4).** With `REKIT_OWN_TRAFFIC=1` in the
   environment a count carries `&own=1` at its end and every User-Agent ends
   in ` own` (`MW3-Rebuild-launcher/2.5.4 own`); the setup kit's fetches send
@@ -3103,9 +3126,10 @@ install ends once the app is copied: `detach_soon` starts the detach in a
 shell of its own session (`POSIX_SPAWN_SETSID`, so nothing that ends the
 launcher's process group cuts it off), tried 3 times 5 s apart, which then
 removes the empty mount folder. The launcher's own update (its
-`-update-mount-*`) does the same, so the restart does not wait.
+`-update-mount-*`) does the same, so the restart does not wait. An update
+staged in the background mounts at `-stage-mount-*`.
 
-At each start `clear_old_mounts` looks at the temp folder for either name:
+At each start `clear_old_mounts` looks at the temp folder for these names:
 one from over 10 minutes ago (its name's number is the system clock since
 boot, so also any from before a restart) is detached when still attached
 and removed when empty; one made just now (another launcher's install), one

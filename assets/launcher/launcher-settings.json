@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "_read_me": "The launcher's settings, each at its default. To change one, copy this file into the launcher's data folder and edit that copy (this one is replaced by every update). Out of range: the nearest end is used; anything else wrong: the default. The log says which.",
+  "_read_me": "The launcher's settings, each at its default. To change one, copy this file into the launcher's data folder and edit that copy (this one is replaced by every update). Out of range: the nearest end is used; anything else wrong: the default (send_update_counts: 0). The log says which.",
   "catalog_every_hours": 4,
   "_catalog_every_hours": "4 to 168 (or 0, off), hours: the games catalog fetched again while the launcher stays open",
   "catalog_at_start": 1,

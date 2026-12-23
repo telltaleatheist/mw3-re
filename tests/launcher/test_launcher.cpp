@@ -355,6 +355,18 @@ TEST(launcher_long_path_fits_the_button) {
   EXPECT(fit.size() > 64 && fit.compare(fit.size() - 7, 7, "mw3-1.2") == 0);  // its name, and as much as fits
   EXPECT(sdlfe::fit_middle("short", 0, 50, chars) == "short");
   EXPECT(sdlfe::fit_middle(ready + path, ready.size(), 10, chars) == ready + "...");  // too narrow: the words alone
+  // BT-176: a character of more than one byte is never cut in two, at any width or start.
+  const std::string far = "D:/\xd0\x98\xd0\xb3\xd1\x80\xd1\x8b/\xe6\x88\xa6\xe9\x97\x98/\xf0\x9f\x8e\xae Zo\xc3\xab/MechWarrior 3";
+  bool whole = true;
+  for (size_t keep = 0; keep < 14; ++keep)
+    for (int width = 4; width < static_cast<int>(far.size()); ++width) {
+      const std::string f = sdlfe::fit_middle(far, keep, width, chars);
+      const size_t dots = f.find("...");
+      const auto starts = [&](size_t at) { return at >= f.size() || (static_cast<unsigned char>(f[at]) & 0xc0) != 0x80; };
+      const std::string head = f.substr(0, dots);
+      if (dots == std::string::npos || !starts(dots + 3) || far.rfind(head, 0) != 0 || (static_cast<unsigned char>(far[head.size()]) & 0xc0) == 0x80) whole = false;
+    }
+  EXPECT(whole);
 }
 
 
@@ -1245,6 +1257,18 @@ TEST(sdl_program_launcher_downloads_go_where_asked) {
     std::printf("  locate a file: installed in the picked folder %d, nothing left of the unpacking %d\n", there, clean);
     if (!there || !clean) said(log, {"pressed ", "screen ", "games: ", "goes into", "Nothing was", "picker"});
     EXPECT(there && clean && !fs::exists(dir / "games" / "BattleTech Rebuild" / "btech", ec));
+  }
+  // The same file dropped on the game's page (BT-176: it was refused): as LOCATE takes it.
+  {
+    const fs::path dir = base / "drop_file", to = dir / "Into";
+    lay(dir);
+    const std::string log = run(dir, "drop.log", {{"MW3_LAUNCHER_PRESS", "BTECH SETTINGS"},
+                                                  {"MW3_LAUNCHER_PRESS_THEN", "DROP " + (dir / "rel" / "BT-btech-v0.2.0-test.zip").string()},
+                                                  {"MW3_LAUNCHER_INSTALL_TO", to.string()}});
+    const bool there = read(to / "btech") == program("btech") && in(cfg(dir), "games_btech=" + to.string() + "\n");
+    std::printf("  a file dropped: installed in the picked folder %d\n", there);
+    if (!there) said(log, {"pressed ", "dropped: ", "screen ", "games: ", "goes into", "Nothing was"});
+    EXPECT(there && has(log, "launcher: dropped: "));
   }
   // Someone else's folder: refused, nothing written in it.
   {
@@ -2444,12 +2468,14 @@ TEST(sdl_program_launcher_says_an_unknown_status_is_not_older) {
 // are set to removed, never deleted, but a deletion by mistake must not take an installed game's panel away). Catalog
 // revision 2 adds BattleTech (fetched only), installed in the games folder; revision 3 leaves it out: its panel stays
 // and plays, from <cache>/kept/btech.json. Once it is not installed any more, its kept entry is forgotten.
-TEST(sdl_program_launcher_keeps_an_installed_games_entry) {
+// In an older launcher's games/<key>, and in today's <family>/<Game> (BT-176: looked for in the first alone, it was gone).
+static void keeps_an_installed_games_entry(const std::string& name, const std::string& folder) {
   namespace fs = std::filesystem;
   std::error_code ec;
-  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_kept";
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_kept_" + name, game = "/games/" + folder;
   fs::remove_all(dir, ec);
-  for (const char* d : {"/api", "/games/btech", "/wd/music"}) fs::create_directories(dir + d, ec);
+  for (const std::string& d : {std::string("/api"), game, std::string("/wd/music")}) fs::create_directories(dir + d, ec);
+  if (folder != "btech") std::ofstream(dir + game + "/" + rekit::kGameFolderMark) << "game=btech\n";
   std::ofstream(dir + "/wd/music/track02.wav") << "x";
   for (const char* repo : {"mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re", "battletech-re"})
     std::ofstream(dir + "/api/" + repo + ".json") << "[]";
@@ -2460,14 +2486,14 @@ TEST(sdl_program_launcher_keeps_an_installed_games_entry) {
          "\"btech-v\", \"program\": \"btech\", \"assets\": {\"windows\": \"BT-{tag}-win64.zip\", \"mac\": \"BT-{tag}-mac.dmg\", \"linux\": "
          "\"BT-{tag}-x86_64.AppImage\"}, \"badge\": \"badge_mw3.png\", \"min_launcher\": \"1.5.2\"}]}";
   std::ofstream(dir + "/v3.json") << "{\"catalog\": 1, \"revision\": 3, \"families\": [], \"games\": []}";
-  std::ofstream(dir + "/games/btech/rebuild-game.txt") << "game=btech\ntag=btech-v0.1.0\nfrom=github\n";
+  std::ofstream(dir + game + "/rebuild-game.txt") << "game=btech\ntag=btech-v0.1.0\nfrom=github\n";
   {
-    std::ofstream sh(dir + "/games/btech/btech");
+    std::ofstream sh(dir + game + "/btech");
     sh << "#!/bin/sh\nif [ \"$1\" = --status ]; then echo '{\"kit\": 1, \"game\": \"btech\", \"version\": \"0.1.0\", \"files\": {\"state\": "
           "\"ready\", \"where\": \"/games/btech\"}, \"first_run\": {\"pending\": []}, \"needs\": []}'; exit 0; fi\n"
        << "sleep 6\n: > \"" << dir << "/btech-ran\"\nexit 0\n";  // outlives the 240 frames (4 s): FRAMES_HOLD=running waits
   }
-  fs::permissions(dir + "/games/btech/btech", fs::perms::owner_all, ec);
+  fs::permissions(dir + game + "/btech", fs::perms::owner_all, ec);
   auto run = [&](const char* name, const char* catalog, const std::string& nav) {
     const std::vector<std::pair<std::string, std::string>> env{
         {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_URL", "file://" + dir + "/" + catalog},
@@ -2497,9 +2523,50 @@ TEST(sdl_program_launcher_keeps_an_installed_games_entry) {
   EXPECT(has(b, "catalog: revision 3 cached") && has(b, "catalog: btech kept: installed here"));
   EXPECT(has(b, "entry BATTLETECH: ") && has(b, "focus BATTLETECH COVER\n") && has(b, "focus BATTLETECH\n") && has(b, "BattleTech Rebuild exited (0)") &&
          fs::exists(dir + "/btech-ran", ec));
-  fs::remove(dir + "/games/btech/rebuild-game.txt", ec);  // uninstalled: forgotten, no panel
+  fs::remove(dir + game + "/rebuild-game.txt", ec);  // uninstalled: forgotten, no panel
   const std::string c = run("gone", "v3.json", "");
   EXPECT(has(c, "catalog: btech forgotten") && !has(c, "entry BATTLETECH") && !fs::exists(kept, ec));
+  if (!check::failures) fs::remove_all(dir, ec);
+}
+TEST(sdl_program_launcher_keeps_an_installed_games_entry) {
+  keeps_an_installed_games_entry("older", "btech");
+  keeps_an_installed_games_entry("today", "BattleTech Rebuild");
+}
+
+// BT-176: a game past the family's first ones, and one of those (Inception), found by the record it keeps in its own
+// folder, <family's settings>/<its catalog name>, and linked.
+TEST(sdl_program_launcher_reads_every_games_own_record) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_records";
+  fs::remove_all(dir, ec);
+  for (const char* d : {"/api", "/games", "/wd", "/bin", "/tmp", "/usual/MechWarrior 3", "/usual/Game X", "/usual/Inception Rebuild"}) fs::create_directories(dir + d, ec);
+  for (const char* repo : {"mech3-re", "mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re", "btx-re"})
+    std::ofstream(dir + "/api/" + repo + ".json") << "[]";
+  std::ofstream(dir + "/catalog.json")
+      << "{\"catalog\": 1, \"revision\": 4, \"families\": [{\"key\": \"bt\", \"name\": \"BattleTech\", \"order\": 4}], \"games\": [{\"key\": \"btx\", "
+         "\"family\": \"bt\", \"order\": 7, \"state\": \"released\", \"name\": \"Game X\", \"title\": \"GAME X\", \"heading\": \"H\", \"button\": \"GAME X\", "
+         "\"description\": \"A line.\", \"repo\": \"btx-re\", \"tag_prefix\": \"btx-v\", \"program\": \"btx\", \"assets\": {\"windows\": \"{tag}-test.zip\", "
+         "\"mac\": \"{tag}-test.zip\", \"linux\": \"{tag}-test.zip\"}, \"badge\": \"badge_mw3.png\", \"min_launcher\": \"1.5.2\"}]}";
+  for (const auto& [key, tag, folder] : {std::tuple<std::string, std::string, std::string>{"btx", "btx-v0.1.0", "Game X"}, {"chi", "chi-v1.0.0", "Inception Rebuild"}}) {
+    const std::string prog = dir + "/bin/" + key;
+    std::ofstream(prog, std::ios::binary) << "#!/bin/sh\nexit 0\n# " << std::string("MW3-PROGRAM") + "-VERSION:" + tag << '\0' << "\n";
+    fs::permissions(prog, fs::perms::owner_all, ec);
+    std::ofstream(dir + "/usual/" + folder + "/rebuild-program.txt") << "# where it is\ngame=" << key << "\nprogram=" << prog << "\nversion=" << tag << "\n";
+  }
+  const std::vector<std::pair<std::string, std::string>> env{
+      {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_URL", "file://" + dir + "/catalog.json"},
+      {"MW3_USUAL_FOLDER", dir + "/usual/MechWarrior 3"}, {"MW3_LAUNCHER_FRAMES", "30"}, {"MW3_NO_IMPORT", "1"}, {"MW3_MW1_BIN", ""}, {"MW3_MW1R_BIN", ""},
+      {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""}, {"MW3_COUNTS_TO", "http://127.0.0.1:9/"}, {"MW3_REPORT_TO", "http://127.0.0.1:9/"}};
+  for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
+  const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--window", "640x480", "--nosound", "--hidden"}, dir + "/launcher.log");
+  for (const auto& [k, v] : env) unsetenv(k.c_str());
+  int status = 0;
+  EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+  std::ifstream f(dir + "/launcher.log");
+  const std::string log((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  for (size_t at = 0; (at = log.find("games: ", at)) != std::string::npos; ++at) std::printf("    %s\n", log.substr(at, log.find('\n', at) - at).c_str());
+  EXPECT(has(log, ("games: btx: found " + dir + "/bin/btx (its record), linked").c_str()) && has(log, ("games: chi: found " + dir + "/bin/chi (its record), linked").c_str()));
   if (!check::failures) fs::remove_all(dir, ec);
 }
 
@@ -4399,6 +4466,102 @@ TEST(sdl_update_download_and_its_check) {
   fs::remove_all(dir, ec);
 }
 
+// BT-176: what a player reads when a download stops, by its cause: no room, a folder that can't be written, a damaged
+// file (our own check's words alone) or the connection. curl says the same words for the first two.
+TEST(sdl_update_failure_words_name_the_cause) {
+  const std::string room = "There is no room for it on the disk", folder = "Its folder can't be written", damaged = "The file arrived damaged",
+                    net = "It can't be downloaded right now (check the internet connection)";
+  for (const auto& [said, want] : std::vector<std::pair<std::string, std::string>>{
+           {"no space left on the disk for it (Failure writing output to destination, passed 16384 returned 0)", room}, {"No space left on device", room},
+           {"its file could not be written (No such file or directory)", folder}, {"Permission denied", folder},
+           {"SSL: no alternative certificate subject name matches target host name 'github.com'", net}, {"SSL certificate problem: certificate is not yet valid", net},
+           {"Could not resolve host: github.com", net}, {"The requested URL returned error: 404", net},
+           {"Recv failure: Connection reset by peer; it does not match its SHA-256", damaged}, {"it is 12 bytes, not 40", damaged}}) {
+    const std::string got = sdlfe::failure_words(said);
+    std::printf("  %s: %s\n", said.c_str(), got.c_str());
+    EXPECT(got == want);
+  }
+  sdlfe::Fetched f;
+  f.why = sdlfe::Fetched::kSumsFailed, f.error = "no space left on the disk for it (x)";
+  EXPECT(sdlfe::fetched_words(f, "a.zip") == room + ". Nothing was installed.");
+  f.error = "Operation timed out";
+  EXPECT(sdlfe::fetched_words(f, "a.zip") == net + ". Nothing was installed.");
+  // The real download into a folder that is not there.
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path dir = fs::path(MW3_TEST_TMP) / "failure_words";
+  fs::create_directories(dir, ec);
+  std::ofstream(dir / "a.bin", std::ios::binary) << std::string(100000, 'a');
+  std::string error;
+  bool cancelled = false;
+  EXPECT(!sdlfe::curl_download("file://" + (dir / "a.bin").generic_string(), (dir / "none" / "a.bin").string(), 100000, nullptr, &error, &cancelled, true) && !cancelled);
+  std::printf("  no folder: %s\n", error.c_str());
+  EXPECT(sdlfe::failure_words(error) == folder);
+  fs::remove_all(dir, ec);
+}
+
+#if defined(__APPLE__) || defined(_WIN32)
+// BT-176: a real full disk: the download and a list's fetch say there is no room, and nothing is left on it. On the Mac
+// a small disk image of the test's own, detached after; on Windows the folder MW3_TEST_FULL_DISK names, on a small
+// virtual disk (under 8 MB free) the run made, else nothing is checked.
+static void says_a_full_disk(const std::filesystem::path& mnt, const std::filesystem::path& root) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+#if defined(_WIN32)
+  const char *slashes = "file:///", *tmp = "TMP";
+  const auto set = [](const char* k, const std::string& v) { _putenv_s(k, v.c_str()); };
+#else
+  const char *slashes = "file://", *tmp = "TMPDIR";
+  const auto set = [](const char* k, const std::string& v) { v.empty() ? unsetenv(k) : setenv(k, v.c_str(), 1); };
+#endif
+  constexpr size_t kSize = 8u << 20;
+  std::ofstream(root / "big.bin", std::ios::binary) << std::string(kSize, 'b');
+  const std::string url = slashes + (root / "big.bin").generic_string(), room = "There is no room for it on the disk";
+  std::string error, text;
+  bool cancelled = false;
+  EXPECT(!sdlfe::curl_download(url, (mnt / "big.bin").string(), kSize, nullptr, &error, &cancelled, true));
+  std::printf("  the download: %s\n", error.c_str());
+  EXPECT(sdlfe::failure_words(error) == room && !fs::exists(mnt / "big.bin", ec) && !fs::exists(mnt / "big.bin.part", ec));
+  const char* was = std::getenv(tmp);
+  const std::string keep = was ? was : "";
+  set(tmp, mnt.string());
+  EXPECT(!sdlfe::curl_get(url, 20, &text, &error, true) && text.empty());
+  set(tmp, keep);
+  std::printf("  a list: %s\n", error.c_str());
+  EXPECT(sdlfe::failure_words(error) == room);
+}
+
+TEST(sdl_update_says_a_full_disk) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path root = fs::path(MW3_TEST_TMP) / "full_disk";
+#if defined(_WIN32)
+  const char* given = std::getenv("MW3_TEST_FULL_DISK");
+  if (!given || !*given) return (void)std::printf("  no MW3_TEST_FULL_DISK: not checked\n");
+  fs::create_directories(root, ec);
+  EXPECT(fs::space(given, ec).available < (8u << 20) && !ec);
+  if (!ec) says_a_full_disk(given, root);
+#else
+  fs::remove_all(root, ec), fs::create_directories(root, ec);
+  const std::string dmg = (root / "small.dmg").string();
+  if (std::system(("/usr/bin/hdiutil create -quiet -size 4m -fs HFS+ -volname 'MW3 Full' '" + dmg + "'").c_str()) != 0) {
+    std::printf("  no hdiutil here: skipped\n");
+    return;
+  }
+  const fs::path mnt = fs::temp_directory_path(ec) / ("mw3-full-" + std::to_string(getpid()));  // not on an external volume: macOS refuses it
+  fs::create_directories(mnt, ec);
+  const bool on = std::system(("/usr/bin/hdiutil attach -quiet -nobrowse -noautoopen -mountpoint '" + mnt.string() + "' '" + dmg + "'").c_str()) == 0;
+  EXPECT(on);
+  if (on) {
+    says_a_full_disk(mnt, root);
+    if (std::system(("/usr/bin/hdiutil detach -quiet -force '" + mnt.string() + "'").c_str()) != 0) std::printf("  FAILED: %s still attached\n", mnt.string().c_str()), ++check::failures;
+  }
+  fs::remove(mnt, ec);
+#endif
+  fs::remove_all(root, ec);
+}
+#endif
+
 // The lists asked for a repo (2026-11-26: the catalog in use's homes, the built-in's GitHub then git.owenmorgan.com's
 // Forgejo, the first downloaded from first); in checks MW3_UPDATE_API / MW3_GAMES_API name one list (a trusted first
 // home) or two ("UNTRUSTED|TRUSTED").
@@ -4622,6 +4785,91 @@ TEST(sdl_update_download_falls_back_to_the_backup) {
 }
 
 #if defined(_WIN32)
+// BT-176: a copy its own Setup put in a folder the player picked, found by its uninstall entry: every game with a Setup,
+// Revenge and MechCommander Gold too, for all users and for this one. The registry's two roots are this process's
+// stand-ins (RegOverridePredefKey, a key of the test's own): no real entry is read or written.
+TEST(sdl_games_finds_a_setups_copy_in_a_picked_folder) {
+  namespace fs = std::filesystem;
+  namespace u = upgrades::update;
+  std::error_code ec;
+  const fs::path root = fs::path(MW3_TEST_TMP) / "setup_copies";
+  fs::remove_all(root, ec), fs::create_directories(root, ec);
+  std::ifstream f(std::string(MW3_TEST_FIXTURES) + "/../../catalog/games.json", std::ios::binary);
+  const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  u::Catalog live;
+  std::vector<std::string> ignored;
+  std::string why;
+  EXPECT(u::read_fetched_catalog(text, "unknown", &live, &ignored, &why) && u::replace_catalog(u::merged_catalog(u::builtin_catalog(), live)));
+  const std::string own = "Software\\MW3-Rebuild-launcher-test-" + std::to_string(GetCurrentProcessId());
+  int found = 0;
+  for (const bool all_users : {true, false}) {
+    HKEY machine = nullptr, user = nullptr;
+    const std::string m = own + "\\machine", c = own + "\\user";
+    EXPECT(RegCreateKeyExA(HKEY_CURRENT_USER, m.c_str(), 0, nullptr, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr, &machine, nullptr) == ERROR_SUCCESS);
+    EXPECT(RegCreateKeyExA(HKEY_CURRENT_USER, c.c_str(), 0, nullptr, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr, &user, nullptr) == ERROR_SUCCESS);
+    if (!machine || !user) break;
+    const bool over = RegOverridePredefKey(HKEY_LOCAL_MACHINE, machine) == ERROR_SUCCESS && RegOverridePredefKey(HKEY_CURRENT_USER, user) == ERROR_SUCCESS;
+    EXPECT(over);
+    for (int i = 0; over && i < u::game_count(); ++i) {
+      const u::Game g = u::game_at(i);
+      const std::string id = sdlfe::games::setup_id(g);
+      if (id.empty()) continue;
+      const fs::path dir = root / (all_users ? "all" : "one") / ("Picked " + std::string(u::game_info(g).key)), prog = dir / (std::string(u::game_info(g).program) + ".exe");
+      fs::create_directories(dir, ec);
+      std::ofstream(prog, std::ios::binary) << "x" << std::string("MW3-PROGRAM") + "-VERSION:" + u::game_info(g).prefix + "9.9.0" << '\0';
+      HKEY entry = nullptr;
+      const std::string at = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + id, where = dir.string() + "\\";
+      EXPECT(RegCreateKeyExA(all_users ? machine : user, at.c_str(), 0, nullptr, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr, &entry, nullptr) == ERROR_SUCCESS);
+      EXPECT(entry && RegSetValueExA(entry, "InstallLocation", 0, REG_SZ, reinterpret_cast<const BYTE*>(where.c_str()), static_cast<DWORD>(where.size() + 1)) == ERROR_SUCCESS);
+      if (entry) RegCloseKey(entry);
+      bool here = false;
+      for (const sdlfe::games::Found& got : sdlfe::games::found_elsewhere(g, "", true)) here = here || (fs::path(got.program) == prog && got.how == "its Setup");
+      std::printf("  %s, %s: %s\n", u::game_info(g).key, all_users ? "all users" : "one user", here ? "found by its Setup" : "not found");
+      EXPECT(here);
+      found += here;
+    }
+    RegOverridePredefKey(HKEY_LOCAL_MACHINE, nullptr), RegOverridePredefKey(HKEY_CURRENT_USER, nullptr);
+    RegCloseKey(machine), RegCloseKey(user);
+    EXPECT(RegDeleteTreeA(HKEY_CURRENT_USER, own.c_str()) == ERROR_SUCCESS);
+  }
+  EXPECT(found >= 14);  // the seven released, both ways
+  u::Game g{};
+  EXPECT(u::game_of_key("chr", &g) && *sdlfe::games::setup_id(g) && u::game_of_key("mcg", &g) && *sdlfe::games::setup_id(g));
+  EXPECT(u::replace_catalog(u::builtin_catalog()));
+  fs::remove_all(root, ec);
+}
+
+// BT-176: mw3.cfg saved while a game holds it open (shared for reading and writing, as the C runtime opens a file, so it
+// can't be moved over): written in place. Held against writing too: not saved, as it was, nothing left beside it.
+TEST(launcher_config_saves_while_a_game_holds_it) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path d = fs::path(MW3_TEST_TMP) / "launcher_cfg_held", cfg = d / "mw3.cfg";
+  fs::remove_all(d, ec), fs::create_directories(d, ec);
+  const auto read = [&] {
+    std::ifstream f(cfg, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  };
+  std::ofstream(cfg, std::ios::binary) << "install=C:\\Games\\MW3\r\nvolume=80\r\n";
+  std::string want = "install=C:\\Games\\MW3\r\nvolume=80\r\n";
+  int level = 10;
+  for (const auto& [name, share, saves] : {std::tuple<const char*, DWORD, bool>{"as a game holds it", FILE_SHARE_READ | FILE_SHARE_WRITE, true}, {"read only", FILE_SHARE_READ, false}, {"closed", 0, true}}) {
+    const HANDLE held = share ? CreateFileW(cfg.c_str(), GENERIC_READ, share, nullptr, OPEN_EXISTING, 0, nullptr) : INVALID_HANDLE_VALUE;
+    EXPECT(!share || held != INVALID_HANDLE_VALUE);
+    if (held != INVALID_HANDLE_VALUE && saves) {
+      std::ofstream(d / "other", std::ios::binary) << "x";
+      EXPECT((fs::rename(d / "other", cfg, ec), ec));  // the case itself: it can't be moved over
+      fs::remove(d / "other", ec);
+    }
+    const bool saved = sdlfe::own::save_config_value(d.string(), "volume", std::to_string(++level));
+    if (held != INVALID_HANDLE_VALUE) CloseHandle(held);
+    if (saves) want = "volume=" + std::to_string(level) + "\r\ninstall=C:\\Games\\MW3\r\n";
+    std::printf("  %s: %s\n", name, saved ? "saved" : "not saved");
+    EXPECT(saved == saves && read() == want && !fs::exists(d / "mw3.cfg.part", ec));
+  }
+  fs::remove_all(d, ec);
+}
+
 // BT-136 (docs/launcher.md, Updates on their own), a portable copy (MW3_UPDATE_PORTABLE): the release's zip unpacked
 // inside the copy, its program asked --version (a stand-in answering with its version-says.txt), put in place file by file at
 // the next start; thrown away: a program that answers another version, a stage changed after its sum, the setting off.
@@ -4788,9 +5036,10 @@ TEST(sdl_games_detaches_disk_images_behind_the_install) {
   // clear_old_mounts, TMPDIR the test's folder.
   const fs::path old_attached = tmp / "MW3-Rebuild-update-mount-1-1", old_empty = tmp / "MW3-Rebuild-game-mount-2-1",
                  fresh = tmp / ("MW3-Rebuild-game-mount-" + now + "-2"), old_full = tmp / "MW3-Rebuild-game-mount-3-1",
-                 unnumbered = tmp / "MW3-Rebuild-game-mount-mine", other = tmp / "Somebody-mount-1-1";
+                 unnumbered = tmp / "MW3-Rebuild-game-mount-mine", other = tmp / "Somebody-mount-1-1",
+                 old_stage = tmp / "MW3-Rebuild-stage-mount-4-1";  // the launcher's own update's (BT-176)
   EXPECT(attach(old_attached));
-  for (const fs::path& d : {old_empty, fresh, old_full, unnumbered, other}) fs::create_directories(d, ec);
+  for (const fs::path& d : {old_empty, fresh, old_full, unnumbered, other, old_stage}) fs::create_directories(d, ec);
   std::ofstream(old_full / "keep.txt") << "mine";
   const char* tmp_was = std::getenv("TMPDIR");
   const std::string tmp_keep = tmp_was ? tmp_was : "";
@@ -4799,7 +5048,7 @@ TEST(sdl_games_detaches_disk_images_behind_the_install) {
   if (tmp_was) setenv("TMPDIR", tmp_keep.c_str(), 1);
   else unsetenv("TMPDIR");
   std::printf("  clear_old_mounts: %d cleared\n", cleared);
-  EXPECT(cleared == 2 && !fs::exists(old_empty, ec));
+  EXPECT(cleared == 3 && !fs::exists(old_empty, ec) && !fs::exists(old_stage, ec));
   EXPECT(gone_soon(old_attached));
   EXPECT(fs::exists(fresh, ec) && fs::exists(old_full / "keep.txt", ec) && fs::exists(unnumbered, ec) && fs::exists(other, ec));
   for (const fs::path& m : {a, old_attached})
@@ -5312,7 +5561,9 @@ TEST(sdl_program_launcher_uninstall_stops_a_background_update) {
 // BT-100 (docs/launcher.md, The report), with BT-143's mark: a stand-in report server (MW3_REPORT_TO), one installed
 // game, its PLAY pressed. "first": the start's report and the play's, every flag 1; the dates kept. "again", the same
 // UTC day: all 0. "new_year", 2027-01-01 after 2026-12-31: d and m, not w (the same ISO week). "own": REKIT_OWN_TRAFFIC=1
-// adds own=1 and the user agent's " own". "off": send_update_counts 0, nothing asked. "offline": nobody answers; the
+// adds own=1 and the user agent's " own". "off": send_update_counts 0, nothing asked. "slip" (BT-176): the same in a
+// file that does not read (a comma too many), nothing asked. "no_date" (BT-176): a new day whose date can't be kept (a
+// folder where the note is written): still sent, every flag 0. "offline": nobody answers; the
 // launcher closes as ever and keeps no date.
 TEST(sdl_program_launcher_sends_its_report) {
   namespace fs = std::filesystem;
@@ -5376,13 +5627,16 @@ TEST(sdl_program_launcher_sends_its_report) {
   struct Case {
     const char* name;
     const char* today;
-    bool own = false, off = false, offline = false;
+    bool own = false, off = false, offline = false, slip = false, no_date = false;
   };
   for (const Case& c : {Case{"first", "2026-12-31"}, Case{"again", "2026-12-31"}, Case{"new_year", "2027-01-01"}, Case{"own", "2027-01-01", true},
-                        Case{"off", "2027-01-02", false, true}, Case{"offline", "2027-01-02", false, false, true}}) {
+                        Case{"off", "2027-01-02", false, true}, Case{"slip", "2027-01-02", false, true, false, true},
+                        Case{"no_date", "2027-02-02", false, false, false, false, true}, Case{"offline", "2027-01-02", false, false, true}}) {
     const std::string name = c.name, state_before = read(state);
-    if (c.off) std::ofstream(dir + "/wd/launcher-settings.json") << "{\"format\": 1, \"send_update_counts\": 0}\n";
+    if (c.off) std::ofstream(dir + "/wd/launcher-settings.json") << "{\"format\": 1, \"send_update_counts\": 0" << (c.slip ? ",}\n" : "}\n");
     else fs::remove(dir + "/wd/launcher-settings.json", ec);
+    if (c.no_date) fs::create_directories(state + ".part/x", ec);
+    else fs::remove_all(state + ".part", ec);
     std::vector<std::pair<std::string, std::string>> env{
         {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_URL", "file://" + dir + "/catalog.json"},
         {"MW3_UPDATE_API", "file://" + dir + "/api/launcher.json"}, {"MW3_LAUNCHER_FRAMES", "120"}, {"MW3_LAUNCHER_FRAMES_HOLD", "checks"},
@@ -5433,7 +5687,9 @@ TEST(sdl_program_launcher_sends_its_report) {
     } else if (name == "own") {
       EXPECT(got.size() == 2 && asked_for("start", "&d=0&w=0&m=0&g=btx.0.1.0.000&own=1") && asked_for("play", "&d=0&w=0&m=0&g=btx.0.1.0.000&own=1"));
       for (const std::string& u : ua) EXPECT(u.rfind("MW3-Rebuild-launcher/", 0) == 0 && u.size() > 4 && u.compare(u.size() - 4, 4, " own") == 0);
-    } else if (name == "off") {
+    } else if (name == "no_date") {
+      EXPECT(got.size() == 2 && asked_for("start", "&d=0&w=0&m=0&g=btx.0.1.0.000") && asked_for("play", "&d=0&w=0&m=0&g=btx.0.1.0.000") && read(state) == state_before);
+    } else if (c.off) {
       EXPECT(got.empty() && has(log, "report: the start's not sent (send_update_counts is off)") && has(log, "report: btx's play not sent (send_update_counts is off)"));
       EXPECT(read(state) == state_before);
     } else {
@@ -7712,8 +7968,162 @@ TEST(launcher_settings_clamp_and_fall_back) {
   for (const std::string& s : l) std::printf("  %s\n", s.c_str());
   EXPECT(l.size() == 3 && said(l, "frames_without_vsync 30 (default 60)") && st::get(st::kFramesWithoutVsync) == 30);
   EXPECT(st::load(d + "/none", "").empty() && st::get(st::kFramesWithoutVsync) == 60);
+  // BT-176: a player's file whose choice can't be read sends no usage counts; the other settings fall back as before. A
+  // byte-order mark alone is not such a file. The shipped file's "on" does not win over it.
+  const std::string mine = d + "/mine/" + st::kFileName;
+  for (const auto& [name, text, on] : std::vector<std::tuple<const char*, std::string, bool>>{
+           {"a comma too many", R"({"send_update_counts": 0,})", false}, {"a comment", "{// mine\n\"send_update_counts\": 0}", false},
+           {"in quotes", R"({"send_update_counts": "0"})", false}, {"UTF-16", std::string("\xff\xfe{\0}\0", 6), false}, {"empty", "", false},
+           {"over 1 MB", "{\"send_update_counts\": 0, \"_\": \"" + std::string(1 << 20, 'x') + "\"}", false},
+           {"a mark, off", "\xef\xbb\xbf{\"send_update_counts\": 0, \"vsync\": 0}", false}, {"a mark, on", "\xef\xbb\xbf{\"send_update_counts\": 1, \"vsync\": 0}", true},
+           {"not named", R"({"vsync": 0})", true}}) {
+    std::ofstream(mine, std::ios::binary | std::ios::trunc) << text;
+    l = st::load(d + "/shipped", d + "/mine");
+    std::printf("  %s: counts %s\n", name, st::on(st::kSendUpdateCounts) ? "sent" : "off");
+    EXPECT(st::on(st::kSendUpdateCounts) == on && (text.find("vsync") == std::string::npos || st::get(st::kVsync) == 0));
+  }
+#if !defined(_WIN32)
+  std::filesystem::permissions(mine, std::filesystem::perms::none);  // there, but not to be opened
+  l = st::load(d + "/shipped", d + "/mine");
+  EXPECT(!st::on(st::kSendUpdateCounts) && said(l, "could not be opened, no usage counts sent"));
+  std::filesystem::permissions(mine, std::filesystem::perms::owner_all);
+#endif
   st::reset();
 }
+
+#if !defined(_WIN32)
+// BT-176: mw3.cfg is written beside itself and moved over: a write that fails part way (here a file-size limit, as a full
+// disk) leaves every line it had. A link stays a link; a read-only or unreadable file is left alone; its mode is kept.
+TEST(launcher_config_survives_a_failed_write) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path d = fs::path(MW3_TEST_TMP) / "launcher_cfg", cfg = d / "mw3.cfg";
+  fs::remove_all(d, ec), fs::create_directories(d / "real", ec);
+  const auto read = [](const fs::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  };
+  std::string text = "install=/Games/MechWarrior 3\r\nvolume=80\r\n";
+  for (int i = 0; i < 2000; ++i) text += "line" + std::to_string(i) + "=some value\r\n";
+  std::ofstream(cfg, std::ios::binary) << text;
+  fs::permissions(cfg, fs::perms::owner_read | fs::perms::owner_write);
+  std::fflush(stdout);
+  const pid_t kid = fork();  // the limit is the process's
+  if (kid == 0) {
+    std::signal(SIGXFSZ, SIG_IGN);
+    const rlimit small{16384, 16384};
+    const bool limited = setrlimit(RLIMIT_FSIZE, &small) == 0;
+    _exit(!limited ? 3 : sdlfe::own::save_config_value(d.string(), "volume", "10") ? 2 : 0);
+  }
+  int status = -1;
+  EXPECT(waitpid(kid, &status, 0) == kid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+  std::printf("  after a write stopped at 16 KB: %zu bytes of %zu\n", read(cfg).size(), text.size());
+  EXPECT(read(cfg) == text && !fs::exists(d / "mw3.cfg.part", ec));
+  // With room: the key first, the rest as it was, nothing left beside it, only its owner's still.
+  EXPECT(sdlfe::own::save_config_value(d.string(), "volume", "10") && read(cfg).rfind("volume=10\r\ninstall=/Games/MechWarrior 3\r\nline0=", 0) == 0);
+  EXPECT(!fs::exists(d / "mw3.cfg.part", ec) && fs::status(cfg).permissions() == (fs::perms::owner_read | fs::perms::owner_write));
+  // A link: the file it names written, the link kept.
+  fs::rename(cfg, d / "real" / "mine.cfg", ec), fs::create_symlink(d / "real" / "mine.cfg", cfg, ec);
+  EXPECT(sdlfe::own::save_config_value(d.string(), "volume", "20") && fs::is_symlink(cfg) && read(d / "real" / "mine.cfg").rfind("volume=20\r\n", 0) == 0);
+  // Read-only, then not to be read: as they were.
+  for (const fs::perms p : {fs::perms::owner_read, fs::perms::owner_write}) {
+    const std::string was = read(d / "real" / "mine.cfg");
+    fs::permissions(d / "real" / "mine.cfg", p);
+    EXPECT(!sdlfe::own::save_config_value(d.string(), "volume", "30"));
+    fs::permissions(d / "real" / "mine.cfg", fs::perms::owner_read | fs::perms::owner_write);
+    EXPECT(read(d / "real" / "mine.cfg") == was);
+  }
+  if (!check::failures) fs::remove_all(d, ec);
+}
+
+// BT-176: every game of the live catalog, not only the family's first ones: a check's file for this computer (the
+// DOWNLOAD's size, UPDATE ALL's percent) and its Setup's uninstall key. In a child: the catalog in use is the process's.
+TEST(games_past_the_first_ones_have_their_sizes_and_setups) {
+  namespace u = upgrades::update;
+  std::fflush(stdout);
+  const pid_t kid = fork();
+  if (kid == 0) {
+    check::failures = 0;
+    std::ifstream f(std::string(MW3_TEST_FIXTURES) + "/../../catalog/games.json", std::ios::binary);
+    const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    u::Catalog live;
+    std::vector<std::string> ignored;
+    std::string why;
+    EXPECT(u::read_fetched_catalog(text, "unknown", &live, &ignored, &why) && u::replace_catalog(u::merged_catalog(u::builtin_catalog(), live)));
+    std::vector<u::CatalogHome> homes = u::active_homes();
+    for (u::CatalogHome& h : homes) h.downloads = "https://a.example.invalid/{repo}/{tag}/{name}";  // the live one names none yet
+    int with = 0;
+    for (int i = 0; i < u::game_count(); ++i) {
+      const u::Game g = u::game_at(i);
+      const u::CatalogGame& e = u::catalog_game(g);
+      if (e.state != u::CatalogGame::kReleased || e.latest.tag.empty()) continue;
+      ++with;
+      u::GameCheck c;
+      c.platform = u::Platform::kWindows, c.release = u::latest_release(e.latest, homes, e.repo);
+      const u::Asset* a = c.asset();
+      const std::string setup = sdlfe::games::setup_id(g);
+      std::printf("  %s: %s, %lld bytes; Setup %s\n", e.key.c_str(), a ? a->name.c_str() : "none", a ? static_cast<long long>(a->size) : 0LL, setup.c_str());
+      EXPECT(a && a->size > 0 && a == u::game_asset(g, c.release, c.platform) && setup[0] == '{' && setup.size() > 5 && setup.rfind("}_is1") == setup.size() - 5);
+    }
+    u::Game g{};
+    EXPECT(with >= 7 && u::game_of_key("mcg", &g) && std::string(sdlfe::games::setup_id(g)) == "{1E7506F5-407B-4D1C-BB84-5DD7E52AB2EB}_is1");
+    EXPECT(u::game_of_key("chr", &g) && std::string(sdlfe::games::setup_id(g)) == "{332207BE-F98B-4055-A1AF-5DCD78F47FEB}_is1");
+    std::fflush(stdout);
+    _exit(check::failures ? 1 : 0);
+  }
+  int status = -1;
+  EXPECT(waitpid(kid, &status, 0) == kid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
+// BT-176: a signed catalog at the built-in's own revision (the built-in is the live one less its newest releases): its
+// newest releases in use at a start from the cache, and once when it is fetched while open. Each in a fresh copy of this
+// program (MW3_SAME_REVISION: the case): a start takes a catalog only before any game is looked up, as other tests do.
+TEST(sdl_catalog_of_the_built_ins_revision_gives_its_newest_releases) {
+  namespace fs = std::filesystem;
+  namespace u = upgrades::update;
+  namespace c = sdlfe::catalog;
+  std::error_code ec;
+  const fs::path d = fs::path(MW3_TEST_TMP) / "catalog_same";
+  fs::remove_all(d, ec), fs::create_directories(d, ec);
+  const char* which = std::getenv("MW3_SAME_REVISION");
+  for (const bool open : {false, true}) {
+    const std::string name = open ? "open" : "start";
+    if (which && which == name) {
+      const std::string dir = (d / name).string(), sum(64, 'a');
+      fs::create_directories(dir + "/wd", ec);
+      const u::Catalog& builtin = u::builtin_catalog();
+      const u::CatalogGame& mw3 = builtin.games.front();
+      EXPECT(mw3.key == "mw3" && mw3.latest.tag.empty());
+      std::ofstream(dir + "/cat.json")
+          << "{\"catalog\": 1, \"revision\": " << builtin.revision << ", \"families\": [{\"key\": \"mw3\", \"name\": \"MechWarrior 3\", \"order\": 1}], \"games\": [{\"key\": "
+             "\"mw3\", \"family\": \"mw3\", \"order\": 1, \"state\": \"released\", \"name\": \"MechWarrior 3\", \"title\": \"M\", \"heading\": \"M\", \"button\": \"M\", "
+             "\"description\": \"D\", \"repo\": \"" << mw3.repo << "\", \"tag_prefix\": \"" << mw3.tag_prefix << "\", \"program\": \"mw3\", \"assets\": {\"windows\": \"a-{tag}.zip\", "
+             "\"mac\": \"a-{tag}.zip\", \"linux\": \"a-{tag}.zip\"}, \"badge\": \"badge_mw3.png\", \"min_launcher\": \"1.5.2\", \"latest\": {\"tag\": \"v99.0.0\", \"notes\": \"N\", "
+             "\"files\": [{\"name\": \"a-v99.0.0.zip\", \"size\": 5, \"sha256\": \"" << sum << "\"}]}}]}";
+      sign_fixture(dir + "/cat.json", {1});
+      write_sources(dir + "/sources.json", {"file://" + dir + "/cat.json"}, {1});
+      setenv("MW3_SOURCES_FILE", (dir + "/sources.json").c_str(), 1);
+      if (open) setenv("MW3_CATALOG_START", "none", 1);
+      const c::Here h{dir + "/wd", "unknown", "", [](const std::string&) { return std::string(); }};
+      c::at_start(h, true);
+      const auto latest = [] { return u::catalog_game(u::game_at(0)).latest.tag; };
+      if (open) {
+        EXPECT(latest().empty() && c::fetch(h, true) && c::apply_newer(h));
+      }
+      std::printf("  %s: revision %d in use, MechWarrior 3's newest %s\n", open ? "fetched while open" : "at a start", c::in_use_revision(), latest().c_str());
+      EXPECT(latest() == "v99.0.0" && c::in_use_revision() == builtin.revision);
+      EXPECT(!c::apply_newer(h));  // once: nothing newer in the cache
+    }
+    if (which) continue;
+    const std::string log = (d / (name + ".log")).string();
+    EXPECT(std::system(("MW3_SAME_REVISION=" + name + " MW3_TEST=sdl_catalog_of_the_built_ins_revision_gives_its_newest_releases '" + sdlfe::games::self_path() +
+                        "' > '" + log + "' 2>&1").c_str()) == 0);
+    std::ifstream f(log);
+    for (std::string l; std::getline(f, l);) std::printf("  | %s\n", l.c_str());
+  }
+  if (!check::failures) fs::remove_all(d, ec);
+}
+#endif
 
 // BT-152: a value set from the launcher is in use at once and written to the player's file: a new file holds the
 // version and that key; a player's file keeps its other keys, notes, unknown keys and order, true/false stays so; a
@@ -7755,6 +8165,13 @@ TEST(launcher_settings_save_keeps_the_players_file) {
   EXPECT(st::save(st::kSendUpdateCounts, 0, d, &l) && read(file + ".bad") == R"({"vsync": 0,)");
   EXPECT(read(file) == "{\n  \"version\": 1,\n  \"send_update_counts\": 0\n}\n");
   EXPECT(l.size() == 2 && l[0].find("does not read: kept as launcher-settings.json.bad") != std::string::npos);
+  // BT-176: another setting saved over a file that does not read: its unread choice stays "send nothing" in the new one.
+  std::ofstream(file, std::ios::binary | std::ios::trunc) << R"({"send_update_counts": 0,})";
+  st::load("", d), l.clear();
+  EXPECT(st::save(st::kAutoUpdateGames, 0, d, &l));
+  EXPECT(read(file) == "{\n  \"version\": 1,\n  \"send_update_counts\": 0,\n  \"update_games_automatically\": 0\n}\n");
+  st::load("", d);
+  EXPECT(!st::on(st::kSendUpdateCounts) && !st::on(st::kAutoUpdateGames));
   // No data folder: in use, not saved.
   l.clear();
   EXPECT(!st::save(st::kSendUpdateCounts, 1, "", &l) && st::get(st::kSendUpdateCounts) == 1 && l.size() == 1);

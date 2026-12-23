@@ -181,7 +181,10 @@ defaults are today's values.
 The rules: out of range, the nearest end, with a line; a whole-number key
 given a fraction is rounded, with a line; a wrong type, the default, with a
 line; an unknown key, ignored, with a line (so a typo shows); a file that does
-not read, nothing in it used, with one line; a `"version"` newer than 1, its
+not read, nothing in it used, with one line, and no usage counts sent, as it may
+have turned them off (BT-176: `send_update_counts` is 0 then, and for a wrong type
+too, and stays 0 in the new file a change in the settings panel starts; a byte-order
+mark at the start is read past); a `"version"` newer than 1, its
 known keys read, with a line. `catalog_every_hours` takes 0 (off) or 4 to 168,
 so the servers are never asked more often than today. Section F has no key,
 and `launcher_settings_clamp_and_fall_back` checks that a file naming an
