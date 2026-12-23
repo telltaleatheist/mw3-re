@@ -333,11 +333,12 @@ TEST(game_folder_mends_what_an_older_launcher_left) {
         old_copy(L), moves_260(L, update, k), run(mend, m), run(mend, -1);
         bad += !good(L, false, "2.6.0's, stopped at " + std::to_string(k) + ", its mend at " + std::to_string(m)), ++states;
       }
-      // The mend held up at a change: nothing lost, and the one after it finishes.
-      for (int m = 0; m < mends && bad < 3; ++m) {
-        old_copy(L), moves_260(L, update, k), run(mend, -1, m, 1 << 30), run(mend, -1);
-        bad += !good(L, false, "2.6.0's, stopped at " + std::to_string(k) + ", its mend held at " + std::to_string(m)), ++states;
-      }
+      // The mend held up at one change (a file in use), or from it on: nothing lost, and the one after it finishes.
+      for (const bool alone : {true, false})
+        for (int m = 0; m < mends && bad < 3; ++m) {
+          old_copy(L), moves_260(L, update, k), run(mend, -1, m, alone ? m : 1 << 30), run(mend, -1);
+          bad += !good(L, false, "2.6.0's, stopped at " + std::to_string(k) + ", its mend held at " + std::to_string(m) + (alone ? " alone" : "")), ++states;
+        }
     }
   }
   EXPECT(bad == 0);
@@ -348,6 +349,23 @@ TEST(game_folder_mends_what_an_older_launcher_left) {
   fs::rename(L / ".rebuild-old/rebuild-game.txt", L / "rebuild-game.txt"), fs::rename(L / ".rebuild-old/lib", L / "lib");
   mend();
   EXPECT(good(L, false, "2.6.0's undo stopped part way"));
+  // Its mend of an update whose list was in and its record not: L emptied, then the old copy's entries back, the record
+  // first and the rest in the disk's order (here by name, and backward), stopped after each.
+  for (const bool backward : {false, true})
+    for (size_t back = 0, n = 1; back <= n; ++back) {
+      old_copy(L);
+      const int in = moves_260(L, true, -1);
+      old_copy(L), moves_260(L, true, in - 1);
+      const fs::path aside = L / ".rebuild-old";
+      for (const fs::path& e : entries_260(L, {}, true)) fs::remove_all(L / e, ec);
+      std::vector<fs::path> names = entries_260(aside, {}, true);
+      if (backward) std::reverse(names.begin() + 1, names.end());
+      n = names.size();
+      for (size_t i = 0; i < back; ++i) fs::rename(aside / names[i], L / names[i]);
+      mend();
+      bad += !good(L, false, "2.6.0's mend stopped after " + std::to_string(back) + (backward ? ", backward" : "")), ++states;
+    }
+  EXPECT(bad == 0);
   // Its update finished, the old copy still to go: under both its names, with its list and without.
   for (const char* name : {".rebuild-old", ".rebuild-gone"}) {
     old_copy(L);

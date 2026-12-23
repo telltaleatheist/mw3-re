@@ -3264,7 +3264,7 @@ Tests: `tests/launcher/test_folder_swaps.cpp` stops an update and an uninstall
 before every change they make on disk (`disk_step`), then their mend before
 every change of its own, and fails each change alone and with all after it.
 `game_folder_mends_what_an_older_launcher_left` lays out what 2.6.0 left at
-each of its moves. `sdl_program_launcher_uninstall_stops_a_background_update`.
+each of its moves and of its own mend, and holds ours up at each change. `sdl_program_launcher_uninstall_stops_a_background_update`.
 
 **No leftovers of the launcher's own:** at every start the downloaded update
 an hour old in the temp folder's `MW3-Rebuild-update` is removed, and so is
