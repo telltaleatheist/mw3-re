@@ -3283,12 +3283,18 @@ went with the folder at every update and uninstall. The rules now
   is already putting in itself is waited for, as it goes on without the
   launcher. A finished download is put in place only while the game is still
   installed.
+- *A running game* started outside the launcher (one it started has its
+  UNINSTALL grayed) is not uninstalled: "Game X is running. Close it and try
+  again" (BT-175). Windows lets a running program be moved, so the game went
+  from under it. An UPDATE goes in under one; what it still holds is
+  cleared at a later start.
 
 Tests: `tests/launcher/test_folder_swaps.cpp` stops an update and an uninstall
 before every change they make on disk (`disk_step`), then their mend before
 every change of its own, and fails each change alone and with all after it.
 `game_folder_mends_what_an_older_launcher_left` lays out what 2.6.0 left at
-each of its moves and of its own mend, and holds ours up at each change. `sdl_program_launcher_uninstall_stops_a_background_update`.
+each of its moves and of its own mend, and holds ours up at each change. `sdl_program_launcher_uninstall_stops_a_background_update`,
+`launcher_uninstall_refused_while_the_game_runs`.
 
 **No leftovers of the launcher's own:** at every start the downloaded update
 an hour old in the temp folder's `MW3-Rebuild-update` is removed, and so is

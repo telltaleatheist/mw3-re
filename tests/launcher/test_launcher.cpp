@@ -9338,4 +9338,32 @@ TEST(launcher_update_all_waits_for_a_background_update) {
     if (!check::failures) fs::remove_all(dir, ec);
   }
 }
+
+// UNINSTALL on a game started outside the launcher and still running (our stub: a script runs as the shell): refused,
+// nothing changed; closed, it goes. (One the launcher started has its UNINSTALL grayed.)
+TEST(launcher_uninstall_refused_while_the_game_runs) {
+  namespace fs = std::filesystem;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_un_running", prog = dir + "/games/Game X/btx";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  GameX x(dir, "file://" + dir, true);
+  fs::remove(prog, ec), fs::copy_file(MW3_VERSION_STUB, prog, ec);
+  fs::permissions(prog, fs::perms::owner_all, ec);
+  char a1[] = "--sleep", a2[] = "120";
+  char* argv[] = {const_cast<char*>(prog.c_str()), a1, a2, nullptr};
+  pid_t outside = -1;
+  EXPECT(posix_spawn(&outside, prog.c_str(), nullptr, nullptr, argv, environ) == 0);
+  const std::string before = text_of(prog);
+  x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X SETTINGS"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "UNINSTALL|UNINSTALL"});
+  const std::string refused = x.end(x.start());
+  EXPECT(has(refused, "Nothing was removed: Game X is running. Close it and try again.") && !has(refused, "was uninstalled"));
+  EXPECT(!before.empty() && text_of(prog) == before && has(text_of(dir + "/games/Game X/rebuild-game.txt"), "tag=btx-v0.1.0"));
+  ::kill(outside, SIGTERM);
+  int st = 0;
+  EXPECT(waited(outside, &st));
+  const std::string gone = x.end(x.start());
+  for (const std::string& log : {refused, gone}) lines_with(log, {"pressed ", "Nothing was", "was uninstalled"});
+  EXPECT(has(gone, "Game X was uninstalled.") && !fs::exists(prog, ec));
+  if (!check::failures) fs::remove_all(dir, ec);
+}
 #endif
