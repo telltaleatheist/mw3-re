@@ -40,6 +40,7 @@ def releases(first=(2, 3, 0)):
 def catalogs(work, key):
     """The two signed catalogs and the sources file naming them."""
     text = (ROOT / 'catalog' / 'games.json').read_text()
+    text = re.sub(r'^  "report": .*\n', '', text, count=1, flags=re.M)  # the plain one has none (in the catalog since revision 25)
     text = re.sub(r'https://[^/"\s]+', 'https://example.invalid', text)  # nothing an old launcher could fetch
     text = re.sub(r'"revision": \d+', f'"revision": {REVISION}', text, count=1)
     with_report = text.replace('  "counts": ', '  "report": "https://example.invalid/launcher/report",\n  "counts": ', 1)
