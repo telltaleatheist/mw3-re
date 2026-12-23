@@ -180,8 +180,8 @@ void every_step(const fs::path& L, const char* name, const std::function<void()>
       old_copy(L);
       run(what, -1, k, alone ? k : 1 << 30);
       const std::string at = std::string(name) + (alone ? ": failing at " : ": failing from ") + std::to_string(k);
-      if (alone) {  // what failed is undone at once: whole before any mend, but for leftovers that could not go
-        const bool now = (whole_old(L) || whole_new(L) || (gone_ok && removed(L))) || !no_working_folders(L);
+      if (alone) {  // what failed is undone at once: whole before any mend
+        const bool now = whole_old(L) || whole_new(L) || (gone_ok && removed(L));
         if (!now) show((at + ", before the mend").c_str(), L), ++bad;
       }
       run(mend, -1);
