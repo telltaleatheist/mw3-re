@@ -2083,10 +2083,10 @@ program files are replaced.
    on from what it already loaded; its next start is the new version. Checked on 2026-11-30: on the Mac in the test
    (the old copy's aside removed), and on Windows by hand with MW3 1.8.x running (every entry of its folder, the
    running mw3.exe, its loaded DLLs and assets/ included, could be moved aside and back while it ran). On Windows the
-   running program can't be deleted, so part of the old copy's `.rebuild-gone` can stay behind. Since 2.4.0 a removed
-   copy (and an aside) goes entry by entry with its staging mark last (`remove_marked`), so what stays keeps the mark
-   and `mend_folder` finishes it at the next start, install or uninstall; one an older launcher left without its mark
-   goes by its name in a folder marked as the game's, never in another. Test:
+   running program can't be deleted, so part of the old copy's `.rebuild-gone` can stay behind. A removed copy goes
+   file by file with its list, record and staging mark last (`drop_copy`; before 2.6.1 entry by entry), so what stays
+   keeps the mark and `mend_folder` finishes it at the next start, install or uninstall; one an older launcher left
+   without its mark goes by its name in a folder marked as the game's, never in another. Test:
    `sdl_games_mend_finishes_a_removal_stopped_part_way` (a folder that refuses its deletes stands in for the running
    program).
    The log: "update all: <name> <to>" per row at the box, "pressed UPDATE ALL (N)", "update all: <name> <to>: at
@@ -3194,7 +3194,8 @@ there (`install/`, `music/`, `video/`). INSTALL TO shows the chosen folder
 and why it was chosen. Every swap is renames inside L
 (`.rebuild-part`, `.rebuild-old`, `.rebuild-gone`), the launcher's record
 going in last and out first, so a stop part way is mended at the next start
-(`mend`): the new copy whole if its record is in, else the old one back.
+(`mend`): the new copy whole if its record is in, else the old one back
+(The player's files, below).
 
 **Older copies move in at their next UPDATE** ("remove the old one,
 transfer old saves over"): 2.x's `games/<key>` and INSTALL TO's
@@ -3204,7 +3205,7 @@ the older copy only when L's program answers `--status` for the game with
 its files ready and the older one carries the launcher's record. Its data
 comes first: `install/`, `music/`, `video/`, and anything its
 `rebuild-files.sha256` doesn't list (without one, anything the new copy
-lacks). Each is copied into L as `<name>.part`, checked file by file
+lacks). Each is copied into L as `.rebuild-copy-<name>`, checked file by file
 (SHA-256) and renamed in. Never only moved. If L holds that name already
 and differs, the older copy stays whole and the log says so. The game's
 `install=` follows before the older copy goes. A move a stop left is
@@ -3219,6 +3220,51 @@ copy (checked the same way), and UNINSTALL leaves it. UNINSTALL takes the
 record, the program and the list. A player's `install/`, `music/` or `video/`
 stays, in L and in an older `games/<key>` alike, and a bare L goes with its
 marks.
+
+**The player's files (2.6.1, BT-174).** 2.6.0 and older lost files a player
+kept in a game's folder three ways: the mend of a stopped update or uninstall
+deleted every entry in L before it put the old ones back; an UNINSTALL that
+could not move a file left its moves as they were, which the next start took
+for that; and a file inside one of the game's own folders (`lib/mine.txt`)
+went with the folder at every update and uninstall. The rules now
+(`sdl_games.cpp`):
+
+- *Only what a list names is deleted* (`Owned`): the copy's own
+  `rebuild-files.sha256`, the launcher's record, list and marks, a link to
+  something inside the copy (lists leave links out), `.DS_Store`, and what a
+  signed Mac app's own seal names (a game that updated itself there leaves
+  the launcher's list behind). Everything else is the player's.
+- *What is not the program's goes back where it was* (`drop_copy`,
+  `give_back`), or, when the new copy has that name, when it was inside an
+  app, or when no list tells whose it is, into L's `kept files`. It is logged
+  ("is not the program's: kept at").
+- *No list, or one that can't be read:* a copy from before 2.3.0. UNINSTALL
+  takes the program and the record, an update what the new copy's list names.
+  The rest stays, logged.
+- *A move that fails* undoes the ones before it, the record last. If one of
+  those is held too, everything stays put and the next start goes on. Until
+  then no install or uninstall runs over it ("... that stopped part way in L
+  can't be put right yet: close the game and try again").
+- *The mend* (`put_back`) takes the new copy's files out again by its list,
+  back into `.rebuild-part` (one of them is a file the list names that the
+  part no longer has), then puts the old copy's back, the record last.
+  Something else in an old file's place goes to `kept files`. It deletes
+  nothing until the game is whole, and a folder 2.6.0 or older left half done
+  mends the same way.
+- An older launcher's `games/<key>` is updated and removed by the same code,
+  inside that folder. A `.<key>.old` left beside it is renamed back when
+  `<key>` has gone and it is whole (`mend_place`).
+- *A background update:* UNINSTALL, and INSTALL FROM A FILE, stop it and wait
+  for it to end before they touch the folder (`stop_bg_game`); one the game
+  is already putting in itself is waited for, as it goes on without the
+  launcher. A finished download is put in place only while the game is still
+  installed.
+
+Tests: `tests/launcher/test_folder_swaps.cpp` stops an update and an uninstall
+before every change they make on disk (`disk_step`), then their mend before
+every change of its own, and fails each change alone and with all after it.
+`game_folder_mends_what_an_older_launcher_left` lays out what 2.6.0 left at
+each of its moves. `sdl_program_launcher_uninstall_stops_a_background_update`.
 
 **No leftovers of the launcher's own:** at every start the downloaded update
 an hour old in the temp folder's `MW3-Rebuild-update` is removed, and so is

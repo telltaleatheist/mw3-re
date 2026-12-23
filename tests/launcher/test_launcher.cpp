@@ -5170,6 +5170,144 @@ TEST(sdl_program_launcher_updates_games_in_the_background) {
   if (!check::failures) fs::remove_all(base, ec);
 }
 
+// BT-174: a game whose update is downloading in the background (a stand-in server holds the second half back until the
+// game has gone). "uninstalled": its page's UNINSTALL pressed: the download stops first and nothing comes back.
+// "removed": its record gone by another hand: the finished download is put nowhere. "itself": the game is putting the
+// update in, its helper (as on Windows) at it for 3 seconds more: waited for, then removed. The player's files stay.
+TEST(sdl_program_launcher_uninstall_stops_a_background_update) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string base = std::string(MW3_TEST_TMP) + "/launcher_bg_uninstall";
+  fs::remove_all(base, ec);
+  auto read = [](const std::string& f) {
+    std::ifstream in(f, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  };
+  const auto pipe_was = std::signal(SIGPIPE, SIG_IGN);
+  for (const char* name : {"uninstalled", "removed", "itself"}) {
+    const std::string c = name, dir = base + "/" + c, L = dir + "/games/Game X";
+    for (const char* d : {"/api", "/games/Game X/lib", "/wd/music", "/tmp", "/rel"}) fs::create_directories(dir + d, ec);
+    std::ofstream(dir + "/wd/music/track02.wav") << "x";
+    std::ofstream(dir + "/games/rebuild-games.txt") << "# the launcher's games folder\n";
+    for (const char* repo : {"mech3-re", "mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re", "revenge-re", "mechcommander-re", "launcher"})
+      std::ofstream(dir + "/api/" + repo + ".json") << "[]";
+    const auto program = [&](const std::string& v) {
+      return "#!/bin/sh\nR='" + dir + "'\nif [ \"$1\" = --update ]; then : > \"$R/helper\"; : > \"$R/half\"\n( sleep 3; mkdir -p '" + L + "'; echo back > '" + L + "/btx'; printf 'game=btx\\ntag=btx-v0.2.0\\nfrom=github\\n' > '" + L + "/rebuild-game.txt'; rm -f \"$R/helper\" ) >/dev/null 2>&1 &\n"
+             "echo '{\"done\": true, \"ok\": true, \"pending\": \"folder\", \"helper\": \"" + dir + "/helper\"}'; exit 0; fi\n"
+             "echo '{\"kit\": 1, \"game\": \"btx\", \"version\": \"" + v + "\", \"files\": {\"state\": \"ready\", \"where\": \"" + dir +
+             "\"}, \"first_run\": {\"pending\": []}, \"needs\": []" + (c == "itself" ? ", \"update\": 2" : "") + "}'\nexit 0\n";
+    };
+    std::ofstream(L + "/btx") << program("0.1.0");
+    std::ofstream(L + "/lib/a.so") << "a";
+    fs::permissions(L + "/btx", fs::perms::owner_all);
+    std::string why;
+    EXPECT(rekit::write_manifest(L, {}, nullptr, &why));
+    std::ofstream(L + "/" + rekit::kGameFolderMark) << "game=btx\n";
+    std::ofstream(L + "/rebuild-game.txt") << "game=btx\ntag=btx-v0.1.0\nfrom=github\n";
+    std::ofstream(L + "/notes.txt") << "my notes";
+    std::ofstream(L + "/lib/mine.txt") << "mine";
+    const std::string zip = dir + "/rel/btx-v0.2.0-test.zip", sh = program("0.2.0");
+    {
+      archive* z = archive_write_new();
+      archive_write_set_format_zip(z);
+      archive_write_open_filename(z, zip.c_str());
+      std::string noise(400000, '\0');
+      for (size_t i = 0; i < noise.size(); ++i) noise[i] = static_cast<char>((i * 7919 + i / 251) & 0xff);
+      for (const auto& [n, bytes] : std::vector<std::pair<std::string, std::string>>{{"btx", sh}, {"data.bin", noise}}) {
+        archive_entry* e = archive_entry_new();
+        archive_entry_set_pathname(e, n.c_str());
+        archive_entry_set_size(e, static_cast<la_int64_t>(bytes.size()));
+        archive_entry_set_filetype(e, AE_IFREG);
+        archive_entry_set_perm(e, 0755);
+        archive_write_header(z, e);
+        archive_write_data(z, bytes.data(), bytes.size());
+        archive_entry_free(e);
+      }
+      archive_write_close(z);
+      archive_write_free(z);
+    }
+    const std::string zbytes = read(zip);
+    const int srv = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET, a.sin_addr.s_addr = htonl(INADDR_LOOPBACK), a.sin_port = 0;
+    EXPECT(srv >= 0 && bind(srv, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0 && listen(srv, 4) == 0);
+    socklen_t al = sizeof a;
+    getsockname(srv, reinterpret_cast<sockaddr*>(&a), &al);
+    std::atomic<bool> half{false}, go{c == "itself"};
+    std::thread server([&] {
+      for (;;) {
+        const int k = accept(srv, nullptr, nullptr);
+        if (k < 0) return;
+        std::string req;
+        char buf[2048];
+        while (req.find("\r\n\r\n") == std::string::npos) {
+          const ssize_t got = recv(k, buf, sizeof buf, 0);
+          if (got <= 0) break;
+          req.append(buf, static_cast<size_t>(got));
+        }
+        const std::string out = "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(zbytes.size()) + "\r\nConnection: close\r\n\r\n" + zbytes;
+        const size_t first = out.size() / 2;
+        for (size_t at = 0; at < out.size();) {
+          if (at == first) {
+            half = true;
+            for (int i = 0; i < 1200 && !go; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+          }
+          const ssize_t sent = send(k, out.data() + at, (at < first ? first : out.size()) - at, 0);
+          if (sent <= 0) break;
+          at += static_cast<size_t>(sent);
+        }
+        close(k);
+      }
+    });
+    std::ofstream(dir + "/rel/SHA256SUMS") << rekit::sha256_hex(reinterpret_cast<const uint8_t*>(zbytes.data()), zbytes.size()) << "  btx-v0.2.0-test.zip\n";
+    std::ofstream(dir + "/api/btx-re.json")
+        << "[{\"tag_name\": \"btx-v0.2.0\", \"draft\": false, \"prerelease\": false, \"body\": \"x\", \"assets\": [{\"name\": \"btx-v0.2.0-test.zip\", "
+        << "\"size\": " << zbytes.size() << ", \"browser_download_url\": \"http://127.0.0.1:" << ntohs(a.sin_port) << "/btx-v0.2.0-test.zip\"}, {\"name\": \"SHA256SUMS\", \"size\": 10, "
+        << "\"browser_download_url\": \"file://" << dir << "/rel/SHA256SUMS\"}]}]";
+    std::ofstream(dir + "/catalog.json")
+        << "{\"catalog\": 1, \"revision\": 99, \"families\": [{\"key\": \"bt\", \"name\": \"BattleTech\", \"order\": 4}], \"games\": [{\"key\": \"btx\", "
+        << "\"family\": \"bt\", \"order\": 7, \"state\": \"released\", \"name\": \"Game X\", \"title\": \"GAME X\", \"heading\": \"H\", \"button\": \"GAME X\", "
+        << "\"description\": \"A line.\", \"repo\": \"btx-re\", \"tag_prefix\": \"btx-v\", \"program\": \"btx\", \"assets\": {\"windows\": \"{tag}-test.zip\", "
+        << "\"mac\": \"{tag}-test.zip\", \"linux\": \"{tag}-test.zip\"}, \"badge\": \"badge_mw3.png\", \"min_launcher\": \"1.5.2\"}]}";
+    std::vector<std::pair<std::string, std::string>> env{
+        {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_URL", "file://" + dir + "/catalog.json"},
+        {"MW3_UPDATE_API", "file://" + dir + "/api/launcher.json"}, {"MW3_LAUNCHER_FRAMES", "300"}, {"MW3_LAUNCHER_FRAMES_HOLD", "checks,background"},
+        {"MW3_GAMES_AUTO_UPDATE", "1"}, {"MW3_DOWNLOAD_LOCAL_HTTP", "1"}, {"MW3_NO_IMPORT", "1"}, {"TMPDIR", dir + "/tmp"}, {"MW3_PM_BIN", ""},
+        {"MW3_MW1_BIN", ""}, {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""}};
+    if (c != "removed")
+      env.insert(env.end(), {{"MW3_LAUNCHER_PRESS", "GAME X SETTINGS"}, {"MW3_LAUNCHER_PRESS_WHEN", dir + "/half"}, {"MW3_LAUNCHER_PRESS_THEN", "UNINSTALL|UNINSTALL"}});
+    const char* tmp_was = std::getenv("TMPDIR");
+    const std::string tmp_keep = tmp_was ? tmp_was : "";
+    for (const auto& [kk, v] : env) setenv(kk.c_str(), v.c_str(), 1);
+    const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--window", "640x480", "--nosound", "--hidden"}, dir + "/launcher.log");
+    for (const auto& [kk, v] : env) unsetenv(kk.c_str());
+    if (tmp_was) setenv("TMPDIR", tmp_keep.c_str(), 1);
+    for (int i = 0; i < 600 && !half; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    EXPECT(half);
+    if (c != "itself") std::ofstream(dir + "/half") << "x";  // UNINSTALL is pressed now ("itself": its --update says when)
+    if (c == "removed") fs::remove(L + "/rebuild-game.txt", ec);
+    for (int i = 0; i < 400 && fs::exists(L + "/rebuild-game.txt", ec); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    go = true;  // the rest of the download comes
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    shutdown(srv, SHUT_RDWR), close(srv);
+    server.join();
+    for (int i = 0; i < 200 && fs::exists(dir + "/helper", ec); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    const std::string log = read(dir + "/launcher.log");
+    std::printf("background update, %s:\n", name);
+    for (const char* what : {"games: btx: ", "was uninstalled", "is updated to"})
+      for (size_t at = 0; (at = log.find(what, at)) != std::string::npos; ++at) std::printf("    %s\n", log.substr(at, log.find('\n', at) - at).c_str());
+    EXPECT(has(log, "btx: btx-v0.2.0 downloads in the background") && !has(log, "0.2.0 is installed") && !has(log, "is updated to"));
+    if (c != "removed") EXPECT(has(log, "btx: its background update stopped") && !fs::exists(L + "/btx", ec) && !fs::exists(L + "/lib/a.so", ec));
+    else EXPECT(has(log, "background update: the game has gone, so nothing was put in place") && has(read(L + "/btx"), "0.1.0"));
+    EXPECT(!fs::exists(L + "/rebuild-game.txt", ec) && !fs::exists(L + "/data.bin", ec) && !fs::exists(L + "/.rebuild-part", ec));
+    EXPECT(read(L + "/notes.txt") == "my notes" && read(L + "/lib/mine.txt") == "mine");
+  }
+  std::signal(SIGPIPE, pipe_was);
+  if (!check::failures) fs::remove_all(base, ec);
+}
+
 // BT-100 (docs/launcher.md, The report), with BT-143's mark: a stand-in report server (MW3_REPORT_TO), one installed
 // game, its PLAY pressed. "first": the start's report and the play's, every flag 1; the dates kept. "again", the same
 // UTC day: all 0. "new_year", 2027-01-01 after 2026-12-31: d and m, not w (the same ISO week). "own": REKIT_OWN_TRAFFIC=1
@@ -6716,7 +6854,7 @@ TEST(sdl_program_launcher_moves_its_copies_into_the_game_folder) {
     } else if (n == "swap") {  // L's own copy mid-swap: its record and program aside, a new entry half in
       put(L / "rebuild-game-folder.txt", "game=btech\n");
       put(L / ".rebuild-old" / ".rebuild-staging", ""), copy_at(L / ".rebuild-old", "btech-v0.1.0", old_sh);
-      put(L / "half-new.txt", "new"), put(L / "music" / "rip.ogg", "rip");
+      put(L / "half-new.txt", "new"), put(L / "music" / "rip.ogg", "rip");  // no list names it: not known to be ours (BT-174)
     } else {
       copy_at(old, "btech-v0.1.0", old_sh);
       put(old / "install" / "mw3-install.txt", "ours\n"), put(old / "install" / "zbd" / "data.bin", std::string(4000, 'z'));
@@ -6818,7 +6956,7 @@ TEST(sdl_program_launcher_moves_its_copies_into_the_game_folder) {
       EXPECT(none_of_ours(L) && fs::exists(L / "rebuild-files.sha256", ec));
     } else if (n == "swap") {
       EXPECT(read(L / "rebuild-game.txt") == "game=btech\ntag=btech-v0.1.0\nfrom=github\n" && read(L / "btech") == old_sh);
-      EXPECT(!fs::exists(L / "half-new.txt", ec) && read(L / "music" / "rip.ogg") == "rip" && none_of_ours(L) && has(log, "stopped swap"));
+      EXPECT(read(L / "half-new.txt") == "new" && read(L / "music" / "rip.ogg") == "rip" && none_of_ours(L) && has(log, "stopped swap"));
     }
   }
   if (!check::failures) fs::remove_all(base, ec);
@@ -6849,7 +6987,10 @@ TEST(sdl_games_mend_finishes_a_removal_stopped_part_way) {
     std::ofstream(f, std::ios::binary) << "x";
   };
   const fs::path gone = L / ".rebuild-gone", held = gone / "held";
-  put(gone / ".rebuild-staging"), put(gone / "mw3"), put(gone / "lib" / "a.so"), put(held / "SDL3.dll");
+  put(gone / "mw3"), put(gone / "lib" / "a.so"), put(held / "SDL3.dll");
+  std::string why;
+  EXPECT(rekit::write_manifest(gone.string(), {}, nullptr, &why));  // its files' names: only those are deleted (BT-174)
+  put(gone / ".rebuild-staging");
   fs::permissions(held, fs::perms::owner_read | fs::perms::owner_exec, ec);  // its file can't be deleted
   sdlfe::games::mend(L.string(), upgrades::update::game_at(sdlfe::kMw3At));
   const bool part = fs::exists(gone / ".rebuild-staging") && fs::exists(held / "SDL3.dll") && !fs::exists(gone / "mw3") && !fs::exists(gone / "lib");
@@ -6859,10 +7000,10 @@ TEST(sdl_games_mend_finishes_a_removal_stopped_part_way) {
   sdlfe::games::mend(L.string(), upgrades::update::game_at(sdlfe::kMw3At));
   EXPECT(!fs::exists(gone) && fs::exists(L));
   // An older launcher's leftover, its mark taken first: by its name, in the game's marked folder only.
-  put(gone / "mw3.exe"), put(U / ".rebuild-gone" / "mw3.exe");
+  put(gone / "mw3"), put(U / ".rebuild-gone" / "mw3");
   sdlfe::games::mend(L.string(), upgrades::update::game_at(sdlfe::kMw3At));
   sdlfe::games::mend(U.string(), upgrades::update::game_at(sdlfe::kMw3At));
-  EXPECT(!fs::exists(gone) && fs::exists(U / ".rebuild-gone" / "mw3.exe"));
+  EXPECT(!fs::exists(gone) && fs::exists(U / ".rebuild-gone" / "mw3"));
   if (!check::failures) fs::remove_all(base, ec);
 }
 #endif
@@ -6899,10 +7040,13 @@ TEST(sdl_games_uninstall_keeps_the_players_files) {
   EXPECT(sdlfe::games::uninstall(bare.string(), upgrades::update::game_at(sdlfe::kMw3At), &error) && !fs::exists(bare, ec));
   // An older launcher's games/mw3: a rip in its music/ keeps it; without one, it all goes.
   const fs::path games = base / "games", kept = base / "games2";
-  copy_in(games / "mw3"), put(games / "mw3" / "music" / "track03.ogg", "rip");
+  copy_in(games / "mw3");
+  EXPECT(rekit::write_manifest((games / "mw3").string(), {{"rebuild-game.txt", ""}}, nullptr, &why));
+  put(games / "mw3" / "music" / "track03.ogg", "rip");
   EXPECT(sdlfe::games::uninstall(games.string(), upgrades::update::game_at(sdlfe::kMw3At), &error));
   EXPECT(fs::exists(games / "mw3" / "music" / "track03.ogg", ec) && !fs::exists(games / "mw3" / "mw3", ec) && !fs::exists(games / "mw3" / "rebuild-game.txt", ec));
   copy_in(kept / "mw3");
+  EXPECT(rekit::write_manifest((kept / "mw3").string(), {{"rebuild-game.txt", ""}}, nullptr, &why));
   EXPECT(sdlfe::games::uninstall(kept.string(), upgrades::update::game_at(sdlfe::kMw3At), &error) && !fs::exists(kept / "mw3", ec));
   // Each of the three alone (the original game files the player gave, a rip, the converted movies): kept, in both layouts.
   for (const char* d : {"install", "music", "video"}) {
@@ -6940,9 +7084,20 @@ TEST(sdl_games_move_leaves_no_bare_games_folder) {
     put(L / "rebuild-game-folder.txt", "game=mw3\n"), put(L / "rebuild-game.txt", "game=mw3\ntag=v1.8.3\nfrom=github\n");
     put(L / "mw3", "#!/bin/sh\necho '{\"kit\": 1, \"game\": \"mech3\", \"version\": \"1.8.3\", \"files\": {\"state\": \"ready\", \"where\": \"/x\"}, \"first_run\": {\"pending\": []}, \"needs\": []}'\n");
     fs::permissions(L / "mw3", fs::perms::owner_all, ec);
+    // One of the player's in the older copy's own lib/ goes into L's; where L has another by that name, to "kept files" (BT-174).
+    put(old / "lib" / "a.so", "old a"), put(L / "lib" / "a.so", "new a"), put(L / "lib" / "taken.txt", "L's");
+    std::string why;
+    EXPECT(rekit::write_manifest(old.string(), {{"rebuild-game.txt", ""}, {"Mech3.exe", ""}}, nullptr, &why));
+    put(old / "lib" / "mine.txt", "mine"), put(old / "lib" / "taken.txt", "the older copy's");
     const sdlfe::games::Moved m = sdlfe::games::finish_move(L.string(), upgrades::update::game_at(sdlfe::kMw3At), old.string());
     std::printf("bare, %s: %s\n", other ? "other" : "bare", m.words.c_str());
     EXPECT(m.removed && !fs::exists(old, ec) && fs::exists(L / "install" / "Mech3.exe", ec));
+    auto text = [](const fs::path& f) {
+      std::ifstream in(f, std::ios::binary);
+      return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    };
+    EXPECT(text(L / "lib" / "mine.txt") == "mine" && text(L / "lib" / "a.so") == "new a" && text(L / "lib" / "taken.txt") == "L's" &&
+           text(L / "kept files" / "lib" / "taken.txt") == "the older copy's" && !fs::exists(games / ".mw3.old", ec));
     EXPECT(other ? fs::exists(games / "someone.txt", ec) && fs::exists(games / "rebuild-games.txt", ec) : !fs::exists(games, ec));
   }
   if (!check::failures) fs::remove_all(base, ec);

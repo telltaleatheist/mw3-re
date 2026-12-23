@@ -134,6 +134,7 @@ add_executable(launchertests
   tests/test_update.cpp
   tests/test_log_start.cpp
   tests/launcher/test_launcher.cpp
+  tests/launcher/test_folder_swaps.cpp
   $<TARGET_OBJECTS:mw3launcher_family>)
 if(NOT (UNIX AND NOT APPLE))
   target_sources(launchertests PRIVATE ${REKIT_LAUNCHER_DIR}/src/frontend/sdl/font_search.cpp)
