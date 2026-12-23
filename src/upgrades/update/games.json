@@ -1,6 +1,6 @@
 {
   "catalog": 1,
-  "revision": 22,
+  "revision": 24,
   "homes": [
     {"key": "gh", "releases": "https://api.github.com/repos/telltaleatheist/{repo}/releases?per_page={count}", "order": 1},
     {"key": "om", "releases": "https://git.owenmorgan.com/api/v1/repos/telltaleatheist/{repo}/releases?limit=40", "order": 2}
@@ -122,7 +122,7 @@
       ]
     },
     {
-      "key": "mcg", "downloads": false, "family": "mechcommander", "section": "MECHCOMMANDER", "series": "MECHCOMMANDER", "order": 0, "state": "released",
+      "key": "mcg", "downloads": true, "family": "mechcommander", "section": "MECHCOMMANDER", "series": "MECHCOMMANDER", "order": 0, "state": "released",
       "name": "MechCommander Gold Rebuild", "title": "MECHCOMMANDER GOLD: REVERSE ENGINEERED", "heading": "MECHCOMMANDER GOLD",
       "button": "MECHCOMMANDER GOLD ORIGINAL",
       "description": "Command a company of BattleMechs in real-time battles to free Port Arthur from the Clans, plus the Desperate Measures campaign.",
@@ -132,7 +132,23 @@
       "files": {"windows": "MCG-Rebuild-v{version}-win64.zip", "mac": "MCG-Rebuild-v{version}-mac.dmg", "linux": "MCG-Rebuild-v{version}-x86_64.AppImage"},
       "badge": "badge_mcg.png", "badge_sha256": "b22bbebac432383399b4f2cb4d7d7160578d9900186d79147375e77aeee62b97",
       "cover": "cover_mcg.png", "cover_sha256": "187cf9fbbb43f88dc3afdab07ef7c4e6e735c9e1a813ab73a8615ca74c049e52", "banner": "banner_mcg.png", "banner_sha256": "671fce03c08e8ee1591f5ccc7ecec15be9e8a2753f24d07f592f988ba150dfae",
-      "screenshots": [{"file": "shot_mcg_menu.png", "sha256": "08f77ae75d000c08076371abbf4db93ed4a594699a3f06a86fd1e884c2bb1c63"}, {"file": "shot_mcg_mission.png", "sha256": "2e0f3189fcd90b65e0c652126c6f63979f21b472ffc8748252056f166ec57cbc"}], "needs": [], "min_launcher": "2.3.0"
+      "screenshots": [{"file": "shot_mcg_menu.png", "sha256": "08f77ae75d000c08076371abbf4db93ed4a594699a3f06a86fd1e884c2bb1c63"}, {"file": "shot_mcg_mission.png", "sha256": "2e0f3189fcd90b65e0c652126c6f63979f21b472ffc8748252056f166ec57cbc"}], "needs": [], "min_launcher": "2.3.0",
+      "original": [
+        {
+          "url": "https://reverse-engineered.com/launcher/originals/mcg-compact-1.tar.xz",
+          "sha256": "c7ca53d55832ee3e963296470aa13eaea66cdb3355ecb62cec02095502e1586b",
+          "size": 508451296,
+          "name": "mcg-compact-1.tar.xz",
+          "note": "reverse-engineered.com (a compact copy)"
+        },
+        {
+          "url": "https://archive.org/download/MCGold/MCGold.rar",
+          "sha256": "36bdc80abe1cfd14849db98397d4e33be359759ba71ca03f8e80f6c627882ff6",
+          "size": 569148929,
+          "name": "MCGold.rar",
+          "note": "the Internet Archive"
+        }
+      ]
     }
   ]
 }
