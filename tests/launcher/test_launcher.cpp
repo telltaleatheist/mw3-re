@@ -958,9 +958,9 @@ TEST(sdl_program_launcher_page_lists_its_game_files) {
       {"chi_moved", "chi", {{"chi", "ready"}}, false, false, "chi\treverse-engineered.com\t/elsewhere",
        {I + " | linked | Linked: /Games/Originals/chi | LOCATE DOWNLOAD (dim)"}, "",
        "THE CRESCENT HAWK'S INCEPTION | Version 1.3.1, up to date. | Linked: {D}/games/chi | LOCATE UNINSTALL"},
-      {"mcg_nothing", "mcg", {}, false, false, "", {"MECHCOMMANDER GOLD | missing | Missing. Locate your own copy after it installs. | LOCATE (dim)"}, "lit",
+      {"mcg_nothing", "mcg", {}, false, false, "", {"MECHCOMMANDER GOLD | linked | Downloaded with the game. | LOCATE (dim) DOWNLOAD (dim)"}, "lit",
        "MECHCOMMANDER GOLD: REVERSE ENGINEERED | Not installed. Version 1.0.0 is on GitHub. |  | LOCATE DOWNLOAD"},
-      {"mcg_missing", "mcg", {{"mcg", "missing"}}, false, false, "", {"MECHCOMMANDER GOLD | missing | Missing. Locate your own copy. | LOCATE"}, "",
+      {"mcg_missing", "mcg", {{"mcg", "missing"}}, false, false, "", {"MECHCOMMANDER GOLD | missing | Missing. Not downloaded yet. | LOCATE DOWNLOAD"}, "",
        "MECHCOMMANDER GOLD: REVERSE ENGINEERED | Version 1.0.0, up to date. | Linked: {D}/games/mcg | LOCATE UNINSTALL"},
       {"mw3_missing", "mw3", {{"mw3", "missing"}}, false, false, "", {M + " | missing | Missing. Locate your own copy. | LOCATE"}, "",
        "MECHWARRIOR 3 | Version 1.12.0, up to date. | Linked: {D}/games/mw3 | LOCATE UNINSTALL"},
@@ -1052,8 +1052,8 @@ TEST(sdl_program_launcher_page_lists_its_game_files) {
     int status = 0;
     EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
     const std::string log = read(d + "/run.log");
-    const size_t found = log.find("screen find: "), back = log.find("game files: MECHCOMMANDER GOLD | linked | Linked: /Games/Originals/mcg | LOCATE\n");
-    const size_t missing = log.find("game files: MECHCOMMANDER GOLD | missing | Missing. Locate your own copy. | LOCATE\n");
+    const size_t found = log.find("screen find: "), back = log.find("game files: MECHCOMMANDER GOLD | linked | Linked: /Games/Originals/mcg | LOCATE DOWNLOAD (dim)\n");
+    const size_t missing = log.find("game files: MECHCOMMANDER GOLD | missing | Missing. Not downloaded yet. | LOCATE DOWNLOAD\n");
     if (back == std::string::npos)
       for (const char* what : {"pressed ", "screen ", "game files: ", "picker", "kit ", "status"})
         for (size_t a = 0; (a = log.find(what, a)) != std::string::npos; ++a) std::printf("    %s\n", log.substr(a, log.find('\n', a) - a).c_str());
@@ -8882,7 +8882,6 @@ TEST(launcher_controllers_page_maps_an_unknown_joystick) {
   EXPECT(has(saved, "[gamepad_mapping]") && has(saved, "a:b0") && has(saved, "b:b1") && has(saved, "dpup:h0.1") && has(saved, "start:b7"));
   EXPECT(has(saved, "a = [\"east\"]") && has(saved, "hotkey = [\"back\"]"));
 }
-#endif
 
 // CONFIGURE on a kit game's page (BT-133): there only when its status says `configure` (launcher_controllers_page_sets_a_pad_up:
 // none without it), before CONTROLLERS; pressed, the game started with --setup --configure and watched as a run, its
@@ -8908,6 +8907,7 @@ TEST(launcher_configure_starts_the_games_settings) {
   const std::string asked2((std::istreambuf_iterator<char>(in2)), std::istreambuf_iterator<char>());
   EXPECT(g.exited && has(g.log, "configure: CONFIGURE greyed: the game is running\n") && !has(asked2, "--configure"));
 }
+#endif
 
 // BT-175: the launcher's mouse, keys, pad, portable, notes and UPDATE ALL fixes.
 // A heading of # signs alone in release notes is a blank line (it ended the program: substr past the end), in the
@@ -9272,10 +9272,11 @@ TEST(launcher_pad_plugged_in_during_a_start_works) {
 
 // UPDATE ALL with a game whose update is already coming in the background: waited for, then done, and the launcher's own
 // goes after it (its download nowhere here). CANCEL ends the wait, not the background update. One that waits for the game to
-// be closed (started outside the launcher) is skipped; one that fails is tried again as the game's own UPDATE.
+// be closed (started outside the launcher) is skipped; one that fails is tried again as the game's own UPDATE. "closed": it
+// waited for the game (the launcher's own run), which has closed since, and goes in now (the game's --update, held): waited for.
 TEST(launcher_update_all_waits_for_a_background_update) {
   namespace fs = std::filesystem;
-  for (const char* name : {"done", "cancel", "open", "fails"}) {
+  for (const char* name : {"done", "cancel", "open", "closed", "fails"}) {
     const std::string c = name, dir = std::string(MW3_TEST_TMP) + "/launcher_all_bg_" + c;
     std::error_code ec;
     fs::remove_all(dir, ec);
@@ -9292,11 +9293,29 @@ TEST(launcher_update_all_waits_for_a_background_update) {
       char* argv[] = {const_cast<char*>(prog.c_str()), a1, a2, nullptr};
       EXPECT(posix_spawn(&outside, prog.c_str(), nullptr, nullptr, argv, environ) == 0);
     }
+    if (c == "closed") {
+      std::ofstream(dir + "/games/Game X/btx")
+          << "#!/bin/sh\nR='" << dir << "'\ncase \"$1\" in\n--status) echo '{\"kit\": 1, \"game\": \"btx\", \"version\": \"'$(cat \"$R/ver\" 2>/dev/null || echo 0.1.0)'\", "
+             "\"files\": {\"state\": \"ready\", \"where\": \"" << dir << "\"}, \"first_run\": {\"pending\": []}, \"needs\": [], \"update\": 2}';;\n"
+             "--update) : > \"$R/updating\"; while [ ! -f \"$R/finish\" ]; do sleep 0.1; done; echo 0.2.0 > \"$R/ver\"\n"
+             "  printf 'game=btx\\ntag=btx-v0.2.0\\nfrom=github\\n' > \"$R/games/Game X/rebuild-game.txt\"; echo '{\"done\": true, \"ok\": true, \"version\": \"0.2.0\"}';;\n"
+             "*) while [ ! -f \"$R/stop\" ]; do sleep 0.1; done;;\nesac\nexit 0\n";
+      x.env.push_back({"MW3_LAUNCHER_FRAMES_HOLD", "checks,running,background"}), x.env.push_back({"MW3_LAUNCHER_PRESS_WHEN", dir + "/updating"});
+      x.env.push_back({"MW3_LAUNCHER_VPAD", "wait:" + dir + "/listed,down,down,south,south,x"});  // its cover, its button; x: a few frames on
+    }
     const pid_t pid = x.start();
+    if (c == "closed") {
+      EXPECT(log_has(x.log, "btx-v0.2.0 downloads in the background", 30));
+      x.put("listed");
+      EXPECT(log_has(x.log, "pad step x", 30));  // running, and the background update knows it
+      web.go = true;
+      EXPECT(log_has(x.log, "btx: its update waits for the game to be closed", 30));
+      x.put("stop");
+    }
     EXPECT(log_has(x.log, "update all: Game X 0.2.0: updating in the background: waited for", 30));
     if (c == "cancel") EXPECT(log_has(x.log, "update all: ended: ", 30));
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    web.go = true;
+    web.go = true, x.put("finish");
     if (outside > 0) {
       EXPECT(log_has(x.log, "update all: ended: ", 30));
       ::kill(outside, SIGTERM);
@@ -9305,17 +9324,17 @@ TEST(launcher_update_all_waits_for_a_background_update) {
     }
     const std::string log = x.end(pid);
     std::printf("  %s:\n", name);
-    lines_with(log, {"pressed ", "in the background", "background update:", "update all:"});
+    lines_with(log, {"pressed ", "in the background", "background update:", "to be closed", "update all:"});
     const size_t at = log.find("update all: ended: ");
     const std::string ended = at == std::string::npos ? std::string() : log.substr(at + 19, log.find('\n', at) - at - 19);
     EXPECT(!has(log, "it could not start"));
-    if (c == "done") EXPECT(ended.rfind("Game X 0.2.0: done; BattleTech launcher 98.1.0: failed: ", 0) == 0 && has(log, "BattleTech launcher 98.1.0: at work"));
+    if (c == "done" || c == "closed") EXPECT(ended.rfind("Game X 0.2.0: done; BattleTech launcher 98.1.0: failed: ", 0) == 0 && has(log, "BattleTech launcher 98.1.0: at work"));
     if (c == "cancel") EXPECT(ended == "Game X 0.2.0: skipped: canceled; BattleTech launcher 98.1.0: skipped: canceled");
     if (c == "open") EXPECT(ended.rfind("Game X 0.2.0: skipped: it updates once it's closed; BattleTech launcher 98.1.0: failed: ", 0) == 0);
     if (c == "fails")
       EXPECT(has(log, "update all: Game X 0.2.0: at work") && ended.rfind("Game X 0.2.0: failed: ", 0) == 0 && has(ended, "98.1.0: not yet: it restarts"));
     else
-      EXPECT(has(log, "background update: Game X 0.2.0 is installed.") && has(text_of(dir + "/games/Game X/rebuild-game.txt"), "tag=btx-v0.2.0"));
+      EXPECT(has(log, c == "closed" ? "background update: Game X is updated to 0.2.0." : "background update: Game X 0.2.0 is installed.") && has(text_of(dir + "/games/Game X/rebuild-game.txt"), "tag=btx-v0.2.0"));
     if (!check::failures) fs::remove_all(dir, ec);
   }
 }

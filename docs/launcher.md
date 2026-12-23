@@ -2298,7 +2298,7 @@ Windows; nothing that needs an entitlement). A game whose copy still has to move
 button (the move is the UPDATE's). An UPDATE pressed while that game updates in the background says so. UPDATE ALL waits
 for it ("updating in the background"), then goes on, the launcher's own update last (until BT-175 the row said "failed:
 it could not start" and held that back). CANCEL ends the wait, not the background update. One that only waits for its
-game to be closed is skipped, and one that fails is tried again as the game's own UPDATE
+game to be closed is skipped (once it has closed, waited for again), and one that fails is tried again as the game's own UPDATE
 (`launcher_update_all_waits_for_a_background_update`). A game on the
 kit's second update contract gets `--to <version>` after it closes, as its UPDATE does; `--from <file>` (the
 launcher's checked download handed over) is for the per-game pass.
