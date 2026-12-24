@@ -22,8 +22,8 @@ kAt = kButtons + "[%d]"
 def lit(window):
     """The focused button is plainly lit: its colors differ from what it has at rest."""
     return window.eval("""(async () => { const b = document.activeElement, look = () => { const c = getComputedStyle(b); return [c.backgroundColor, c.borderColor, c.outlineColor, c.outlineStyle].join() + getComputedStyle(b, "::after").opacity; };
-      const on = look(), root = document.documentElement; root.classList.remove("steered"); await new Promise(d => setTimeout(d, 200));
-      const off = look(); root.classList.add("steered"); return on !== off; })()""")
+      const on = look(); b.blur(); await new Promise(d => setTimeout(d, 200));
+      const off = look(); b.focus(); return on !== off; })()""")
 
 
 def go_to(window, k, press):
