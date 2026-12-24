@@ -2264,8 +2264,9 @@ A newer launcher, or a newer release of an installed game, downloads in the back
 PLAY and everything else stay live. Nothing is replaced while it runs.
 
 **The launcher.** At the start's update check, a newer release is staged (its download checked against the signed
-SHA256SUMS as an UPDATE is), then its program is asked `--version` (10 s at most; it must answer the release's
-version, and the answer writes nothing: no data folder, no log). The stage note `launcher-staged.txt` in the data
+SHA256SUMS as an UPDATE is), then its program is asked `--version` (60 s at most, on the download's thread, ended at
+once by a quit; 10 s until BT-199, which a slow Mac could pass while macOS reads a whole new app before its first
+start; it must answer the release's version, and the answer writes nothing: no data folder, no log). The stage note `launcher-staged.txt` in the data
 folder keeps the tag, the way, the staged copy, the copy it replaces and the program's SHA-256. At the next start,
 before the window opens, the program's sum is checked again and the stage put in place:
 
@@ -2289,6 +2290,24 @@ before the window opens, the program's sum is checked again and the stage put in
 A stage is thrown away, the copy untouched, when its program no longer matches its sum, the release is no longer
 newer than the copy (updated by hand since), the setting is off, or it was staged for another copy.
 
+**One that failed is not downloaded again at every start (BT-199).** A release that arrived whole and could not be
+staged or put in place (no answer to `--version`, a sum that changed, a swap the system refused, a Setup that left the
+old version) is noted in `launcher-update-failed.txt` in the data folder: its tag, the copy it was for, how often and
+when. The same release is tried again by itself after 1, 2, 4, then every 7 days; a newer one at once. A failed
+download, or a quit meanwhile, doesn't count. UPDATE is never held back.
+
+**The restart (Mac, Linux; BT-199).** The new program takes over the process (`execv`). Launchers 2.5.4 and 2.6.0 leave
+it their own log's pipe as stdout and stderr, whose reader ends there, so its first line ended it (SIGPIPE): the
+launcher closed after its own update and opened at the next click. So every launcher looks at both before its first
+line (`live_output`, run_log.h) and puts `/dev/null` where one leads nowhere, which cures the update from those versions
+too; and the restart gives back the console's own handles, writes the log to its last line and passes on no open file.
+SIGPIPE's own setting is never changed, as the programs the launcher starts would inherit it.
+
+**The clean-up at a start** (`clear_update_leftovers`: downloads over an hour old, the Mac's and Linux's `.old` and
+`.new`, a portable copy's files set aside and its `.launcher-update`) comes after a stage is put in place. Until BT-199
+it came before, so a portable copy threw its own update away at each start and downloaded it again; only UPDATE worked.
+A portable copy's update cut short goes on at the next start, and each file it sets aside is listed first.
+
 **The Setup waits for the launcher (Windows).** Every launcher from 2.5.4 holds the mutex `Local\<launcher
 AppId>-running` while it runs. A silent Setup a launcher started (at its exit, `/AFTEREXIT`; its UPDATE, `/RELAUNCH`;
 or a 2.3.0 launcher's, from the update folder) waits in `PrepareToInstall`, before Restart Manager looks at the files
@@ -2296,7 +2315,7 @@ in use, until no launcher of that AppId holds it, checking every 100 ms. Without
 the launcher was still closing; Restart Manager then found it, could not close it, and with `/SUPPRESSMSGBOXES`
 answered its box with Abort and rolled the install back (seen in case 21 for all users). After 60 s it stops waiting
 and Restart Manager's own check goes on: if a launcher still runs then, that check aborts and rolls back, the copy
-keeps its version, and the next start tries the update again. Any launcher of the AppId counts, a portable copy too
+keeps its version, and the update is tried again a day later (above). Any launcher of the AppId counts, a portable copy too
 (it only delays the Setup). Launchers before 2.5.4 hold no mutex, so their Setups don't wait, as before.
 
 **A known edge:** a start in the last moment of the Setup, after it has passed its `[Run]` step, still leaves its
@@ -2319,7 +2338,7 @@ launcher's checked download handed over) is for the per-game pass.
 (docs/launcher-config.md).
 
 Checks: `sdl_update_stages_and_puts_in_place_at_start` (Mac, Linux), `sdl_update_stages_a_portable_copy_and_puts_it_in_place_at_start`
-(Windows), `sdl_program_launcher_version_writes_nothing`, `sdl_update_finds_a_program_running`,
+(Windows), `sdl_program_launcher_lives_without_its_output` and `sdl_program_launcher_restart_hands_over_its_output` (Mac, Linux), `sdl_program_launcher_version_writes_nothing`, `sdl_update_finds_a_program_running`,
 `sdl_program_launcher_updates_games_in_the_background` (closed, running, off), and `setup_cases.ps1` case 22 (the
 Setup at exit, a start while it runs, no copy in %TEMP%, the all-users install left alone; the breaks: a Setup built
 `/DNoReopen` opens nothing, one built `/DNoLauncherWait` meets a running launcher and rolls back where the real one

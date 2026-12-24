@@ -11,6 +11,7 @@
 #include <tuple>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -4951,6 +4952,7 @@ TEST(sdl_update_stages_a_portable_copy_and_puts_it_in_place_at_start) {
     release("97.0.0");
     EXPECT(!stage(&words) && words.find("did not answer --version with 98.1.0") != std::string::npos && !fs::exists(note) && !fs::exists(staged));
     std::printf("  another version: %s\n", words.c_str());
+    EXPECT(!stage(&words) && words.find("failed before: tried again in 1 day") != std::string::npos && fs::remove(wd / sdlfe::kStageFailed, ec));
     release("98.1.0");
   }
   {  // staged inside the copy, then put in place at the start
@@ -4971,6 +4973,7 @@ TEST(sdl_update_stages_a_portable_copy_and_puts_it_in_place_at_start) {
     EXPECT(stage(&words) && fs::exists(note));
     put(staged / "mw3launcher.exe", "tampered");
     EXPECT(!apply() && !fs::exists(note) && !fs::exists(staged) && text(copy / "mw3launcher.exe") == "old launcher");
+    EXPECT(fs::remove(wd / sdlfe::kStageFailed, ec));  // remembered; not for what follows
   }
   {  // the setting off: thrown away at the start
     EXPECT(stage(&words) && fs::exists(note));
@@ -4978,6 +4981,22 @@ TEST(sdl_update_stages_a_portable_copy_and_puts_it_in_place_at_start) {
     EXPECT(!apply() && !fs::exists(note) && !fs::exists(staged) && text(copy / "mw3launcher.exe") == "old launcher");
     fs::remove(wd / "launcher-settings.json", ec);
     sdlfe::settings::reset();
+  }
+  {  // BT-199: the launcher's own start puts it in place (its clean-up came first, and took the stage away); one cut short
+     // before goes on, and the file it had set aside goes too
+    old_copy();
+    EXPECT(stage(&words) && fs::exists(note));
+    fs::rename(copy / "SDL3.dll", copy / "SDL3.dll.update-old", ec), fs::rename(staged / "SDL3.dll", copy / "SDL3.dll", ec);  // cut short here
+    put(copy / ".launcher-update-old.txt", "SDL3.dll.update-old\n");
+    setenv("SDL_VIDEO_DRIVER", "dummy", 1), setenv("SDL_AUDIO_DRIVER", "dummy", 1), setenv("MW3_LAUNCHER_FRAMES", "2", 1);
+    const std::string cmd = "\"\"" + std::string(MW3_LAUNCHER_BIN) + "\" --hidden --write-dir \"" + wd.string() + "\"\"";
+    EXPECT(std::system(cmd.c_str()) == 0);
+    EXPECT(text(copy / "mw3launcher.exe") == stub && text(copy / "SDL3.dll") == "new SDL3.dll" && !fs::exists(note) && !fs::exists(staged));
+    // The next start: the files set aside, and a folder an unpacking left with no stage's note, cleared as before.
+    put(staged / ".rebuild-staging", "x"), put(staged / "half.dll", "x");
+    EXPECT(std::system(cmd.c_str()) == 0 && !fs::exists(staged));
+    EXPECT(!fs::exists(copy / "SDL3.dll.update-old") && !fs::exists(copy / "mw3launcher.exe.update-old") && !fs::exists(copy / ".launcher-update-old.txt"));
+    for (const char* k : {"SDL_VIDEO_DRIVER", "SDL_AUDIO_DRIVER", "MW3_LAUNCHER_FRAMES"}) unsetenv(k);
   }
   for (const auto& [k, v] : env) unsetenv(k.c_str());
   if (tmp_was) setenv("TMP", tmp_keep.c_str(), 1);
@@ -5145,11 +5164,12 @@ TEST(sdl_update_stages_and_puts_in_place_at_start) {
   fs::create_directories(sys_tmp, ec);
   fs::create_directories(wd, ec);
   // A release v98.1.0 whose program answers --version with `says`.
-  const auto release = [&](const std::string& says) {
+  // `before`: shell lines first; `v`: the release's version.
+  const auto release = [&](const std::string& says, const std::string& before = "", const std::string& v = "98.1.0") {
     fs::remove_all(pkg, ec);
-    const std::string program = "#!/bin/sh\necho 'MechWarrior 3 Rebuild " + says + "'\n";
+    const std::string program = "#!/bin/sh\n" + before + "echo 'MechWarrior 3 Rebuild " + says + "'\n";
 #if defined(__APPLE__)
-    const std::string name = "MW3-Rebuild-98.1.0-mac.dmg";
+    const std::string name = "MW3-Rebuild-" + v + "-mac.dmg";
     const fs::path src = root / "dmg-src" / "MW3 Rebuild.app";
     fs::remove_all(root / "dmg-src", ec);
     put(src / "Contents" / "MacOS" / "mw3launcher", program, true);
@@ -5159,13 +5179,13 @@ TEST(sdl_update_stages_and_puts_in_place_at_start) {
     EXPECT(std::system(("/usr/bin/hdiutil create -quiet -fs HFS+ -volname 'MW3 Rebuild' -srcfolder '" + (root / "dmg-src").string() +
                         "' -format UDZO '" + (pkg / name).string() + "'").c_str()) == 0);
 #else
-    const std::string name = "MW3-Rebuild-98.1.0-x86_64.AppImage";
+    const std::string name = "MW3-Rebuild-" + v + "-x86_64.AppImage";
     put(pkg / name, program, true);
 #endif
     const std::string bytes = text(pkg / name);
     put(pkg / "SHA256SUMS", rekit::sha256_hex(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()) + "  " + name + "\n");
     sign_fixture((pkg / "SHA256SUMS").string(), {1});
-    put(root / "update.json", "[{\"tag_name\": \"v98.1.0\", \"draft\": false, \"prerelease\": false, \"body\": \"x\", \"assets\": [{\"name\": \"" + name +
+    put(root / "update.json", "[{\"tag_name\": \"v" + v + "\", \"draft\": false, \"prerelease\": false, \"body\": \"x\", \"assets\": [{\"name\": \"" + name +
                               "\", \"size\": " + std::to_string(bytes.size()) + ", \"browser_download_url\": \"file://" + (pkg / name).string() +
                               "\"}, {\"name\": \"SHA256SUMS\", \"browser_download_url\": \"file://" + (pkg / "SHA256SUMS").string() +
                               "\"}, {\"name\": \"SHA256SUMS.sig\", \"browser_download_url\": \"file://" + (pkg / "SHA256SUMS.sig").string() + "\"}]}]");
@@ -5216,6 +5236,40 @@ TEST(sdl_update_stages_and_puts_in_place_at_start) {
     std::printf("  another version: %s\n", words.c_str());
     EXPECT(!staged_it && words.find("did not answer --version with 98.1.0") != std::string::npos && !fs::exists(note) && !fs::exists(staged));
   }
+  {  // BT-199: remembered, and not downloaded again at every start (its files away: a download would say so); again after a
+     // while, longer each time; a newer release at once
+    const fs::path failed = wd / sdlfe::kStageFailed;
+    const auto days_ago = [&](int days) {  // the same note, its time moved back
+      const std::string n = text(failed);
+      const size_t at = n.find("at=");
+      EXPECT(at != std::string::npos);
+      put(failed, n.substr(0, at) + "at=" + std::to_string(static_cast<long long>(std::time(nullptr)) - days * 86400LL) + "\n");
+    };
+    fs::rename(pkg, root / "pkg-away", ec);
+    EXPECT(!stage(&words) && words.find("v98.1.0 failed before: tried again in 1 day ") != std::string::npos);
+    std::printf("  again: %s\n", words.c_str());
+    fs::rename(root / "pkg-away", pkg, ec);
+    days_ago(1);
+    EXPECT(!stage(&words) && words.find("did not answer --version") != std::string::npos);
+    EXPECT(!stage(&words) && words.find("tried again in 2 days") != std::string::npos);
+    release("98.2.0", "", "98.2.0");
+    EXPECT(stage(&words) && sdlfe::read_stage(wd.string(), &s) && s.tag == "v98.2.0" && !fs::exists(failed));
+    sdlfe::drop_stage(wd.string(), "the test's");
+  }
+  {  // BT-199: a new program that takes over 10 s to answer (macOS reads a whole new app before its first start)
+    release("98.1.0", "sleep 11\n");
+    EXPECT(stage(&words) && fs::exists(note));
+    std::printf("  slow to answer: %s\n", words.c_str());
+    sdlfe::drop_stage(wd.string(), "the test's");
+  }
+#if defined(__APPLE__)
+  {  // BT-199: a copying cut short before the program came: cleared by the next one
+    release("98.1.0");
+    put(staged / "Contents" / "Frameworks" / "half", "x");
+    EXPECT(stage(&words) && fs::exists(staged) && !fs::exists(staged / "Contents" / "Frameworks"));
+    sdlfe::drop_stage(wd.string(), "the test's");
+  }
+#endif
   {  // staged, then put in place at the start; the old copy aside until the new one's start clears it
     release("98.1.0");
     EXPECT(stage(&words) && sdlfe::read_stage(wd.string(), &s) && s.tag == "v98.1.0" && fs::exists(staged));
@@ -5247,6 +5301,7 @@ TEST(sdl_update_stages_and_puts_in_place_at_start) {
     const fs::path staged_program = fs::path(sdlfe::read_stage(wd.string(), &s) ? s.staged : "") / s.program;
     put(s.program.empty() ? fs::path(s.staged) : staged_program, "#!/bin/sh\necho tampered 98.1.0\n", true);
     EXPECT(!apply() && !fs::exists(note) && !fs::exists(staged) && text(program) == "#!/bin/sh\necho old\n");
+    EXPECT(fs::remove(wd / sdlfe::kStageFailed, ec));  // remembered; not for what follows
   }
   {  // the setting off: thrown away at the start
     EXPECT(stage(&words) && fs::exists(note));
@@ -5270,6 +5325,100 @@ TEST(sdl_update_stages_and_puts_in_place_at_start) {
   if (tmp_was) setenv("TMPDIR", tmp_keep.c_str(), 1);
   fs::remove_all(sys_tmp, ec);
   fs::remove_all(root, ec);
+}
+
+// BT-199: started with stdout and stderr on a pipe whose reader has gone (as 2.5.4's and 2.6.0's restart leaves them),
+// or closed, the launcher goes on, SIGPIPE at its default; with a reader its words come as before.
+TEST(sdl_program_launcher_lives_without_its_output) {
+  posix_spawnattr_t attr;
+  posix_spawnattr_init(&attr);
+  sigset_t pipe_only;
+  sigemptyset(&pipe_only), sigaddset(&pipe_only, SIGPIPE);
+  posix_spawnattr_setsigdefault(&attr, &pipe_only);
+  posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF);
+  const auto version = [&](int how, std::string* said) {  // 0: a reader, 1: its reader gone, 2: closed
+    int p[2];
+    EXPECT(pipe(p) == 0);
+    fcntl(p[0], F_SETFD, FD_CLOEXEC), fcntl(p[1], F_SETFD, FD_CLOEXEC);
+    if (how == 1) close(p[0]);
+    posix_spawn_file_actions_t io;
+    posix_spawn_file_actions_init(&io);
+    for (int fd : {1, 2}) how == 2 ? posix_spawn_file_actions_addclose(&io, fd) : posix_spawn_file_actions_adddup2(&io, p[1], fd);
+    std::string bin = MW3_LAUNCHER_BIN;
+    char a1[] = "--version";
+    char* argv[] = {bin.data(), a1, nullptr};
+    pid_t pid = -1;
+    EXPECT(posix_spawn(&pid, bin.c_str(), &io, &attr, argv, environ) == 0);
+    posix_spawn_file_actions_destroy(&io);
+    close(p[1]);
+    char buf[512];
+    for (ssize_t n; how != 1 && (n = read(p[0], buf, sizeof buf)) > 0;) said->append(buf, static_cast<size_t>(n));
+    if (how != 1) close(p[0]);
+    int st = 0;
+    waitpid(pid, &st, 0);
+    std::printf("  %s: %s %d\n", how == 0 ? "a reader" : how == 1 ? "its reader gone" : "closed", WIFSIGNALED(st) ? "signal" : "exit",
+                WIFSIGNALED(st) ? WTERMSIG(st) : WEXITSTATUS(st));
+    return WIFEXITED(st) && WEXITSTATUS(st) == 0;
+  };
+  std::string said, none;
+  EXPECT(version(0, &said) && !said.empty());
+  EXPECT(version(1, &none));
+  EXPECT(version(2, &none) && none.empty());
+  posix_spawnattr_destroy(&attr);
+}
+
+// BT-199, the launcher's own start (nothing stood in for but the version it takes itself for): a staged update put in
+// place and started in this process. The new copy's lines reach what the launcher was started with, the launcher's last
+// ones are in its log, and none of its files come along. One that can't be started: this launcher goes on, its log too.
+TEST(sdl_program_launcher_restart_hands_over_its_output) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path root = fs::path(MW3_TEST_TMP) / "restart_output", wd = root / "wd";
+#if defined(__APPLE__)
+  const fs::path target = root / "MW3 Rebuild.app", in_it = fs::path("Contents") / "MacOS" / "mw3launcher";
+  const char* const way = "mac-app";
+#else
+  const fs::path target = root / "MW3-Rebuild.AppImage", in_it;
+  const char* const way = "appimage";
+#endif
+  const auto text = [](const fs::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  };
+  for (const bool starts : {true, false}) {
+    fs::remove_all(root, ec);
+    fs::create_directories(wd, ec);
+    const std::string fresh = "#!/bin/sh\necho 'the new copy speaks'\necho 'and on stderr' >&2\necho yes >'" + (root / "alive").string() +
+                              "'\nif [ -d /proc/$$/fd ]; then ls -l /proc/$$/fd; else /usr/sbin/lsof -p $$; fi 2>/dev/null >'" + (root / "files").string() + "'\n";
+    const fs::path staged = target.string() + ".staged";
+    for (const auto& [at, words] : {std::pair<fs::path, std::string>{target, "#!/bin/sh\necho old\n"}, {staged, fresh}}) {
+      const fs::path program = in_it.empty() ? at : at / in_it;
+      fs::create_directories(program.parent_path(), ec);
+      std::ofstream(program, std::ios::binary) << words;
+      fs::permissions(program, starts || at == target ? fs::perms::owner_all : fs::perms::owner_read | fs::perms::owner_write, ec);
+    }
+    std::ofstream(wd / sdlfe::kStageNote) << "tag=v98.1.0\nway=" << way << "\nstaged=" << staged.string() << "\ntarget=" << target.string() << "\nprogram=" << in_it.string()
+                                          << "\nsha256=" << rekit::sha256_hex(reinterpret_cast<const uint8_t*>(fresh.data()), fresh.size()) << "\nstarted=0\n";
+    const std::string cmd = "cd '" + root.string() + "' && HOME='" + root.string() + "' XDG_DATA_HOME='" + root.string() + "/xdg' MW3_STAGE_AS_VERSION=98.0.0 MW3_UPDATE_TARGET='" +
+                            target.string() + "' MW3_LAUNCHER_FRAMES=2 SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy '" + MW3_LAUNCHER_BIN + "' --hidden --write-dir '" + wd.string() +
+                            "' >out.txt 2>err.txt";
+    const int code = std::system(cmd.c_str());
+    const std::string out = text(root / "out.txt"), err = text(root / "err.txt"), log = text(wd / "mw3launcher.log"), files = text(root / "files");
+    std::printf("  %s: code %d, the new copy ran: %s, our log came along: %s\n", starts ? "started" : "can't be started", code, fs::exists(root / "alive") ? "yes" : "no",
+                files.find("mw3launcher.log") != std::string::npos ? "yes" : "no");
+    EXPECT(code == 0 && log.find("v98.1.0 put in place in") != std::string::npos);
+    const size_t placed = out.find("v98.1.0 put in place in");
+    if (starts) {
+      const size_t spoke = out.find("the new copy speaks");
+      EXPECT(fs::exists(root / "alive") && placed != std::string::npos && spoke != std::string::npos && spoke > placed && err.find("and on stderr") != std::string::npos);
+      EXPECT(!files.empty() && files.find("mw3launcher.log") == std::string::npos);
+    } else {  // its lines after it too, in the log and on the console
+      const char* const said = "the new copy could not be started";
+      const size_t in_log = log.find(said), after = log.find('\n', in_log);
+      EXPECT(!fs::exists(root / "alive") && in_log != std::string::npos && after != std::string::npos && after + 1 < log.size() && out.find(said) != std::string::npos);
+    }
+  }
+  if (!check::failures) fs::remove_all(root, ec);
 }
 
 // BT-136: a program of this user's found running by its path (proc_pidpath, /proc), and no longer once it ends.
