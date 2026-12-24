@@ -1194,20 +1194,10 @@ the launcher runs the game's own new Setup over it (`game_setup.h`):
   No Setup's copy is updated in the background.
 - **A copy put there by hand** (unpacked, dragged) is still never written over.
   UPDATE says so before any download, and what to do instead.
-- **Not yet Inception Rebuild and Revenge Rebuild.** Their Setups up to 1.4.0 and
-  1.3.0 empty the game's `data` folder, a file the player put there with it, so
-  the games list doesn't name them and UPDATE refuses such a copy as one put
-  there by hand. Each game's line goes into the list (`catalog/games.json`, and
-  the built-in one with it) once its next release, whose Setup leaves that
-  folder's other files alone (BT-217), is out:
-
-  ```
-  "files": {"windows": "CHI-Rebuild-{tag}-win64.zip", "windows_setup": "Inception-Setup-v{version}.exe", "mac": "CHI-Rebuild-{tag}-mac.dmg", "linux": "CHI-Rebuild-{tag}-x86_64.AppImage"},
-  "files": {"windows": "CHR-Rebuild-{tag}-win64.zip", "windows_setup": "Revenge-Setup-v{version}.exe", "mac": "CHR-Rebuild-{tag}-mac.dmg", "linux": "CHR-Rebuild-{tag}-x86_64.AppImage"},
-  ```
-
-  MechWarrior 1 Rebuild's Setup up to 1.4.0 empties it too, and the list has
-  named it for longer: its fixed release has to be out before launcher 2.7.0.
+- **Inception Rebuild and Revenge Rebuild** since 2026-12-24 (games list revision 31), with Inception 1.4.1 and
+  Revenge 1.3.1. Their earlier Setups emptied the game's `data` folder, a file the player put there with it; these
+  leave the folder's other files alone (BT-217). MechWarrior 1 Rebuild's does since 1.4.1. The new release's Setup is
+  the one that runs, so a copy of an earlier version is updated safely too.
 
 `MW3_GAME_APP_IDS` ("pm=<AppId>;mw3=<AppId>") names stand-in AppIds for a check on
 Windows with twin Setups. FIX (bug), found with it: the search for copies
