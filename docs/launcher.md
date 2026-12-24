@@ -977,6 +977,12 @@ Checked (BT-97): `games_catalog_reads_the_latest_releases`,
 `whats_new_merges_the_catalogs_notes`, `games_catalog_old_launchers_take_every_entry` (a catalog with latest lines),
 `sdl_program_launcher_installs_from_the_catalogs_latest` (nothing asked, no `SHA256SUMS`, a wrong sum installing
 nothing), `sdl_program_launcher_whats_new_asks_the_lists_on_opening`, and `tools/package/test_catalog_latest.py`.
+Rehearsed with the real addresses (BT-206, 2026-12-23): the released 2.5.4, 2.6.0 and 2.6.1 on a catalog signed with a
+test key downloaded 2.6.2 from GitHub, and from the mirror with GitHub out of reach, and took it on Linux and as a
+portable Windows copy (2.5.4 and 2.6.0 by UPDATE; the background way there is their known fault, Updates on their own).
+On the Mac it was downloaded, checked and staged; macOS lets no program a terminal started change a notarized app, so
+putting it in place was shown with builds that aren't notarized. The Windows Setup way and 2.6.2 used a stand-in
+release served at the same addresses.
 
 Checked: `sources_read_shipped_and_built_in`,
 `games_catalog_sources_and_next_keys` (mw3tests),

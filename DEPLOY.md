@@ -232,6 +232,18 @@ publish. It is refused without all its files, or while no home in the catalog ha
 back at once:** `"offer": false` (or the file removed), and publish: launchers that have not put it in place stop.
 `catalog_latest.py --live` fails while a published catalog and the file differ.
 
+**The homes' "downloads" addresses** (BT-206) go in after the step to the next launcher (2.7.0) is live, as a catalog
+revision of their own. Launchers from 2.5.4 on then take their updates by the catalog alone. In `catalog/games.json`'s
+`"homes"`, each after its `"releases"`:
+
+    gh: "downloads": "https://github.com/telltaleatheist/{repo}/releases/download/{tag}/{name}"
+    om: "downloads": "https://git.owenmorgan.com/telltaleatheist/{repo}/releases/download/{tag}/{name}"
+
+Not in the built-in copy first: `check_catalog.py` refuses a package whose built-in homes differ from the live ones, and
+there they do nothing (the newest releases are read only from a fetched catalog). `check_catalog.py --write` brings
+them at the next launcher release. Both homes must hold every file of the releases the catalog names: the mirror has no
+launcher before 2.6.1.
+
 **The sources switch** (BT-63). A game's entry may carry `"downloads": true` or
 `false`. Off, the public file holds no `original` and no `compact` for it at all:
 its lists live in a private file outside every repo (`MW3_ORIGINAL_SOURCES`,
