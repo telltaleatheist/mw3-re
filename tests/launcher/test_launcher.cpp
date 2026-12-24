@@ -1,6 +1,7 @@
 // The launcher's tests (docs/launcher.md): its screens, the update check and games on demand, each game a
 // stand-in script answering as the game would (docs/launcher-split.md, The tests that start mw3 beside the launcher).
 #include <sstream>
+#include "frontend/sdl/file_work.h"
 #include "frontend/sdl/game_setup.h"
 #include "frontend/sdl/launcher_job.h"
 #include "frontend/sdl/launcher_settings.h"
@@ -12016,8 +12017,111 @@ TEST(launcher_work_on_a_game_ends_in_its_order) {
     std::printf("  %s:\n", c.name);
     lines_with(log, {"pressed ", "work: ", "is installed", "was uninstalled", "catalog: fetched again", "counts: ", "games: btx"});
     EXPECT(in_order(log, c.order));
+    EXPECT(!has(log, "nothing can be installed or removed"));  // every function core::Installs calls is set
     if (!check::failures) fs::remove_all(dir, ec);
   }
+}
+
+// core::Installs with the launcher's own table of file functions, and no window: every function is there, and a real
+// install, update, removal, picked file and link, stopped half way too, leave on the disk what they should. In a child:
+// a catalog in use can't be put back.
+TEST(launcher_installs_work_with_the_real_files_and_no_window) {
+  namespace core = sdlfe::core;
+  namespace u = upgrades::update;
+  namespace fs = std::filesystem;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_installs", L = dir + "/Picked", mine = dir + "/mine/btx";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  EXPECT(sdlfe::games::file_work().missing().empty());
+  const GameX x(dir, "file://" + dir, false);
+  put_btx(mine, "0.3.0", dir, "");
+  std::fflush(stdout);
+  const pid_t pid = fork();
+  if (pid == 0) {
+    for (const auto& [k, v] : x.env) setenv(k.c_str(), v.c_str(), 1);
+    int bad = 0;
+    const auto check = [&](const char* what, bool ok) { bad += !ok, std::printf("  %s: %s\n", what, ok ? "ok" : "NOT AS IT SHOULD BE"); };
+    u::Catalog c, mine_too;  // the shipped list and Game X: one without the known games is refused
+    std::string why;
+    u::Game g{};
+    if (!u::parse_catalog(u::shipped_catalog_text(), &c, &why) || !u::parse_catalog(text_of(dir + "/catalog.json"), &mine_too, &why)) _exit(98);
+    c.games.push_back(mine_too.games.front());
+    if (!u::replace_catalog(c) || !u::game_of_key("btx", &g)) std::printf("  no catalog: %s\n", why.c_str()), std::fflush(stdout), _exit(99);
+    const int i = static_cast<int>(g);
+    core::Games games([](const core::Question&, const std::atomic<bool>&) { return core::Answer(); });
+    core::Jobs jobs(&games, [](int) {}, [](const core::Job&, const sdlfe::own::Result&) {});
+    std::string said, kept;
+    const auto look = [&](int) {
+      u::InstalledGame record;
+      std::string prog;
+      const bool here = sdlfe::games::installed(L, g, &record, &prog);
+      games.set_copies(i, record, here ? prog : std::string(), "", "");
+    };
+    core::InstallEvents on;
+    on.about = [&](int) {
+      core::About a;
+      a.id = g, a.key = "btx", a.name = "Game X", a.root = a.place = L, a.games_root = dir + "/games", a.saves = "pilots";
+      const u::GameCheck newest = sdlfe::games::check(g, games[i].tag());
+      a.newer = newest.kind == u::GameCheck::kNewer, a.release = newest.release;
+      return a;
+    };
+    on.running = [](int) { return std::nullopt; };
+    on.comes_by_itself = [](int) { return false; };
+    on.answer_needed = [](int) {};
+    on.files_will_change = [](int) { return nullptr; };
+    on.work_begins = [](int, bool) {};
+    on.keep = [&](const std::string& k, const std::string& v) { kept += k + "=" + v + "\n"; };
+    on.keep_entry = [](const std::string&) {};
+    on.look_again = look;
+    on.install_ended = [&](const sdlfe::own::Result& r) { said = r.summary; };
+    on.list_may_be_newer = [] {};
+    on.counted = [](const core::Count&) {};
+    on.game_is_in = [&](const sdlfe::games::Done&, const std::optional<core::Where>&, bool, bool) { look(i); };
+    on.new_game_goes_on = [](int) { return false; };
+    on.goes_on = [](const sdlfe::own::Result&) {};
+    core::FilePicked checked;
+    on.file_checked = [&](const core::FilePicked& f, const sdlfe::games::FileCheck& k) { checked = f, said = k.words; };
+    on.game_files_gone = [](int) {};
+    on.uninstall_ended = [&](int, const sdlfe::own::Result& r) { said = r.summary; };
+    core::Installs installs(&games, &jobs, sdlfe::games::file_work(), on);
+    const auto over = [&](bool stop = false) {
+      if (stop && jobs.now()) jobs.now()->stop();
+      for (int k = 0; k < 6000 && jobs.now(); ++k) jobs.finish(), std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      std::printf("    %s\n", said.c_str());
+      return !jobs.now();
+    };
+    core::Where to;
+    to.game = i, to.folder = L;
+    check("every function is there", installs.missing().empty());
+    installs.install(i, to);
+    check("an install stopped at once leaves nothing", over(true) && !fs::exists(L + "/btx") && held_in(L) == "none");
+    installs.install(i, to);
+    check("an install", over() && has(text_of(L + "/rebuild-game.txt"), "tag=btx-v0.2.0") && games[i].has_own);
+    check("nothing newer", installs.update(i).refused && !jobs.now());
+    std::ofstream(L + "/rebuild-game.txt") << "game=btx\ntag=btx-v0.1.0\nfrom=github\n", look(i);  // an older one
+    const Files was = files_under(L);
+    installs.update(i);
+    check("an update stopped at once changes nothing", over(true) && same_files(was, files_under(L)));
+    installs.update(i);
+    check("an update", over() && has(text_of(L + "/rebuild-game.txt"), "tag=btx-v0.2.0"));
+    fs::create_directories(L + "/install"), std::ofstream(L + "/install/theirs.dat") << "x";
+    installs.uninstall({i, L + "/install"});  // not marked as ours: left alone
+    check("a removal, the player's files left", over() && !fs::exists(L + "/btx") && text_of(L + "/install/theirs.dat") == "x" && has(said, "its game files were left alone"));
+    fs::remove_all(L);
+    installs.check_file({dir + "/rel/btx-v0.2.0-test.zip", "", i});
+    check("a file checked", over() && checked.game == i && checked.sha256.size() == 64);
+    sdlfe::games::claim_game_folder(L, g, &why);  // as DOWNLOAD and INSTALL do once asked where
+    installs.install_file(checked, to, dir + "/games", std::vector<std::string>(static_cast<size_t>(u::game_count()), dir + "/games/Game X"));
+    check("a picked file", over() && fs::exists(L + "/btx") && has(text_of(L + "/rebuild-game.txt"), checked.sha256.c_str()) && !fs::exists(dir + "/games/Game X"));
+    std::string version;
+    check("the launcher's own copy isn't linked", installs.locate(i, L + "/btx", &version).has_value() && kept.empty());
+    check("a copy linked", !installs.locate(i, mine, &version) && version == "0.3.0" && has(kept, ("link_btx=" + mine).c_str()));
+    std::fflush(stdout);
+    _exit(bad);
+  }
+  int status = 0;
+  EXPECT(pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+  if (!check::failures) fs::remove_all(dir, ec);
 }
 
 #if defined(__APPLE__)
