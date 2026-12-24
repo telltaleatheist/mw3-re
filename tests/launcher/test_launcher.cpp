@@ -2309,6 +2309,57 @@ TEST(sdl_program_launcher_page_after_an_uninstall) {
   if (!check::failures) fs::remove_all(dir, ec);
 }
 
+// BT-193: UNINSTALL AND REMOVE GAME FILES with the player's own files among the original's. "listed": the question names
+// a few of them and counts the rest; only what the list names goes, and theirs are in "kept files". "no list": nothing
+// says which are the game's, so the button isn't there and the files stay.
+TEST(sdl_program_launcher_uninstall_keeps_what_the_player_put_in_the_game_files) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  auto read = [](const fs::path& f) {
+    std::ifstream in(f, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  };
+  const std::vector<std::string> mine = {"DATA/patch.dll", "mods/big/map.dat", "scores.txt", "zz notes.txt"};
+  for (const bool listed : {true, false}) {
+    const std::string name = listed ? "launcher_uninstall_listed" : "launcher_uninstall_no_list";
+    const std::string dir = std::string(MW3_TEST_TMP) + "/" + name;
+    const auto lay = [&](const std::string& d) {
+      for (const char* n : {"/games/mw3", "/api", "/wd/music", "/wd/install/DATA", "/wd/install/mods/big"}) fs::create_directories(d + n);
+      std::ofstream(d + "/wd/music/track02.wav") << "x";
+      std::ofstream(d + "/games/mw3/mw3") << "#!/bin/sh\n" << kAsksAsMw3 << "exit 0\n" << kVersionLine;
+      fs::permissions(d + "/games/mw3/mw3", fs::perms::owner_all);
+      std::ofstream(d + "/games/mw3/rebuild-game.txt") << "# x\ngame=mw3\ntag=v1.8.1\nfile=x\nsha256=x\nfrom=github\n";
+      std::ofstream(d + "/games/rebuild-games.txt") << "# x\n";
+      for (const char* repo : {"mech3-re", "mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re", "revenge-re"})
+        std::ofstream(d + "/api/" + repo + ".json") << "[]";
+      for (const char* f : {"Mech3.exe", "DATA/map.zbd", "mw3-install.txt"}) std::ofstream(d + "/wd/install/" + f) << "the game's " << f;
+      std::string why;
+      if (listed) EXPECT(rekit::write_manifest(d + "/wd/install", {}, nullptr, &why));
+      for (const std::string& f : mine) std::ofstream(d + "/wd/install/" + f) << "mine: " << f;
+      std::ofstream(d + "/wd/mw3.cfg") << "install=" << d << "/wd/install\n";
+    };
+    const LauncherRun r = run_launcher_with(name, "exit 0", nullptr,
+                                            {{"MW3_GAME_BIN", ""}, {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"},
+                                             {"MW3_LAUNCHER_FRAMES", "400"}, {"MW3_LAUNCHER_PRESS", "MECHWARRIOR 3 SETTINGS"},
+                                             {"MW3_LAUNCHER_PRESS_THEN", listed ? "UNINSTALL|UNINSTALL AND REMOVE GAME FILES" : "UNINSTALL|UNINSTALL"}},
+                                            lay, false);
+    const fs::path in = fs::path(dir) / "wd" / "install", kept = fs::path(dir) / "wd" / "kept files" / "install";
+    for (size_t at = 0; (at = r.log.find("screen game: ", at)) != std::string::npos; ++at) std::printf("  %s\n", r.log.substr(at, r.log.find('\n', at) - at).c_str());
+    EXPECT(r.exited && !fs::exists(fs::path(dir) / "games/mw3/mw3", ec));
+    bool whole = true;
+    for (const std::string& f : mine) whole = whole && read((listed ? kept : in) / f) == "mine: " + f;
+    EXPECT(whole);
+    if (listed) {
+      EXPECT(has(r.log, "Not the game's, to \"kept files\": DATA/patch.dll, mods/big/map.dat and 2 more"));
+      EXPECT(has(r.log, "MechWarrior 3 was uninstalled, with its game files.") && has(r.log, "Files that weren't the game's are in "));
+      EXPECT(!fs::exists(in, ec) && !fs::exists(kept / "Mech3.exe", ec) && !fs::exists(fs::path(dir) / "wd/.install.removing", ec));
+    } else {
+      EXPECT(!has(r.log, "UNINSTALL AND REMOVE GAME FILES") && read(in / "DATA/map.zbd") == "the game's DATA/map.zbd");
+    }
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
 // BT-99: UNINSTALL on the launcher's copy of a game whose status says "uninstall": 1 asks the game (`--uninstall`,
 // nothing more: its saves kept), then finds the program gone; a game that refuses keeps its copy, its words shown, and
 // the launcher removes nothing itself (no fallback).

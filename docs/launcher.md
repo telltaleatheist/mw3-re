@@ -1174,7 +1174,10 @@ DOWNLOADED FILE, where THE REBUILD is now.)
   there, none beside, no MechWarrior 1 Remake, which plays them), and only a
   folder our copying made (its mw3-install.txt) in the user folder's or the
   game's folder's `install` (`own_files`): never a copy of the original the
-  player pointed at. Pilots, saves, settings and mods always stay.
+  player pointed at. Pilots, saves, settings and mods always stay. When
+  there are files in `install` its list doesn't name, the button says so and
+  names the first two and how many more; they go to `kept files`. With no
+  list the button isn't there and a line says the files stay (BT-193).
 - A linked copy has UNLINK (forgotten, `unlinked_<key>=`, so it is not linked
   again by itself; nothing is deleted) and UNINSTALL (logged UNINSTALL
   LINKED), with the same confirm (`removal_of`, `remove_linked`): a Mac .app
@@ -3321,6 +3324,13 @@ went with the folder at every update and uninstall. The rules now
 - An older launcher's `games/<key>` is updated and removed by the same code,
   inside that folder. A `.<key>.old` left beside it is renamed back when
   `<key>` has gone and it is whole (`mend_place`).
+- *The original game's files* (BT-193): UNINSTALL AND REMOVE GAME FILES, and
+  the launcher's own earlier `install` once other files are in use, go
+  through the kit's `remove_install`. Files its list doesn't name, and game
+  files changed since, go to `kept files/install` beside it. An `install`
+  with no list stays (set up before 2026-11-29). One a stop left half gone
+  (`.install.removing`) is finished at the next start. The rules are now the
+  kit's (`rekit/player_files.h`), used by a game's own update and setup too.
 - *A background update:* UNINSTALL, and INSTALL FROM A FILE, stop it and wait
   for it to end before they touch the folder (`stop_bg_game`); one the game
   is already putting in itself is waited for, as it goes on without the
@@ -3337,7 +3347,9 @@ before every change they make on disk (`disk_step`), then their mend before
 every change of its own, and fails each change alone and with all after it.
 `game_folder_mends_what_an_older_launcher_left` lays out what 2.6.0 left at
 each of its moves and of its own mend, and holds ours up at each change. `sdl_program_launcher_uninstall_stops_a_background_update`,
-`launcher_uninstall_refused_while_the_game_runs`.
+`launcher_uninstall_refused_while_the_game_runs`,
+`sdl_program_launcher_uninstall_keeps_what_the_player_put_in_the_game_files`;
+the kit's `tests/test_player_files.cpp`.
 
 **No leftovers of the launcher's own:** at every start the downloaded update
 an hour old in the temp folder's `MW3-Rebuild-update` is removed, and so is
