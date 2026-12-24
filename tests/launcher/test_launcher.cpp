@@ -11594,6 +11594,78 @@ TEST(launcher_moves_the_data_folder_and_goes_on_there) {
     }
 }
 
+// The same move stopped half way, by CANCEL and by a quit: the old folder in use as it was, nothing left of the new one, and
+// MOVE there to press again.
+TEST(launcher_a_data_move_stopped_changes_nothing) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  for (const char* name : {"cancel", "quit"}) {
+    const std::string n = name, dir = std::string(MW3_TEST_TMP) + "/launcher_move_stopped_" + n, old = dir + "/usual/MechWarrior 3", to = dir + "/drive";
+    fs::remove_all(dir, ec);
+    no_releases(dir), fs::create_directories(to), fs::create_directories(dir + "/bin"), fs::create_directories(old + "/install"), fs::create_directories(old + "/saves");
+    for (int i = 0; i < 9000; ++i) std::ofstream(old + "/saves/" + std::to_string(10000 + i) + ".sav") << i;
+    std::ofstream(old + "/mw3.cfg") << "install=" << old << "/install\n";
+    std::ofstream(dir + "/bin/mw3") << "#!/bin/sh\n" << kAsksAsMw3 << "exit 0\n" << kVersionLine;
+    fs::permissions(dir + "/bin/mw3", fs::perms::owner_all);
+    std::vector<std::pair<std::string, std::string>> env{
+        {"MW3_USUAL_FOLDER", old}, {"MW3_PREF_ROOT", dir + "/pref"}, {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"},
+        {"MW3_GAME_BIN", dir + "/bin/mw3"}, {"MW3_PM_BIN", ""}, {"MW3_NO_IMPORT", "1"}, {"MW3_LAUNCHER_FRAMES", "100000"},
+        {"MW3_LAUNCHER_PICKER", "path:" + to}, {"MW3_LAUNCHER_PRESS", "MECHWARRIOR 3 SETTINGS"},
+        {"MW3_LAUNCHER_PRESS_THEN", std::string("GAME FILES|MY DATA FOLDER|MOVE IT TO ANOTHER FOLDER|MOVE")}, {"MW3_LAUNCHER_MOUSE", "wait " + dir + "/coming;" + (n == "quit" ? "close" : "key Escape") + ";wait " + dir + "/then;" + (n == "quit" ? "key Right;key Return" : "close")}};
+    const char* root = std::getenv("MW3_PREF_ROOT");  // the tests' own: put back
+    const std::string root_was = root ? root : "", at = dir + "/launcher.log";
+    for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
+    const pid_t pid = spawn_launcher({"--window", "640x480", "--nosound", "--hidden"}, at);
+    for (const auto& [k, v] : env) unsetenv(k.c_str());
+    if (root) setenv("MW3_PREF_ROOT", root_was.c_str(), 1);
+    EXPECT(log_has(at, "work: MOVING YOUR DATA", 40));
+    std::ofstream(dir + "/coming") << "x";
+    EXPECT(log_has(at, n == "quit" ? "asked: Your data is still being moved. If you quit now, the move stops and everything stays where it was." : "Stopped. Nothing was changed.", 20));
+    std::ofstream(dir + "/then") << "x";
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    const std::string log = text_of(at);
+    std::printf("  %s: the new holds %s; %s\n", name, held_in(to).c_str(), text_of(old + "/mw3.cfg").c_str());
+    lines_with(log, {"pressed ", "work", "Stopped", "quit:"});
+    EXPECT(!has(log, "Your data is now") && (n == "quit" ? has(log, "quit: QUIT AND STOP") : has(log, "Stopped. Nothing was changed.") && has(log, "screen data")));
+    EXPECT(fs::is_empty(to, ec) && rekit::data_folder::resolve(old, sdlfe::own::data_game()).dir == old && !fs::exists(old + "/" + rekit::data_folder::kPointer, ec));
+    EXPECT(std::distance(fs::directory_iterator(old + "/saves"), fs::directory_iterator()) == 9000 && has(text_of(old + "/mw3.cfg"), ("install=" + old + "/install\n").c_str()));
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
+// The launcher's own update canceled in UPDATE ALL's box, half of it in: nothing of it is kept, its row says so, and it is
+// there to press again.
+TEST(launcher_its_own_update_canceled) {
+  namespace fs = std::filesystem;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_own_update_stopped";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  HeldServer web(dir, "held.bin");
+  GameX x(dir, web.url, false, true);
+  std::string api = text_of(dir + "/api/launcher.json");
+  api.replace(api.find("file:///nowhere/x"), 17, web.url + "/held.bin");
+  const std::string file(1000, 'x'), at = "\"name\": \"", name = api.substr(api.find(at) + at.size(), api.find('"', api.find(at) + at.size()) - api.find(at) - at.size());
+  api.replace(api.find("file:///nowhere/s\"}"), 19, web.url + "/SHA256SUMS\"}, {\"name\": \"SHA256SUMS.sig\", \"size\": 10, \"browser_download_url\": \"" + web.url + "/SHA256SUMS.sig\"}");
+  std::ofstream(dir + "/api/launcher.json") << api;
+  std::ofstream(dir + "/held.bin") << file;
+  std::ofstream(dir + "/SHA256SUMS") << rekit::sha256_hex(reinterpret_cast<const uint8_t*>(file.data()), file.size()) << "  " << name << "\n";
+  sign_fixture(dir + "/SHA256SUMS", {1});
+  std::ofstream(dir + "/api/btx-re.json") << "[]";
+  x.env.push_back({"MW3_LAUNCHER_PRESS", "UPDATE ALL (1)"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "UPDATE ALL"});
+  const pid_t pid = start_until_quit(x, "wait " + dir + "/coming;key Escape;wait " + dir + "/over;key Escape;close");
+  EXPECT(log_has(x.log, "work: DOWNLOADING THE UPDATE", 30));
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  x.put("coming");
+  EXPECT(log_has(x.log, "update all: ended: BattleTech launcher 98.1.0: skipped: canceled", 20));
+  EXPECT(held_in(dir + "/tmp").find("held.bin") == std::string::npos && held_in(dir + "/wd").find("held.bin") == std::string::npos);
+  x.put("over");
+  const std::string log = end_soon(x, pid);
+  lines_with(log, {"pressed ", "work", "update", "screen "});
+  EXPECT(log.find("UPDATE ALL (1)", log.find("update all: ended")) != std::string::npos);
+  if (!check::failures) fs::remove_all(dir, ec);
+}
+
 // A game's file from the player: one with nothing beside it to check it by is asked about (BACK: nothing installed; ADD
 // ANYWAY: in the folder picked, kept for the next start); one that isn't the release's is refused, never asked about.
 TEST(launcher_asks_before_a_file_it_cannot_check) {
