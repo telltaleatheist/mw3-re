@@ -21,7 +21,7 @@
     },
     {
       "key": "pm", "family": "mw3", "order": 2, "state": "released",
-      "name": "Pirate's Moon", "title": "PIRATE'S MOON", "heading": "MECHWARRIOR 3: PIRATE'S MOON", "button": "PIRATE'S MOON",
+      "name": "MechWarrior 3: Pirate's Moon", "folder": "Pirate's Moon", "title": "PIRATE'S MOON", "heading": "MECHWARRIOR 3: PIRATE'S MOON", "button": "PIRATE'S MOON",
       "description": "The 1999 expansion, rebuilt from its own exe. Plays without MW3.",
       "repo": "mech3-pm-re", "tag_prefix": "pm-v", "program": "mw3pm",
       "assets": {"windows": "mw3pm-{tag}-win64.zip", "mac": "PM-Rebuild-{tag}-mac.dmg", "linux": "PM-Rebuild-{tag}-x86_64.AppImage"},

@@ -35,7 +35,7 @@
     },
     {
       "key": "pm", "downloads": false, "family": "mw3", "section": "BUILT ON MECHWARRIOR 3", "series": "MECHWARRIOR", "order": 2, "state": "released",
-      "name": "MechWarrior 3: Pirate's Moon", "title": "MECHWARRIOR 3: PIRATE'S MOON", "heading": "MECHWARRIOR 3: PIRATE'S MOON", "button": "PIRATE'S MOON",
+      "name": "MechWarrior 3: Pirate's Moon", "folder": "Pirate's Moon", "title": "MECHWARRIOR 3: PIRATE'S MOON", "heading": "MECHWARRIOR 3: PIRATE'S MOON", "button": "PIRATE'S MOON",
       "description": "MechWarrior 3's expansion: a new campaign against pirates on a remote moon.",
       "files_title": "MECHWARRIOR 3: PIRATE'S MOON",
       "repo": "mech3-pm-re", "report": "https://github.com/telltaleatheist/mech3-pm-re/issues", "tag_prefix": "pm-v", "program": "mw3pm",
