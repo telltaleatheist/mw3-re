@@ -1,0 +1,50 @@
+/* What every screen shares. The layout is 854 x 480 units; the window shows it as large as it fits. A rem is ten of them. */
+@font-face { font-family: title; src: url("../art/font.ttf"); }
+@font-face { font-family: body; src: url("../art/font_body.ttf"); }
+
+:root {
+  --ground: #0b0e12; --panel: #12161b; --edge: #29313b;
+  --text: #e4e6e8; --soft: #bebeb4; --faint: #8f98a2; --off: #787c82;
+  --amber: #f0a020; --amber-lit: #ffb84d; --amber-edge: #ffb040; --ink: #14100a;
+  --good: #c8e6c8; --bad: #f0beb4;
+  --steel: linear-gradient(#2c313a, #1a1d22);
+  /* This narrow face's spaces run together when small: wider below 24 pixels. The 1em is the element's own size. */
+  --airy: clamp(0px, (24px - 1em) * 1000, .05em);
+  --shadow: 1px 2px #000;
+  font-size: min(100vw / 85.4, 100vh / 48);
+}
+@media (min-width: 1367px) and (min-height: 768px) { :root { --shadow: 2px 3px #000; } }
+
+*, ::before, ::after { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; overflow: hidden; user-select: none; cursor: default;
+  font: 1.3rem/1.4 title, sans-serif; color: var(--text); background: var(--ground); text-shadow: var(--shadow); letter-spacing: -.012em;
+}
+h1, h2, h3, p { margin: 0; font: inherit; word-spacing: var(--airy); }
+img { display: block; }
+[hidden] { display: none !important; }
+
+/* One line, made smaller and then cut in its middle until it fits (js/fit.js) */
+.fit { display: block; width: 100%; white-space: nowrap; overflow: hidden; word-spacing: var(--airy); }
+
+/* A picture used as a stencil, in the color of the words around it */
+.icon { display: block; background: currentColor; mask: center / 100% 100% no-repeat; }
+.icon.cog { mask-image: url("../art/cog.png"); }
+.icon.check { mask-image: url("../art/check.png"); }
+.icon.download { mask-image: url("../art/download.png"); }
+
+.status { font-size: 1.3rem; color: var(--amber-edge); }
+.status.good { color: var(--good); }
+.status.bad { color: var(--bad); }
+.status.use { color: var(--soft); }
+
+::-webkit-scrollbar { width: .6rem; }
+::-webkit-scrollbar-track { background: #1a2027; }
+::-webkit-scrollbar-thumb { min-height: 2.8rem; background: var(--amber); }
+::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: var(--amber-lit); }
+
+#picker {
+  position: absolute; bottom: 1rem; left: 50%; margin-left: -15.1rem; width: 30.2rem; height: 3.2rem;
+  border: .1rem solid #8c6432; background: #0a0c0e; text-align: center; line-height: 3rem; color: var(--amber-edge);
+}

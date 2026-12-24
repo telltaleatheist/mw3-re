@@ -1,0 +1,628 @@
+{
+ "about": "A player's launcher, made up. Every state in states/ is this one with its own changes; 'game', 'file' and 'can' are what a game, a file set and a game's actions have when nothing is said of them.",
+ "game": {
+  "system": null,
+  "year": null,
+  "tags": [],
+  "listed": true,
+  "featured": null,
+  "look": {},
+  "status": "ready",
+  "running": "",
+  "installed": null,
+  "linked_too": false,
+  "newest": null,
+  "update": null,
+  "last_played": null,
+  "files": [],
+  "problem": null,
+  "settings": [],
+  "links": [],
+  "unseen_notes": false
+ },
+ "file": {
+  "own": true,
+  "folder": null,
+  "from": null,
+  "in_place": false,
+  "version": null,
+  "lacks": [],
+  "download": null
+ },
+ "can": {
+  "play": false,
+  "install": false,
+  "update": false,
+  "uninstall": false,
+  "unlink": false,
+  "locate": false,
+  "install_file": false,
+  "files_open": false,
+  "files_download": false,
+  "configure": false,
+  "controls_open": false,
+  "open_folder": false,
+  "repair": false,
+  "notes_get": false
+ },
+ "kinds": {
+  "coming": {
+   "status": "coming",
+   "installed": null,
+   "newest": null,
+   "update": null,
+   "next": {
+    "action": "none",
+    "input": {},
+    "can": "There is no download of it for this computer yet."
+   },
+   "can": {
+    "only": [
+     "locate",
+     "install_file",
+     "notes_get"
+    ],
+    "install": "There is no download of it for this computer yet."
+   },
+   "problem": null
+  },
+  "no_build": {
+   "status": "unavailable",
+   "installed": null,
+   "newest": null,
+   "update": null,
+   "next": {
+    "action": "none",
+    "input": {},
+    "can": "There is no download of it for this computer yet."
+   },
+   "can": {
+    "only": [
+     "locate",
+     "install_file",
+     "notes_get"
+    ],
+    "install": "There is no download of it for this computer yet."
+   },
+   "problem": {
+    "code": "no_build",
+    "values": {},
+    "words": "There is no download of it for this computer yet.",
+    "next": []
+   }
+  },
+  "offline": {
+   "status": "unavailable",
+   "installed": null,
+   "newest": null,
+   "update": null,
+   "next": {
+    "action": "none",
+    "input": {},
+    "can": "There is no download of it for this computer yet."
+   },
+   "can": {
+    "only": [
+     "locate",
+     "install_file",
+     "notes_get"
+    ],
+    "install": "There is no download of it for this computer yet."
+   },
+   "problem": {
+    "code": "offline",
+    "values": {},
+    "words": "It can't be asked for without a connection.",
+    "next": []
+   }
+  },
+  "checking": {
+   "status": "checking",
+   "installed": null,
+   "newest": null,
+   "update": null,
+   "next": {
+    "action": "none",
+    "input": {},
+    "can": "It is being asked for."
+   },
+   "can": {
+    "only": [
+     "locate",
+     "install_file",
+     "notes_get"
+    ],
+    "install": "There is no download of it for this computer yet."
+   },
+   "problem": null
+  },
+  "running": {
+   "running": "running",
+   "next": {
+    "action": "none",
+    "can": "It is running."
+   },
+   "can": {
+    "play": "It is running.",
+    "uninstall": "It is running.",
+    "locate": "It is running.",
+    "install_file": "It is running.",
+    "files_open": "It is running.",
+    "configure": "It is running."
+   }
+  },
+  "linked": {
+   "installed": {
+    "from": "linked",
+    "folder": "/home/player/Downloads/a copy/game.AppImage"
+   },
+   "can": {
+    "uninstall": "It is a linked copy.",
+    "unlink": true
+   }
+  },
+  "package": {
+   "installed": {
+    "from": "package"
+   },
+   "can": {
+    "uninstall": "It came with the launcher.",
+    "locate": false,
+    "install_file": false
+   }
+  },
+  "downloadable": {
+   "status": "needs_files",
+   "next": {
+    "action": "files_download"
+   },
+   "can": {
+    "play": "Its game files aren't here yet.",
+    "files_download": true
+   }
+  }
+ },
+ "state": {
+  "launcher": {
+   "name": "BattleTech launcher",
+   "title": "BATTLETECH",
+   "version": "3.0.0",
+   "system": "linux",
+   "online": true,
+   "checking": false,
+   "update": null,
+   "data_folders": [
+    {
+     "game": null,
+     "folder": "/home/player/.local/share/BattleTech",
+     "movable": true,
+     "elsewhere": false
+    },
+    {
+     "game": "pm",
+     "folder": "/home/player/.local/share/Pirate's Moon",
+     "movable": true,
+     "elsewhere": false
+    }
+   ],
+   "front": true,
+   "full_screen": false,
+   "quiet": false
+  },
+  "input": {
+   "using": "mouse",
+   "hints": {
+    "press": "Enter",
+    "back": "Esc",
+    "more": "F1",
+    "extra": "F2",
+    "tab_left": "Ctrl+PgUp",
+    "tab_right": "Ctrl+PgDn"
+   }
+  },
+  "picking": false,
+  "asking": false,
+  "games": [
+   {
+    "key": "mcg",
+    "name": "MechCommander Gold Rebuild",
+    "title": "MECHCOMMANDER GOLD: REVERSE ENGINEERED",
+    "heading": "MECHCOMMANDER GOLD",
+    "description": "Command a company of BattleMechs in real-time battles to free Port Arthur from the Clans, plus the Desperate Measures campaign.",
+    "series": "MECHCOMMANDER",
+    "featured": "new",
+    "art": {
+     "cover": "launcher://art/mcg/cover",
+     "scene": "launcher://art/mcg/scene"
+    },
+    "installed": {
+     "version": "1.1.0",
+     "from": "launcher",
+     "folder": "/home/player/Games/BattleTech/mcg"
+    },
+    "newest": {
+     "version": "1.1.1",
+     "download_bytes": 21000000
+    },
+    "update": {
+     "version": "1.1.1",
+     "held": false
+    },
+    "next": {
+     "action": "play",
+     "input": {},
+     "can": true,
+     "missing": []
+    },
+    "can": {
+     "play": true,
+     "update": true,
+     "uninstall": true,
+     "locate": true,
+     "install_file": true,
+     "files_open": true,
+     "configure": true,
+     "controls_open": true,
+     "open_folder": true,
+     "notes_get": true
+    },
+    "files": [
+     {
+      "game": "mcg",
+      "name": "MECHCOMMANDER GOLD",
+      "status": "linked",
+      "words": "Linked: /home/player/Games/BattleTech/mcg/game",
+      "folder": "/home/player/Games/BattleTech/mcg/game",
+      "download": {
+       "bytes": 508451296,
+       "from": "reverse-engineered.com (a compact copy)"
+      }
+     }
+    ]
+   },
+   {
+    "key": "mw3",
+    "name": "MechWarrior 3",
+    "title": "MECHWARRIOR 3",
+    "heading": "MECHWARRIOR 3",
+    "description": "Lead a lance of BattleMechs behind enemy lines in Operation Bird Dog, the Inner Sphere's strike on Clan Smoke Jaguar.",
+    "series": "MECHWARRIOR",
+    "art": {
+     "cover": "launcher://art/mw3/cover",
+     "scene": "launcher://art/mw3/scene"
+    },
+    "look": {
+     "data_folder": "launcher"
+    },
+    "installed": {
+     "version": "1.13.0",
+     "from": "launcher",
+     "folder": "/home/player/Games/BattleTech/mw3"
+    },
+    "newest": {
+     "version": "1.13.0",
+     "download_bytes": 43000000
+    },
+    "next": {
+     "action": "play",
+     "input": {},
+     "can": true,
+     "missing": []
+    },
+    "can": {
+     "play": true,
+     "uninstall": true,
+     "locate": true,
+     "install_file": true,
+     "files_open": true,
+     "open_folder": true,
+     "notes_get": true
+    },
+    "files": [
+     {
+      "game": "mw3",
+      "name": "MECHWARRIOR 3",
+      "status": "linked",
+      "words": "Linked: /home/player/.local/share/BattleTech/install",
+      "folder": "/home/player/.local/share/BattleTech/install",
+      "version": "1.2"
+     }
+    ]
+   },
+   {
+    "key": "pm",
+    "name": "MechWarrior 3: Pirate's Moon",
+    "title": "MECHWARRIOR 3: PIRATE'S MOON",
+    "heading": "MECHWARRIOR 3: PIRATE'S MOON",
+    "description": "MechWarrior 3's expansion: a new campaign against pirates on a remote moon.",
+    "series": "MECHWARRIOR",
+    "art": {
+     "cover": "launcher://art/pm/cover",
+     "scene": "launcher://art/pm/scene"
+    },
+    "status": "needs_files",
+    "installed": {
+     "version": "1.4.0",
+     "from": "launcher",
+     "folder": "/home/player/Games/BattleTech/pm"
+    },
+    "newest": {
+     "version": "1.4.0",
+     "download_bytes": 41000000
+    },
+    "next": {
+     "action": "files_open",
+     "input": {},
+     "can": true,
+     "missing": []
+    },
+    "can": {
+     "play": "Pirate's Moon's game files aren't here yet.",
+     "uninstall": true,
+     "locate": true,
+     "install_file": true,
+     "files_open": true,
+     "open_folder": true,
+     "notes_get": true
+    },
+    "files": [
+     {
+      "game": "pm",
+      "name": "MECHWARRIOR 3: PIRATE'S MOON",
+      "status": "missing",
+      "words": "Missing. Locate your own copy."
+     }
+    ]
+   },
+   {
+    "key": "mw1",
+    "name": "MechWarrior 1 Remake",
+    "title": "MECHWARRIOR 1 REMAKE",
+    "heading": "MECHWARRIOR 1 REMAKE",
+    "description": "MechWarrior (1989)'s campaign, fought with MechWarrior 3's combat.",
+    "series": "MECHWARRIOR",
+    "art": {
+     "cover": "launcher://art/mw1/cover",
+     "scene": "launcher://art/mw1/scene"
+    },
+    "status": "needs_games",
+    "installed": {
+     "version": "1.3.0",
+     "from": "launcher",
+     "folder": "/home/player/Games/BattleTech/mw1"
+    },
+    "newest": {
+     "version": "1.3.0",
+     "download_bytes": 39000000
+    },
+    "next": {
+     "action": "files_open",
+     "input": {
+      "game": "pm"
+     },
+     "can": true,
+     "missing": [
+      "MechWarrior 3: Pirate's Moon's game files"
+     ]
+    },
+    "can": {
+     "play": "MechWarrior 1 Remake isn't ready. Missing: MechWarrior 3: Pirate's Moon's game files.",
+     "uninstall": true,
+     "locate": true,
+     "install_file": true,
+     "open_folder": true,
+     "notes_get": true
+    },
+    "files": [
+     {
+      "game": "mw1",
+      "name": "MECHWARRIOR 1 (1989)",
+      "status": "linked",
+      "words": "Linked: downloaded from the Internet Archive",
+      "folder": "/home/player/Games/BattleTech/mw1/game",
+      "download": {
+       "bytes": 1031629,
+       "from": "the Internet Archive"
+      }
+     },
+     {
+      "game": "mw3",
+      "name": "MECHWARRIOR 3",
+      "own": false,
+      "status": "linked",
+      "words": "Linked: /home/player/.local/share/BattleTech/install",
+      "folder": "/home/player/.local/share/BattleTech/install",
+      "version": "1.2"
+     },
+     {
+      "game": "pm",
+      "name": "MECHWARRIOR 3: PIRATE'S MOON",
+      "own": false,
+      "status": "missing",
+      "words": "Missing. Locate your own copy."
+     }
+    ]
+   },
+   {
+    "key": "mw1r",
+    "name": "MechWarrior 1 Rebuild",
+    "title": "MECHWARRIOR 1: REVERSE ENGINEERED",
+    "heading": "MECHWARRIOR 1",
+    "description": "As Gideon Braver Vandenburg, take mercenary contracts across the Inner Sphere while hunting the lance that killed your family.",
+    "series": "POWERHITS: BATTLETECH",
+    "art": {
+     "cover": "launcher://art/mw1r/cover",
+     "scene": "launcher://art/mw1r/scene"
+    },
+    "status": "available",
+    "newest": {
+     "version": "1.1.0",
+     "download_bytes": 12000000
+    },
+    "next": {
+     "action": "install",
+     "input": {},
+     "can": true,
+     "missing": []
+    },
+    "can": {
+     "install": true,
+     "locate": true,
+     "install_file": true,
+     "notes_get": true
+    },
+    "files": [
+     {
+      "game": "mw1r",
+      "name": "MECHWARRIOR 1 (1989)",
+      "status": "with_game",
+      "words": "Downloaded with the game.",
+      "download": {
+       "bytes": 1031629,
+       "from": "the Internet Archive"
+      }
+     }
+    ]
+   },
+   {
+    "key": "chi",
+    "name": "Inception Rebuild",
+    "title": "THE CRESCENT HAWK'S INCEPTION",
+    "heading": "THE CRESCENT HAWK'S INCEPTION",
+    "description": "As Jason Youngblood, a cadet on Pacifica, survive the Kurita invasion and find your missing father.",
+    "series": "POWERHITS: BATTLETECH",
+    "art": {
+     "cover": "launcher://art/chi/cover",
+     "scene": "launcher://art/chi/scene"
+    },
+    "status": "available",
+    "newest": {
+     "version": "1.0.4",
+     "download_bytes": 9000000
+    },
+    "next": {
+     "action": "install",
+     "input": {},
+     "can": true,
+     "missing": []
+    },
+    "can": {
+     "install": true,
+     "locate": true,
+     "install_file": true,
+     "notes_get": true
+    },
+    "files": [
+     {
+      "game": "chi",
+      "name": "THE CRESCENT HAWK'S INCEPTION (1988)",
+      "status": "with_game",
+      "words": "Downloaded with the game.",
+      "download": {
+       "bytes": 332110,
+       "from": "reverse-engineered.com"
+      }
+     }
+    ]
+   },
+   {
+    "key": "chr",
+    "name": "Revenge Rebuild",
+    "title": "THE CRESCENT HAWKS' REVENGE",
+    "heading": "THE CRESCENT HAWKS' REVENGE",
+    "description": "Lead Jason Youngblood's Crescent Hawks in real-time 'Mech battles.",
+    "series": "POWERHITS: BATTLETECH",
+    "art": {
+     "cover": "launcher://art/chr/cover",
+     "scene": "launcher://art/chr/scene"
+    },
+    "installed": {
+     "version": "1.0.2",
+     "from": "launcher",
+     "folder": "/home/player/Games/BattleTech/chr"
+    },
+    "newest": {
+     "version": "1.0.3",
+     "download_bytes": 9000000
+    },
+    "update": {
+     "version": "1.0.3",
+     "held": false
+    },
+    "next": {
+     "action": "play",
+     "input": {},
+     "can": true,
+     "missing": []
+    },
+    "can": {
+     "play": true,
+     "update": true,
+     "uninstall": true,
+     "locate": true,
+     "install_file": true,
+     "files_open": true,
+     "configure": true,
+     "controls_open": true,
+     "open_folder": true,
+     "notes_get": true
+    },
+    "files": [
+     {
+      "game": "chr",
+      "name": "THE CRESCENT HAWKS' REVENGE (1990)",
+      "status": "linked",
+      "words": "Linked: /home/player/Games/BattleTech/chr/game",
+      "folder": "/home/player/Games/BattleTech/chr/game",
+      "download": {
+       "bytes": 1352026,
+       "from": "the Internet Archive"
+      }
+     }
+    ]
+   }
+  ],
+  "jobs": [],
+  "groups": [],
+  "finder": null,
+  "controls": null,
+  "settings": [
+   {
+    "key": "update_launcher_automatically",
+    "name": "Update the launcher automatically",
+    "words": "New versions download in the background and install the next time you open the launcher.",
+    "brief": "Installs new versions the next time you open it.",
+    "kind": "switch",
+    "value": true,
+    "default": true,
+    "choices": []
+   },
+   {
+    "key": "update_games_automatically",
+    "name": "Update games automatically",
+    "words": "Game updates download in the background and install when the game isn't running.",
+    "brief": "Installs game updates when the game isn't running.",
+    "kind": "switch",
+    "value": true,
+    "default": true,
+    "choices": []
+   },
+   {
+    "key": "send_update_counts",
+    "name": "Send anonymous usage counts",
+    "words": "Tells the site which versions are in use and how many people played. No ID, nothing about you.",
+    "brief": "Versions and how many played. Nothing about you.",
+    "kind": "switch",
+    "value": true,
+    "default": true,
+    "choices": []
+   }
+  ],
+  "banner": {
+   "hidden": false,
+   "items": []
+  },
+  "messages": [],
+  "store": {}
+ }
+}

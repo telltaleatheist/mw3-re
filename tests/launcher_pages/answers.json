@@ -1,0 +1,213 @@
+{
+ "news": {
+  "ok": true,
+  "notes": [
+   {
+    "version": "1.1.1",
+    "installed": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "A made-up release for the tests of the pages."
+     },
+     {
+      "kind": "blank",
+      "text": ""
+     },
+     {
+      "kind": "heading",
+      "text": "New"
+     },
+     {
+      "kind": "item",
+      "text": "• The first thing. One line about it."
+     },
+     {
+      "kind": "item",
+      "text": "• The second thing, a longer one, so that it takes more than one line on the page and the next one begins lower down than it would otherwise do."
+     },
+     {
+      "kind": "blank",
+      "text": ""
+     },
+     {
+      "kind": "heading",
+      "text": "Fixed"
+     },
+     {
+      "kind": "item",
+      "text": "• The third thing."
+     }
+    ]
+   }
+  ],
+  "credit": "",
+  "words": ""
+ },
+ "long_news": {
+  "ok": true,
+  "notes": [
+   {
+    "version": "1.1.1",
+    "installed": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "A made-up release for the tests of the pages."
+     },
+     {
+      "kind": "blank",
+      "text": ""
+     },
+     {
+      "kind": "heading",
+      "text": "New"
+     },
+     {
+      "kind": "item",
+      "text": "• The first thing. One line about it."
+     },
+     {
+      "kind": "item",
+      "text": "• The second thing, a longer one, so that it takes more than one line on the page and the next one begins lower down than it would otherwise do."
+     },
+     {
+      "kind": "blank",
+      "text": ""
+     },
+     {
+      "kind": "heading",
+      "text": "Fixed"
+     },
+     {
+      "kind": "item",
+      "text": "• The third thing."
+     }
+    ]
+   },
+   {
+    "version": "1.1.0",
+    "installed": true,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "A made-up release for the tests of the pages."
+     },
+     {
+      "kind": "blank",
+      "text": ""
+     },
+     {
+      "kind": "heading",
+      "text": "New"
+     },
+     {
+      "kind": "item",
+      "text": "• The first thing. One line about it."
+     },
+     {
+      "kind": "item",
+      "text": "• The second thing, a longer one, so that it takes more than one line on the page and the next one begins lower down than it would otherwise do."
+     },
+     {
+      "kind": "blank",
+      "text": ""
+     },
+     {
+      "kind": "heading",
+      "text": "Fixed"
+     },
+     {
+      "kind": "item",
+      "text": "• The third thing."
+     }
+    ]
+   },
+   {
+    "version": "1.0.0",
+    "installed": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "A made-up release for the tests of the pages."
+     },
+     {
+      "kind": "blank",
+      "text": ""
+     },
+     {
+      "kind": "heading",
+      "text": "New"
+     },
+     {
+      "kind": "item",
+      "text": "• The first thing. One line about it."
+     },
+     {
+      "kind": "item",
+      "text": "• The second thing, a longer one, so that it takes more than one line on the page and the next one begins lower down than it would otherwise do."
+     },
+     {
+      "kind": "blank",
+      "text": ""
+     },
+     {
+      "kind": "heading",
+      "text": "Fixed"
+     },
+     {
+      "kind": "item",
+      "text": "• The third thing."
+     }
+    ]
+   }
+  ],
+  "credit": "",
+  "words": ""
+ },
+ "credit": {
+  "ok": true,
+  "notes": [
+   {
+    "version": "1.0.3",
+    "installed": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "A made-up release for the tests of the pages."
+     },
+     {
+      "kind": "blank",
+      "text": ""
+     },
+     {
+      "kind": "heading",
+      "text": "New"
+     },
+     {
+      "kind": "item",
+      "text": "• The first thing. One line about it."
+     },
+     {
+      "kind": "item",
+      "text": "• The second thing, a longer one, so that it takes more than one line on the page and the next one begins lower down than it would otherwise do."
+     },
+     {
+      "kind": "blank",
+      "text": ""
+     },
+     {
+      "kind": "heading",
+      "text": "Fixed"
+     },
+     {
+      "kind": "item",
+      "text": "• The third thing."
+     }
+    ]
+   }
+  ],
+  "credit": "Built on Elthial's Crescent Hawks' Revenge SDL port. github.com/Elthial/Crescent-Hawks-Revenge-sdl-port",
+  "words": ""
+ }
+}

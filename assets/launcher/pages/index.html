@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title></title>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/buttons.css">
+<link rel="stylesheet" href="css/main.css">
+<link rel="stylesheet" href="css/boxes.css">
+<link rel="stylesheet" href="css/screens.css">
+<link rel="stylesheet" href="css/game.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <!-- The games (js/main.js). The top bar comes last here, as in the keys' order, and is drawn first. -->
+  <main id="main" hidden>
+    <div id="view">
+      <div id="list">
+        <section id="banner">
+          <img class="art" alt="">
+          <div class="fade"></div>
+          <div class="about">
+            <div class="eyebrow"><span class="tag"></span><span class="series fit"></span></div>
+            <h2 class="title fit" data-least="16"></h2>
+            <p class="desc"></p>
+            <div class="buttons"></div>
+          </div>
+        </section>
+        <div id="library"><h3 class="head">YOUR LIBRARY</h3><p class="hint">Click a cover to show it above. Double-click to play or download.</p></div>
+        <div id="covers"></div>
+        <footer id="legal">
+          <p class="package"></p>
+          <p class="fan">Unofficial fan rebuilds. MechWarrior and MechCommander are trademarks of Microsoft.</p>
+        </footer>
+      </div>
+      <p id="empty" hidden></p>
+      <div id="more-up" class="more"></div>
+      <div id="more-down" class="more"></div>
+    </div>
+    <header id="top">
+      <img class="emblem" src="art/emblem.png" alt="">
+      <h1 class="name"></h1>
+      <p class="status" role="status"></p>
+      <div class="buttons"></div>
+    </header>
+  </main>
+
+  <!-- Over the games, which wait: UPDATE ALL (js/updates.js) and the launcher's settings (js/settings.js) -->
+  <section id="updates" class="over" hidden>
+    <div class="box">
+      <h2 class="title"></h2>
+      <div class="ticks"></div>
+      <div class="items"></div>
+      <p class="note"></p>
+      <div class="bar"><i></i></div>
+      <div class="buttons"></div>
+    </div>
+  </section>
+  <section id="settings" hidden>
+    <div class="shade"></div>
+    <div class="box"></div>
+  </section>
+
+  <!-- Every other screen: a band above and below, whose screen it is, and one of the parts -->
+  <div id="page" hidden>
+    <div class="band top"></div>
+    <div class="band bottom"></div>
+    <header id="head">
+      <img class="emblem" src="art/emblem.png" alt="">
+      <div class="names"><h1 class="name"></h1><p class="game"></p></div>
+    </header>
+
+    <section id="game" class="part" hidden>
+      <nav class="tabs"></nav>
+      <div class="rows">
+        <h3 class="kind">THE REBUILD<small class="tag">OUR GAME · FROM ITS GITHUB RELEASE</small></h3>
+        <div class="rebuild">
+          <img class="cover" alt="">
+          <div class="about"><h2 class="name fit" data-least="12"></h2><p class="text"></p><p class="where fit" data-keep="3"></p></div>
+          <div class="buttons"></div>
+        </div>
+        <h3 class="kind files-head">GAME FILES<small>the original games it needs</small></h3>
+        <div class="files"></div>
+      </div>
+      <div class="notes" hidden></div>
+      <p class="scroll-more" hidden>Scroll for more</p>
+      <p class="status" role="status"></p>
+      <div class="foot"></div>
+    </section>
+
+    <section id="find" class="part" hidden>
+      <p class="words"></p>
+      <p class="status" role="status"></p>
+      <div class="col first"></div>
+      <div class="col pair"></div>
+      <div class="col disc"></div>
+      <div class="foot"></div>
+    </section>
+
+    <section id="copies" class="part" hidden>
+      <h2 class="title fit"></h2>
+      <p class="words">Pick the copy to use: it is copied into the game's folder, with its music and movies.</p>
+      <div class="col found"></div>
+      <div class="col pair"></div>
+      <div class="foot"></div>
+    </section>
+
+    <section id="data" class="part" hidden>
+      <p class="words">Your settings, pilots, saved games and converted movies are in:</p>
+      <p class="path fit" data-keep="3"></p>
+      <div class="col plates"></div>
+      <p class="status" role="status"></p>
+      <div class="foot"></div>
+    </section>
+
+    <section id="controls" class="part" hidden>
+      <h2 class="title">CONTROLLERS</h2>
+      <p class="words"></p>
+      <p class="ask"></p>
+      <div class="col plates"></div>
+      <p class="none">No controller is connected.</p>
+      <p class="status" role="status"></p>
+      <div class="foot"></div>
+    </section>
+
+    <section id="graphics" class="part" hidden>
+      <p class="words"></p>
+      <div class="go"></div>
+      <div class="foot"></div>
+    </section>
+
+    <section id="work" class="part" hidden>
+      <h2 class="title fit"></h2>
+      <div class="bar"><i></i><b class="percent"></b></div>
+      <p class="stage"></p>
+      <p class="message"></p>
+      <div class="foot"></div>
+    </section>
+    <p id="work-note" hidden>Cancel stops within a file and changes nothing.</p>
+  </div>
+
+  <p id="picker" hidden></p>
+</body>
+</html>

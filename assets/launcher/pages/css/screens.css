@@ -1,0 +1,78 @@
+/* Every screen but the games: a band above and below, and its part between them, 640 units wide */
+.band { position: absolute; left: 0; right: 0; background: var(--panel); }
+.band.top { top: 0; height: 9.7rem; border-bottom: .1rem solid var(--amber-edge); }
+.band.bottom { bottom: 0; height: 4.9rem; border-top: .1rem solid var(--amber-edge); }
+#page { position: absolute; inset: 0; }
+#head { position: absolute; inset: 0 0 auto; height: 9.6rem; display: flex; align-items: center; justify-content: center; }
+#head .emblem { width: 7.2rem; height: 7.2rem; }
+#head .emblem.small { width: 6.6rem; height: 6.6rem; margin: 0 .2rem; }
+#head .emblem.picture { width: 6.4rem; height: 6.4rem; margin: 0 .2rem; border: .1rem solid var(--edge); }
+#head .names { position: relative; margin-left: 1.2rem; }
+#head .name { font-size: 4rem; line-height: 4.8rem; }
+#head .with .name { margin-bottom: 2.2rem; font-size: 3.8rem; line-height: 4.4rem; }
+#head .game { position: absolute; left: 0; top: 4.6rem; width: 50rem; padding-left: .2rem; font-size: 1.5rem; line-height: 2.2rem; color: var(--amber-edge); }
+
+.part { position: absolute; top: 9.7rem; bottom: 4.9rem; left: 50%; width: 64rem; margin-left: -32rem; text-align: center; line-height: 1.57; overflow-wrap: anywhere; }
+.part > .title { position: absolute; left: 0; right: 0; color: var(--amber-edge); font-size: 2rem; line-height: 3rem; }
+.part > .words { font-size: 1.4rem; }
+.part > .path { font-size: 1.4rem; color: var(--amber-edge); }
+.part > .status { position: absolute; left: 8rem; width: 48rem; }
+
+/* .col: plates under each other. .pair: small ones beside each other. .foot: the way back, at the bottom. */
+.col { position: absolute; left: 13rem; width: 38rem; }
+.col button { width: 100%; height: 4.4rem; margin-bottom: .6rem; }
+.col .label { font-size: 2rem; }
+.col.pair { display: flex; gap: .8rem; }
+.col.pair button { flex: 1; width: auto; height: 3.6rem; margin: 0; }
+.col.pair .label { font-size: 1.8rem; }
+.foot { position: absolute; left: 0; right: 0; bottom: 1.3rem; display: flex; justify-content: center; gap: 2rem; }
+.foot button { width: 14rem; height: 3.4rem; }
+.foot .label { font-size: 1.8rem; }
+
+/* From the top: the words' box grows with the words, and what is under it moves down */
+#find { display: flex; flex-direction: column; align-items: center; padding: .7rem 0 1.3rem; }
+#find .words { flex: none; width: 50rem; min-height: 6.4rem; padding: 0 1rem; background: #101216; font-size: 1.3rem; line-height: 2.1rem; }
+#find > .status { position: static; flex: 0 1 4.3rem; min-height: min-content; margin-top: 1.1rem; }
+#find .col { position: static; flex: none; }
+#find .first button, #find .disc button { height: 5.2rem; margin: 0 0 .4rem; }
+#find .first .label, #find .disc .label { font-size: 2.2rem; }
+#find .disc { margin-top: .4rem; }
+
+#copies { display: flex; flex-direction: column; align-items: center; padding: 5.3rem 0 1.3rem; }
+#copies .title { top: 0; }
+#copies .words { position: absolute; top: 2.7rem; left: 0; right: 0; font-size: 1.3rem; color: var(--soft); }
+#copies .col { position: static; flex: none; }
+#copies .found { flex: 0 1 auto; width: 52rem; min-height: 0; overflow: hidden auto; }
+#copies .found button { height: 4.8rem; }
+#copies .pair { padding-top: .5rem; }
+#copies .pair button { height: 4.4rem; }
+#copies .foot { position: static; margin-top: .8rem; }
+
+#data .words { position: absolute; top: 2rem; left: 8rem; width: 48rem; font-size: 1.6rem; }
+#data .path { position: absolute; top: 6.8rem; left: 8rem; width: 48rem; }
+#data .plates { top: 15.3rem; }
+#data .plates button { height: 4.6rem; margin-bottom: .8rem; }
+#data > .status { top: 24.3rem; }
+#data.two > .status { top: 25.9rem; }
+
+#controls .title { top: .6rem; }
+#controls .words { position: absolute; top: 3.6rem; left: 8rem; width: 48rem; font-size: 1.3rem; line-height: 1.8rem; color: #b4bac4; }
+#controls .ask { position: absolute; top: 11.2rem; left: 8rem; width: 48rem; font-size: 2.4rem; }
+#controls .plates { top: 11.2rem; height: 12.8rem; overflow: hidden auto; }
+#controls .plates button { height: 4rem; }
+#controls .plates .label { font-size: 1.7rem; }
+#controls .none { position: absolute; top: 16.2rem; left: 0; right: 0; }
+#controls > .status { top: 24.4rem; }
+
+#graphics .words { position: absolute; top: 4rem; left: 9rem; width: 46rem; max-height: 20rem; overflow: hidden auto; font-size: 1.6rem; white-space: pre-line; }
+#graphics .go { position: absolute; top: 24.1rem; left: 0; right: 0; display: flex; justify-content: center; }
+#graphics .go button { width: 17rem; height: 4rem; }
+
+#work .title { top: 2.3rem; font-size: 2.6rem; line-height: 4rem; }
+#work .bar { position: absolute; top: 10.3rem; left: 12rem; width: 40rem; height: 2.6rem; padding: .1rem; border: .2rem solid #8c6432; background: #0a0c0e; }
+#work .bar i { display: block; height: 100%; background: #d68c28; }
+#work .percent { position: absolute; inset: 0; font: 1.4rem/2.2rem title; }
+#work .stage { position: absolute; top: 13.9rem; left: 0; right: 0; }
+#work .message { position: absolute; top: 16.1rem; left: 0; right: 0; font-size: 1rem; color: var(--off); }
+#work .foot { bottom: 2.5rem; }
+#work-note { position: absolute; left: 1.6rem; bottom: 1.4rem; font-size: 1.2rem; color: var(--soft); }

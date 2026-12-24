@@ -1,0 +1,52 @@
+/* A game's page: SETTINGS (the rebuild, then the original games' files it needs) and WHAT'S NEW */
+#game .tabs { position: absolute; top: .4rem; left: 0; right: 0; height: 2.8rem; display: flex; justify-content: center; gap: 3rem; border-bottom: .1rem solid #2c333d; }
+#game .tab { width: 7.2rem; height: 2.7rem; }
+#game .tab:last-child { width: 9.2rem; }
+#game .rows { position: absolute; top: 4rem; left: 0; right: 0; text-align: left; }
+#game .kind { height: 1.4rem; margin-top: .6rem; color: var(--amber-edge); font-size: 1.2rem; line-height: 1.4rem; }
+#game .kind small { margin-left: .8rem; font: .8rem/1.1rem body; color: var(--faint); vertical-align: baseline; }
+#game .kind .tag { display: inline-block; padding: 0 .5rem; border: .1rem solid #5a4a26; border-radius: .2rem; color: #c8b27a; }
+#game .files-head { margin-top: 1.2rem; }
+
+/* Our own program, set apart from the original games' files by a warm panel */
+.rebuild { display: flex; align-items: center; height: 6.7rem; margin-top: .5rem; padding: 0 .9rem 0 .8rem; border: .1rem solid #6b5424; border-radius: .3rem; background: linear-gradient(to right, #221c11, #171b21); }
+.rebuild .cover { flex: none; width: 5.1rem; height: 5.1rem; margin-right: 1.1rem; padding: 0; border: .1rem solid #3a3220; border-radius: 0; background: none; }
+.rebuild .about { flex: 1; min-width: 0; }
+.rebuild .name { font-size: 1.5rem; line-height: 1.6rem; }
+.rebuild .text { font: 1rem/1.3rem body; white-space: nowrap; }
+.rebuild .where { font: .9rem/1.2rem body; color: #959ca8; }
+.rebuild .where.first { color: #f0c46e; }
+.rebuild .buttons { flex: none; display: flex; }
+.rebuild button { width: 8.7rem; height: 3.1rem; margin-left: .8rem; }
+.rebuild button:last-child { width: 11.3rem; }
+.rebuild .label { font-size: 1.4rem; }
+
+/* A row a set of files: here (a tick) or missing (a mark) */
+.file { display: flex; align-items: center; height: 3.5rem; margin-top: .4rem; padding: 0 .6rem 0 1rem; border: .1rem solid #2c333d; border-radius: .2rem; background: #161b21; }
+.file .sign { flex: none; display: flex; align-items: center; justify-content: center; width: 1.4rem; height: 1.4rem; margin-right: .9rem; border: .15rem solid; border-radius: 50%; color: #8fd18f; }
+.file .sign .icon { width: .8rem; height: .7rem; }
+.file .sign::after { content: none; font-size: 1.1rem; line-height: 1; }
+.file.missing .sign { color: var(--amber); }
+.file.missing .sign .icon { display: none; }
+.file.missing .sign::after { content: "!"; }
+.file .name { flex: none; width: 19.6rem; margin-right: .9rem; font-size: 1.3rem; line-height: 1.6rem; }
+.file .words { flex: 1; min-width: 0; font: 1.1rem/1.4rem body; color: #b4bac4; }
+.file.missing .words { color: #f0c46e; }
+.file .buttons { flex: none; display: flex; }
+.file button { width: 8rem; height: 2.5rem; margin-left: .6rem; }
+.file .want { width: 9.3rem; }
+.file .label { font-size: 1.3rem; }
+
+/* What it has to say stands on the way back's line and grows upward */
+#game > .status { bottom: 4.9rem; line-height: 1.7rem; max-height: 5.1rem; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+#game.new > .status { max-height: 1.7rem; -webkit-line-clamp: 1; }
+
+#game .notes { position: absolute; top: 4rem; left: 0; right: 0; height: 22.6rem; padding: .6rem 1.2rem .6rem 1.4rem; overflow: hidden auto;
+  border: .1rem solid #3c424b; border-radius: .2rem; background: linear-gradient(#2c313ac4, #1a1d22c4); text-align: left; font: 1.2rem/1.7rem body; }
+#game .notes p { min-height: .8rem; word-spacing: 0; }
+#game .notes .version { font: 1.5rem/2.1rem title; color: var(--amber-edge); }
+#game .notes .heading { font: 1.3rem/1.9rem title; color: var(--amber-edge); }
+#game .notes .credit { color: #b4bac4; }
+#game .notes .item { display: block; height: auto; padding: 0 0 0 1rem; margin-bottom: .3rem; }
+#game .notes .blank { height: .8rem; }
+#game .scroll-more { position: absolute; top: 26.8rem; right: .6rem; font-size: 1.1rem; color: var(--off); }

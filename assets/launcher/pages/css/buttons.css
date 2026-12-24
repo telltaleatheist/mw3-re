@@ -1,0 +1,58 @@
+/* Every button. "Lit" is the one the keys or the controller are at, else the one under the mouse, never both:
+   js/steer.js puts "steered" on the document while keys or a controller are used. */
+button {
+  position: relative; display: flex; flex-direction: column; justify-content: center; flex: none; min-width: 0; margin: 0; padding: 0;
+  border: .1rem solid transparent; border-radius: 0; outline: none; background: none;
+  font: inherit; line-height: 1.2; color: inherit; text-align: center; text-shadow: inherit; cursor: default;
+}
+button .label { word-spacing: var(--airy); }
+
+.plate, .flat, .gear { background: #1c2026; border-color: #454c55; padding: 0 .7rem; }
+.plate { padding: 0 1.5rem; }
+.gear { padding: 0; }
+.gear .icon { width: 2.1rem; height: 2.1rem; margin: 0 auto; }
+.plate .sub { font-size: 1.2rem; line-height: 1.5rem; color: #b4bac4; }
+.plate.two .label { line-height: 1; }
+.flat .label { font-size: 1.5rem; }
+.flat.want { color: var(--amber-lit); }
+
+.amber, .seg { background: var(--amber); border-color: var(--amber); color: var(--ink); padding: 0 .7rem; text-shadow: none; }
+.amber .label { font-size: 1.8rem; }
+.seg { padding: .6rem 0 0; justify-content: flex-start; border-left-width: 0; }
+.seg .icon { width: 1.7rem; height: 1.4rem; margin: 0 auto; }
+.seg .word { font-size: 1rem; line-height: 1.4rem; }
+.seg::before { content: ""; position: absolute; left: 0; top: .8rem; bottom: .8rem; width: .1rem; background: #9a5c0c; }
+
+.tab { background: none; border-width: 0 0 .3rem; border-color: transparent; padding: 0; color: #a9b1ba; }
+.tab[aria-current] { border-color: var(--amber); color: var(--amber-lit); }
+
+/* A setting: its name and a line under it, ON and OFF at its end */
+.switch {
+  flex-direction: row; align-items: center; width: 100%; height: 4.6rem; padding: 0 1.2rem; margin-bottom: .6rem;
+  background: #141920; border-color: var(--edge); text-align: left;
+}
+.switch .words { flex: 1; min-width: 0; }
+.switch .label { font-size: 1.3rem; line-height: 1.7rem; }
+.switch .sub { font: 1rem/1.4rem body; color: var(--faint); }
+.switch .toggle { flex: none; display: flex; margin-left: 1.4rem; border: .1rem solid #454c55; font-size: 1rem; line-height: 2rem; text-align: center; text-shadow: none; }
+.switch .toggle span { width: 3.8rem; height: 2rem; color: var(--off); }
+.switch[aria-checked="false"] .no { background: #2a2e36; color: var(--text); }
+.switch[aria-checked="true"] .yes { background: #f5b445; color: #1a1206; }
+
+/* Lit */
+.steered button:focus, :root:not(.steered) button:hover { background: #2a2e36; border-color: var(--amber-edge); }
+.steered .switch:focus, :root:not(.steered) .switch:hover { background: #1b222b; }
+.steered .amber:focus, .steered .seg:focus, :root:not(.steered) .amber:hover, :root:not(.steered) .seg:hover { background: var(--amber-lit); }
+.steered .tab:not([aria-current]):focus, :root:not(.steered) .tab:not([aria-current]):hover { background: none; border-color: #8c6432; color: var(--text); }
+.steered .tab[aria-current]:focus, :root:not(.steered) .tab[aria-current]:hover { background: none; border-color: var(--amber); }
+
+/* Dim: it is there and can't be pressed now. Not `disabled`, so that a button that goes dim keeps the keys' place. */
+button[aria-disabled="true"]:is(.plate, .flat, .gear, .amber, .seg, .tick) { background: #22252a; border-color: #3a3f46; color: var(--off); }
+[aria-disabled="true"] .sub { color: var(--off); }
+.seg[aria-disabled="true"]::before { background: #5a616a; }
+
+/* An update waits: its button breathes, two seconds a breath */
+@keyframes breathe { from { background-color: #b07414; border-color: #b07414; } to { background-color: #ffb84d; border-color: #ffb84d; } }
+.breathing:not([aria-disabled="true"]) { animation: breathe 1s cubic-bezier(.37, 0, .63, 1) infinite alternate; }
+.steered .breathing:focus, :root:not(.steered) .breathing:hover, .quiet .breathing { animation: none; }
+@media (prefers-reduced-motion: reduce) { .breathing { animation: none !important; } }
