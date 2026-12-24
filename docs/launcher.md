@@ -2013,8 +2013,10 @@ panel's lines and nothing flickers. Measured on the Mac (a shot, five runs):
 the first frame at about 1.16 s with both programs answering, 3.2 s with
 neither (the older path's own checks, Pirate's Moon's search the slow part);
 Pirate's Moon's ask adds nothing. After the start a status is asked again
-when a panel's lines are made, at most once a frame (`status_fresh_`), so a
-change the launcher made (an install, a link, ADD FROM MY DISC) shows. From
+when something changed: an install, an update, an uninstall, a link, the
+game's end, its files copied in or added to, the data folder moved, a game it
+needs found or gone (BT-211: on its own thread, the last answer shown
+meanwhile; until then once a frame, the picture held still). From
 the status: the copy in use and its data (`find_install`, `find_pm`; the
 note `found by the search, not set up yet` makes it an offer), what it
 lacks (`files.lacks`: the panel's "no music" and the like), the notes (the
@@ -2076,11 +2078,24 @@ saying only "no answer". Now:
   without `"setup": 1` is older (`older_game`, `mw1_too_old`). The panels
   say "Checking ..." or "did not answer: PLAY asks again" instead of
   "Update it".
-- A panel's lines do not ask again while an ask is on its thread, nor after
-  one gave none (a program that hangs would hold every frame); an event
-  (PLAY, a run's end, an install, a link) asks again.
+- A panel's lines never ask (a program that hangs would hold every frame);
+  an event (PLAY, a run's end, an install, a link) does.
+- Since BT-211 every ask is on its own thread (the kit's `core/games.h`):
+  - PLAY for MechWarrior 3 and Pirate's Moon asks what the game says now, as
+    before, but its button says CHECKING... meanwhile. Any other press, Escape
+    or a file dropped leaves it, and an answer more than 5 s after the press
+    starts nothing while the window is out of sight ("... is ready: press
+    PLAY.").
+  - A game that failed at its start is asked first; its game files are
+    offered then, unless the player has moved on.
+  - Work that changed a game's files (`work_settled`) ends once the game has
+    answered, its bar up until then.
+  - An install, an update, an uninstall or the data folder's move first stops
+    that game's ask, by the program's own handle. One that won't end within
+    6 s: nothing is changed, and the status line says why. PLAY waits while a
+    background update is being put in place.
 - A quit does not wait for an ask on its thread: its answer is its own
-  (`LaterAsk`), and its program is stopped with the curls (`stop_asking`,
+  (`core::Asked`), and its program is stopped with the curls (`stop_asking`,
   `run_program`'s `quits`), the launcher waiting at most a second for that.
 - A link to a copy older than one found elsewhere (the program's own record,
   a Setup's, Applications) moves to the newer one (`find_link`); before, a
