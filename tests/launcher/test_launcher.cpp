@@ -10722,6 +10722,54 @@ TEST(launcher_controllers_page_says_how_a_setup_ended) {
   }
 }
 
+// CANCEL while a device is set up, by the mouse with a key already taken: the game's controls are as they were, and it can
+// be started again at once. A button held skips when its second is up, not when it is let go; the last one's is saved only
+// once it is let go, so what is held never presses anything on the screen after.
+TEST(launcher_controllers_page_cancels_and_skips_in_time) {
+  const std::string idle = "move 5,5;move 6,5;move 5,5;move 6,5;move 5,5;move 6,5;move 5,5;move 6,5;", had = "# mine\n[keyboard]\na = [\"Q\"]\n";
+  const std::string pad = "down,down,right,right,south,right,south,down,down,down,south,down,south,east,hold:lb:";
+  const char* const stopped = "controls: setting up stopped (CANCEL)";
+  struct Case {
+    const char *name, *then;
+    std::string mouse, vpad;
+    std::vector<const char*> log;  // in this order
+    const char* never;
+    std::string saved;  // "*": it holds the pad's too
+  };
+  for (const Case& c : std::vector<Case>{
+           {"mouse", "CONTROLLERS|SET UP KEYBOARD", idle + idle + "key X;move 427,562;click 427,562", "", {"set up the keyboard", "asks B", stopped, "screen controls: SET UP KEYBOARD"}, "saved in", had},
+           {"again", "CONTROLLERS|SET UP KEYBOARD|CANCEL|SET UP KEYBOARD", idle + idle + "key X;key Escape", "",
+            {"set up the keyboard", stopped, "set up the keyboard", "The keyboard saved in "}, "not saved", "# mine\n[keyboard]\na = [\"X\"]\nb = [\"Escape\"]\n"},
+           {"pad", "CONTROLLERS|SET UP LAUNCHER CHECK PAD|CANCEL|SET UP LAUNCHER CHECK PAD", "", "none", {"set up Launcher check pad", stopped, "set up Launcher check pad"}, "saved in", had},
+           {"held", "", "", pad + "60000", {"asks B", "asks HOTKEY (step 3 of 3)"}, "saved in", had},
+           {"last", "", "", pad + "1500,hold:back:60000", {"asks HOTKEY (step 3 of 3)", "pad step back"}, "saved in", had},
+           {"let_go", "", "", pad + "1500,hold:back:1500", {"asks HOTKEY (step 3 of 3)", "pad step back", "Launcher check pad saved in ", "screen controls: SET UP KEYBOARD"}, "screen game: SETTINGS, WHAT'S NEW, GAME FILES, CONTROLLERS, BACK\nmw3: launcher: screen main", "*"}}) {
+    const std::string root = std::string(MW3_TEST_TMP) + "/launcher_ctl_fault_" + c.name;
+    controls_stand_in(root, true);
+    std::ofstream(root + "/user/settings.toml") << had;
+    std::vector<std::pair<std::string, std::string>> env = {
+        {"MW3_GAMES_API", "file://" + root + "/api/{repo}.json"}, {"MW3_GAMES_DIR", root + "/games"}, {"MW3_CHI_BIN", root + "/chi"},
+        {"MW3_LAUNCHER_FRAMES", *c.then ? "300" : "600"}, {"MW3_LAUNCHER_FRAME_SHOT", root + "/last.bmp"}};
+    if (*c.then) env.push_back({"MW3_LAUNCHER_PRESS", "INCEPTION ORIGINAL SETTINGS"}), env.push_back({"MW3_LAUNCHER_PRESS_THEN", c.then});
+    if (!c.mouse.empty()) env.push_back({"MW3_LAUNCHER_MOUSE", c.mouse});
+    if (!c.vpad.empty()) env.push_back({"MW3_LAUNCHER_VPAD", c.vpad}), env.push_back({"MW3_LAUNCHER_PAD_BACKGROUND", "1"});
+    const LauncherRun r = run_launcher_with((std::string("launcher_ctl_fault_run_") + c.name).c_str(), "exit 0", nullptr, env, nullptr, false);
+    std::printf("  %s:\n", c.name);
+said_lines(r.log, {"screen controls", "controls:", "key ", "mouse: click", "pad step"});
+    size_t at = r.log.find("screen controls: ");
+    EXPECT(r.exited && at != std::string::npos);
+    for (const char* l : c.log) {
+      const size_t next = r.log.find(l, at);
+      EXPECT(next != std::string::npos);
+      if (next == std::string::npos) std::printf("    not in its turn: %s\n", l);
+      else at = next + 1;
+    }
+    EXPECT(!has(r.log, c.never));
+    const std::string saved = text_of(root + "/user/settings.toml");
+    EXPECT(c.saved == "*" ? saved.rfind(had, 0) == 0 && has(saved, "a = [\"east\"]") && has(saved, "hotkey = []") : saved == c.saved);
+  }
+}
+
 // CONFIGURE on a kit game's page (BT-133): there only when its status says `configure` (launcher_controllers_page_sets_a_pad_up:
 // none without it), before CONTROLLERS; pressed, the game started with --setup --configure and watched as a run, its
 // exit logged as CONFIGURE's; greyed while the game runs, "Close the game first", nothing started.
