@@ -791,9 +791,13 @@ TEST(sdl_program_launcher_never_asks_for_a_badge) {
   fs::create_directories(dir + "/wd", ec), fs::create_directories(dir + "/games", ec);
   setenv("MW3_TODAY", "2026-12-17", 1), setenv("MW3_GAMES_DIR", (dir + "/games").c_str(), 1), setenv("MW3_LAUNCHER_FRAMES", "300", 1);
   setenv("MW3_LAUNCHER_PICTURES", "1", 1), setenv("MW3_LAUNCHER_PRESS", "PIRATE'S MOON SETTINGS", 1);
+  std::string revision;  // the live catalog's
   {
     std::ifstream in(std::string(MW3_TEST_FIXTURES) + "/../../catalog/games.json");
     std::string live((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const size_t rev = live.find("\"revision\": ");
+    EXPECT(rev != std::string::npos);
+    if (rev != std::string::npos) revision = std::to_string(std::atoi(live.c_str() + rev + 12));
     const size_t at = live.find("\"cover\": \"cover_mcg.png\"");
     EXPECT(at != std::string::npos);
     if (at != std::string::npos) live.erase(at, live.find("\"banner\"", at) - at);  // its cover and cover_sha256
@@ -811,7 +815,7 @@ TEST(sdl_program_launcher_never_asks_for_a_badge) {
   for (size_t a = 0; (a = log.find("picture asked: ", a)) != std::string::npos; ++a) asked += log.substr(a + 15, log.find('\n', a) - a - 15) + " ";
   std::printf("  pictures asked: %s\n", asked.c_str());
   EXPECT(has(log, "screen main: ") && has(log, "screen game: ") && has(log, "pressed PIRATE'S MOON SETTINGS"));
-  EXPECT(has(log, "catalog: the built-in one (revision 21)") && !has(asked, "cover_mcg.png "));
+  EXPECT(has(log, ("catalog: the built-in one (revision " + revision + ")").c_str()) && !has(asked, "cover_mcg.png "));
   EXPECT(has(asked, "cover_mw3.png ") && has(asked, "banner_pm.png ") && has(asked, "cover_pm.png "));  // pm picked by its gear
   EXPECT(!has(asked, "badge_") && !has(log, "not found\n"));
   bool cached = false;
@@ -1362,12 +1366,14 @@ TEST(sdl_program_launcher_covers_hold_their_names) {
   struct State {
     const char* name;
     std::vector<std::string> keys;  // installed
-    bool mw3_set_up;
-    const char* banner;  // the MW1 Remake's button
+    bool mw3_set_up, pm_set_up;  // their game files there
+    const char* banner;          // the MW1 Remake's button
   };
-  const State states[] = {{"none", {}, false, "DOWNLOAD"}, {"all", {"mw3", "pm", "mw1r", "mw1", "chi", "chr", "mcg"}, true, "PLAY"},
-                          {"mw1", {"mw1"}, false, "SET UP"}, {"mw1-mw3", {"mw1", "mw3"}, false, "SET UP"},
-                          {"mw1-mw3-set-up", {"mw1", "mw3"}, true, "SET UP"}};
+  const std::vector<std::string> every = {"mw3", "pm", "mw1r", "mw1", "chi", "chr", "mcg"};
+  const State states[] = {{"none", {}, false, false, "DOWNLOAD"}, {"all", every, true, true, "PLAY"},
+                          {"all-no-pm-files", every, true, false, "SET UP"},  // BT-254
+                          {"mw1", {"mw1"}, false, false, "SET UP"}, {"mw1-mw3", {"mw1", "mw3"}, false, false, "SET UP"},
+                          {"mw1-mw3-set-up", {"mw1", "mw3"}, true, false, "SET UP"}};
   using Box = std::pair<std::array<int, 4>, std::string>;
   auto boxes = [](const std::string& log, const std::string& what) {
     std::vector<Box> out;
@@ -1400,11 +1406,13 @@ TEST(sdl_program_launcher_covers_hold_their_names) {
     for (const auto& [k, prog, tag] : games)
       if (std::find(s.keys.begin(), s.keys.end(), k) != s.keys.end()) install(d + "/games", k, prog, tag);
     if (s.mw3_set_up) fs::create_directories(d + "/wd/install", ec), std::ofstream(d + "/wd/mw3.cfg") << "install=" << d << "/wd/install\n";
+    const std::string pm_files = d + "/usual/Pirate's Moon/install";  // beside MechWarrior 3's usual folder
+    if (s.pm_set_up) fs::create_directories(pm_files, ec), std::ofstream(pm_files + "/Mech3.exe") << "x";
     setenv("MW3_TODAY", "2026-12-17", 1), setenv("MW3_GAMES_DIR", (d + "/games").c_str(), 1);
     setenv("MW3_LAUNCHER_SHOT_SIZE", size, 1), setenv("MW3_LAUNCHER_SHOT_GAME", key.c_str(), 1);
-    setenv("MW3_BUILTIN_CATALOG_FILE", catalog.c_str(), 1);
+    setenv("MW3_BUILTIN_CATALOG_FILE", catalog.c_str(), 1), setenv("MW3_USUAL_FOLDER", (d + "/usual/MechWarrior 3").c_str(), 1);
     const pid_t pid = spawn_launcher({"--write-dir", d + "/wd", "--launcher-shot", d + "/shot.bmp", "--launcher-screen", "main"}, d + "/shot.log");
-    for (const char* v : {"MW3_TODAY", "MW3_GAMES_DIR", "MW3_LAUNCHER_SHOT_SIZE", "MW3_LAUNCHER_SHOT_GAME"}) unsetenv(v);
+    for (const char* v : {"MW3_TODAY", "MW3_GAMES_DIR", "MW3_LAUNCHER_SHOT_SIZE", "MW3_LAUNCHER_SHOT_GAME", "MW3_USUAL_FOLDER"}) unsetenv(v);
     setenv("MW3_BUILTIN_CATALOG_FILE", (std::string(MW3_TEST_FIXTURES) + "/builtin-catalog.json").c_str(), 1);
     int status = 0;
     EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
@@ -1460,7 +1468,7 @@ TEST(sdl_program_launcher_covers_hold_their_names) {
         ++shots;
       }
     }
-  EXPECT(shots == 3 * 5 + 2 * 6);
+  EXPECT(shots == 3 * 6 + 2 * 6);
   const int grown = shoot("long-1280x720-mw1", states[0], "1280x720", "mw1", dir + "/long.json");
   std::printf("  covers %d high, %d with the long name\n", tall, grown);
   EXPECT(grown > tall + 20);  // two lines more at least
