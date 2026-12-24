@@ -1781,7 +1781,7 @@ TEST(sdl_program_launcher_rechecks_while_open) {
             for (int i = 0; i < 400; ++i) {
               std::ifstream f(dir + "/launcher.log");
               const std::string log((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-              if (has(log, "Pirate's Moon 1.2.3 is the newest") && has(log, "update check at the start: ")) break;
+              if (has(log, "MechWarrior 3: Pirate's Moon 1.2.3 is the newest") && has(log, "update check at the start: ")) break;
               std::this_thread::sleep_for(std::chrono::milliseconds(50));
             }
             if (c.game) std::ofstream(dir + "/api/mech3-pm-re.json") << rel("pm-v1.2.5", "PM-Rebuild-pm-v1.2.5");
@@ -1798,8 +1798,8 @@ TEST(sdl_program_launcher_rechecks_while_open) {
     EXPECT(r.exited && has(before, "launcher: ") && !has(before, "card PIRATE'S MOON: PLAY, UPDATE") && has(after, "CHECK FOR UPDATES, QUIT\n"));
     EXPECT(has(after, "card PIRATE'S MOON: PLAY, UPDATE\n") == c.game && has(after, "UPDATE AVAILABLE 98.1.0") == c.launcher);
     // Each found named on the status line, the launcher last; the button counts them (2026-11-30: UPDATE ALL (N)).
-    EXPECT(has(after, c.launcher ? "launcher: updates: Ready to update: Pirate's Moon 1.2.5, the BattleTech launcher 98.1.0.\n"
-                                 : "launcher: updates: Ready to update: Pirate's Moon 1.2.5.\n") == c.game);
+    EXPECT(has(after, c.launcher ? "launcher: updates: Ready to update: MechWarrior 3: Pirate's Moon 1.2.5, the BattleTech launcher 98.1.0.\n"
+                                 : "launcher: updates: Ready to update: MechWarrior 3: Pirate's Moon 1.2.5.\n") == c.game);
     EXPECT(has(after, "launcher: updates: Ready to update: the BattleTech launcher 98.1.0.\n") == (c.launcher && !c.game));
     EXPECT(has(after, "launcher: updates: Everything is up to date.\n") == (!c.game && !c.launcher));
     const int n = (c.game ? 1 : 0) + (c.launcher ? 1 : 0);
@@ -1809,8 +1809,8 @@ TEST(sdl_program_launcher_rechecks_while_open) {
     if (c.all) {  // Pirate's Moon's download failed; after a failure the launcher waits for UPDATE LAUNCHER
       const size_t box = std::min(after.find("pressed UPDATE ALL (2)"), after.size());
       std::printf("    %s\n", after.substr(box, 900).c_str());
-      EXPECT(has(after, "screen main: ") && has(after, ", UPDATE ALL (2), QUIT, [x] Pirate's Moon, [x] BattleTech launcher, UPDATE ALL, CANCEL\n"));
-      EXPECT(has(after, "update all: Pirate's Moon 1.2.5: failed: ") && has(after, ", UPDATE LAUNCHER, CLOSE\n"));
+      EXPECT(has(after, "screen main: ") && has(after, ", UPDATE ALL (2), QUIT, [x] MechWarrior 3: Pirate's Moon, [x] BattleTech launcher, UPDATE ALL, CANCEL\n"));
+      EXPECT(has(after, "update all: MechWarrior 3: Pirate's Moon 1.2.5: failed: ") && has(after, ", UPDATE LAUNCHER, CLOSE\n"));
       EXPECT(has(after, "; BattleTech launcher 98.1.0: not yet: it restarts\n") && !has(after, "BattleTech launcher 98.1.0: at work"));
       EXPECT(has(after, "job: Updates: game:pm 0.0 MB, launcher 0.0 MB (0.0 MB in all)") && has(after, "job: ended at "));  // one bar for them all
     }
@@ -6626,8 +6626,8 @@ TEST(sdl_program_launcher_update_box_lists_flush_left) {
   EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
   std::ifstream f(dir + "/shot.log");
   const std::string log((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-  EXPECT(has(log, "launcher: updates: Ready to update: Pirate's Moon 1.2.5, MechWarrior 1 Remake 1.0.9, the BattleTech launcher 98.1.0.\n"));
-  EXPECT(has(log, ", UPDATE ALL (3), QUIT, [x] Pirate's Moon, [x] MechWarrior 1 Remake, [x] BattleTech launcher, UPDATE ALL, CANCEL\n"));
+  EXPECT(has(log, "launcher: updates: Ready to update: MechWarrior 3: Pirate's Moon 1.2.5, MechWarrior 1 Remake 1.0.9, the BattleTech launcher 98.1.0.\n"));
+  EXPECT(has(log, ", UPDATE ALL (3), QUIT, [x] MechWarrior 3: Pirate's Moon, [x] MechWarrior 1 Remake, [x] BattleTech launcher, UPDATE ALL, CANCEL\n"));
   // The cover dims all else: what is bright is the box's. A line: a band of rows under 25 pixels high with light text
   // (the title is amber alone; a button is taller).
   struct Line { int top, bottom, light_left = 9999, light_right = -1, amber_left = 9999; };
@@ -8307,10 +8307,33 @@ TEST(sdl_program_launcher_asks_its_own_copy_to_update_itself) {
 
 // A picked folder for every game of the catalog, its seventh too (2026-11-28: a fixed table of six was read past its
 // end for Revenge Rebuild): an empty one is the game's, one marked for it is the game's, any other gets the game's
-// own folder inside it, named as the kit's family folder names it (its catalog name, "Pirate's Moon" with its ').
+// own folder inside it, named as the kit's family folder names it (its catalog "folder", "Pirate's Moon" with its ', or
+// its catalog name). BT-204: a name Windows can hold as a folder, for every game of the shipped list too, whichever
+// system the check runs on.
 TEST(sdl_games_names_every_games_folder) {
   namespace fs = std::filesystem;
   std::error_code ec;
+  const auto windows_folder = [](const std::string& n) {
+    return !n.empty() && n.find_first_of("<>:\"/\\|?*") == std::string::npos && n.back() != '.' && n.back() != ' ' &&
+           std::none_of(n.begin(), n.end(), [](unsigned char c) { return c < 32; });
+  };
+  {
+    upgrades::update::Catalog c;
+    std::string why, names;
+    EXPECT(upgrades::update::parse_catalog(upgrades::update::shipped_catalog_text(), &c, &why) && c.games.size() >= 8);
+    for (const upgrades::update::CatalogGame& g : c.games) {
+      const std::string n = g.folder.empty() ? g.name : g.folder;  // a name no folder can have needs its "folder"
+      names += (names.empty() ? "" : ", ") + g.key + "=" + n;
+      if (!windows_folder(n)) std::printf("  shipped: %s: \"%s\" is no folder's name on Windows: give the game a \"folder\"\n", g.key.c_str(), n.c_str());
+      EXPECT(windows_folder(n));
+      if (g.key == "pm") EXPECT(n == "Pirate's Moon");  // its own Setup's and dmg's folder
+    }
+    std::printf("shipped: %s\n", names.c_str());
+  }
+  // Without a "folder", what Windows refuses is replaced, the same on every system.
+  EXPECT(sdlfe::games::folder_safe("MechWarrior 3: Pirate's Moon") == "MechWarrior 3 - Pirate's Moon");
+  EXPECT(sdlfe::games::folder_safe("A/B\\C*?\"<>|\t. .") == "A-B-C-------" && sdlfe::games::folder_safe("Revenge Rebuild") == "Revenge Rebuild");
+  EXPECT(sdlfe::games::folder_safe(" . ").empty());
   const fs::path dir = fs::path(MW3_TEST_TMP) / "game_folder_names";
   fs::remove_all(dir, ec);
   fs::create_directories(dir / "empty", ec);
@@ -8320,11 +8343,11 @@ TEST(sdl_games_names_every_games_folder) {
     const upgrades::update::Game g = upgrades::update::game_at(i);
     const std::string name = sdlfe::games::game_folder_name(g), key = upgrades::update::game_info(g).key;
     all += (all.empty() ? "" : ", ") + key + "=" + name;
-    EXPECT(!name.empty() && name == upgrades::update::game_info(g).name);
+    EXPECT(windows_folder(name) && name == (key == "pm" ? "Pirate's Moon" : upgrades::update::game_info(g).name));
     EXPECT(sdlfe::games::game_folder_in(dir.string(), g) == (dir / name).string());
     EXPECT(sdlfe::games::game_folder_in((dir / "empty").string(), g) == (dir / "empty").string());
     const fs::path marked = dir / ("marked-" + key);
-    std::ofstream((fs::create_directories(marked, ec), marked / rekit::kGameFolderMark)) << "game=" << key << "\n";
+    std::ofstream((fs::create_directories(marked, ec), marked / rekit::kGameFolderMark), std::ios::binary) << "game=" << key << "\n";
     EXPECT(sdlfe::games::game_folder_in(marked.string(), g) == marked.string());
   }
   std::printf("%d games: %s\n", upgrades::update::game_count(), all.c_str());
@@ -8355,6 +8378,101 @@ TEST(sdl_games_names_every_games_folder) {
 #endif
   if (!check::failures) fs::remove_all(dir, ec);
 }
+
+// A game renamed in the catalog (BT-204; "Pirate's Moon" became "MechWarrior 3: Pirate's Moon" in 2.5.0): its copy is
+// found by the mark in its folder, whatever the folder's name, and updated there; of two the newer one; neither touched.
+TEST(sdl_games_finds_a_renamed_games_copy) {
+  namespace fs = std::filesystem;
+  namespace u = upgrades::update;
+  std::error_code ec;
+  const fs::path dir = fs::path(MW3_TEST_TMP) / "game_renamed";
+  fs::remove_all(dir, ec);
+  const u::Game pm = u::game_at(sdlfe::kPmAt), mw3 = u::game_at(sdlfe::kMw3At);
+#if defined(_WIN32)
+  const char* const program = "mw3pm.exe";
+  const std::string renamed = "MechWarrior 3 - Pirate's Moon";  // a colon can't be in a folder's name there
+#else
+  const char* const program = "mw3pm";
+  const std::string renamed = "MechWarrior 3: Pirate's Moon";
+#endif
+  const auto put = [&](const fs::path& L, const std::string& tag, const std::string& key = "pm") {
+    fs::create_directories(L, ec);
+    std::ofstream(L / rekit::kGameFolderMark, std::ios::binary) << "# x\ngame=" << key << "\n";  // as the launcher writes it
+    if (tag.empty()) return;
+    std::ofstream(L / u::kInstalledName, std::ios::binary) << "# x\ngame=" << key << "\ntag=" << tag << "\nfile=x\nsha256=x\nfrom=github\n";
+    std::ofstream(L / program) << "x";
+  };
+  const auto place = [&](const fs::path& root) { return fs::path(sdlfe::games::place_in(root.string(), pm)).filename().string(); };
+  const auto is = [&](const char* what, const std::string& got, const std::string& want) {
+    std::printf("%s: %s\n", what, got.c_str());
+    EXPECT(got == want);
+  };
+  is("nothing there", place(dir / "none"), "Pirate's Moon");
+  put(dir / "a" / "Pirate's Moon", "pm-v1.3.4"), put(dir / "a" / "MechWarrior 3", "v1.8.3", "mw3");
+  is("2.3.0 to 2.4.3's folder", place(dir / "a"), "Pirate's Moon");
+  put(dir / "b" / renamed, "pm-v1.9.0"), fs::create_directories(dir / "b" / "someone's", ec);
+  is("2.5.0's folder", place(dir / "b"), renamed);
+  EXPECT(sdlfe::games::installed((dir / "b" / renamed).string(), pm, nullptr, nullptr));
+  put(dir / "c" / "Pirate's Moon", "pm-v1.3.4"), put(dir / "c" / renamed, "pm-v1.10.0");
+  is("both, the renamed newer", place(dir / "c"), renamed);
+  put(dir / "d" / "Pirate's Moon", "pm-v1.9.0"), put(dir / "d" / renamed, "pm-v1.9.0"), put(dir / "d" / "A copy", "pm-v1.9.0");
+  is("the same version in each", place(dir / "d"), "Pirate's Moon");
+  for (const fs::path& L : {dir / "c" / "Pirate's Moon", dir / "c" / renamed, dir / "d" / "Pirate's Moon", dir / "d" / renamed})
+    EXPECT(fs::exists(L / program) && fs::exists(L / u::kInstalledName));
+  put(dir / "e" / renamed, "");
+  std::ofstream((fs::create_directories(dir / "e" / renamed / "install", ec), dir / "e" / renamed / "install" / "Mech3.exe")) << "x";
+  is("no copy, the player's game files", place(dir / "e"), renamed);
+  put(dir / "f" / renamed, "pm-v1.9.0", "mw3");
+  is("another game's mark", place(dir / "f"), "Pirate's Moon");
+  put(dir / "g" / renamed, "");
+  std::ofstream(dir / "g" / renamed / program) << "x";  // a Setup's copy: linked, never written into
+  is("a copy the launcher did not install", place(dir / "g"), "Pirate's Moon");
+  // A picked folder that holds one the same; the record beside the family's folders by its line, not its folder's name.
+  EXPECT(sdlfe::games::game_folder_in((dir / "b").string(), pm) == (dir / "b" / renamed).string());
+  EXPECT(sdlfe::games::game_folder_in((dir / "b").string(), mw3) == (dir / "b" / "MechWarrior 3").string());
+  fs::create_directories(dir / "user" / "An old name", ec), fs::create_directories(dir / "user" / "Other", ec);
+  std::ofstream(dir / "user" / "An old name" / sdlfe::games::kProgramRecord, std::ios::binary) << "game=pm\r\nprogram=/x/mw3pm\r\n";
+  std::ofstream(dir / "user" / "Other" / sdlfe::games::kProgramRecord, std::ios::binary) << "game=pmx\nprogram=/x/y\n";
+  const std::vector<std::string> kept = sdlfe::games::folders_with((dir / "user").string(), sdlfe::games::kProgramRecord, pm);
+  EXPECT(kept.size() == 1 && kept[0] == (dir / "user" / "An old name").string());
+  if (!check::failures) fs::remove_all(dir, ec);
+}
+
+#if !defined(_WIN32)
+// The same through the launcher itself: an earlier name's copy is used, and a game's record is read from a user folder
+// of an earlier name (every game but the family's first two, whose user folders have fixed names).
+TEST(sdl_program_launcher_finds_a_renamed_game) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path dir = fs::path(MW3_TEST_TMP) / "launcher_renamed", L = dir / "games" / "MechWarrior 3: Pirate's Moon", U = dir / "usual";
+  fs::remove_all(dir, ec);
+  for (const fs::path& p : {L, dir / "wd", dir / "pmwd", dir / "bin", U / "MechWarrior 3", U / "An old name"}) fs::create_directories(p, ec);
+  const auto program = [&](const fs::path& at, const char* id, const char* version) {
+    std::ofstream(at) << "#!/bin/sh\necho '{\"kit\": 1, \"game\": \"" << id << "\", \"version\": \"" << version
+                      << "\", \"files\": {\"state\": \"missing\"}, \"first_run\": {\"pending\": []}, \"needs\": []}'\nexit 0\n"
+                      << "MW3-PROGRAM" << "-VERSION:" << version << '\0' << "\n";
+    fs::permissions(at, fs::perms::owner_all);
+  };
+  std::ofstream(L / rekit::kGameFolderMark) << "game=pm\n";
+  std::ofstream(L / upgrades::update::kInstalledName) << "# x\ngame=pm\ntag=pm-v1.9.0\nfile=x\nsha256=x\nfrom=github\n";
+  program(L / "mw3pm", "mech3-pm", "pm-v1.9.0"), program(dir / "bin" / "chi", "inception", "chi-v1.0.0");
+  std::ofstream(U / "An old name" / sdlfe::games::kProgramRecord) << "game=chi\nprogram=" << (dir / "bin" / "chi").string() << "\nversion=chi-v1.0.0\n";
+  const std::pair<const char*, std::string> env[] = {{"MW3_GAMES_DIR", (dir / "games").string()}, {"MW3_USUAL_FOLDER", (U / "MechWarrior 3").string()},
+                                                     {"MW3_PM_WRITE_DIR", (dir / "pmwd").string()}, {"MW3_LAUNCHER_FRAMES", "20"}};
+  for (const auto& [n, v] : env) setenv(n, v.c_str(), 1);
+  const pid_t pid = spawn_launcher({"--hidden", "--write-dir", (dir / "wd").string()}, (dir / "log").string());
+  for (const auto& [n, v] : env) unsetenv(n);
+  int status = 0;
+  EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+  std::ifstream f(dir / "log");
+  const std::string log((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  for (const char* key : {"games: pm: ", "games: chi: "})
+    if (const size_t at = log.find(key); at != std::string::npos) std::printf("%s\n", log.substr(at, log.find('\n', at) - at).c_str());
+  EXPECT(has(log, ("games: pm: installed pm-v1.9.0 (github) at " + (L / "mw3pm").string() + "\n").c_str()));
+  EXPECT(has(log, ("games: chi: linked chi-v1.0.0 at " + (dir / "bin" / "chi").string() + "\n").c_str()));
+  if (!check::failures) fs::remove_all(dir, ec);
+}
+#endif
 
 #if !defined(_WIN32)
 // A copy in the family folder found and linked (2026-11-28, re-kit's family root): <root>/<Game>, marked as the

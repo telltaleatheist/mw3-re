@@ -600,7 +600,7 @@ and read once by `parse_catalog` (games.h). It replaced games.cpp's table
 (key, name, repo, tag prefix, program), the release files' names
 (`assets`, `{tag}` for the tag) and launcher.cpp's panel rows, badges,
 blurbs, buttons' names and screen headers. Each game has four names:
-`name` for the words ("Pirate's Moon"), `title` on its panel, `heading`
+`name` for the words ("MechWarrior 3: Pirate's Moon"; its folder's name too, unless `folder` gives one: A renamed game), `title` on its panel, `heading`
 over its screens ("MECHWARRIOR 3: PIRATE'S MOON") and `button`, its panel
 button's name in the log and for a pad. `heading_badge` is the badge a
 game's own setup shows when it differs from its panel's (none does: the MW1
@@ -1051,7 +1051,7 @@ game's program records where it is: each start of a released build writes
 BattleTech/Pirate's Moon, MechWarrior 1 Remake from its 1.1.0 into
 BattleTech/MechWarrior 1 Remake, read by path only; the kit's games when their
 builds do it: Revenge Rebuild does, Inception and MechCommander Gold do not yet).
-Every game after Pirate's Moon is looked for in BattleTech/<its catalog name>
+Every game after Pirate's Moon is looked for in BattleTech/<its folder name>
 (BT-176; the first four alone before). The
 program is the file a player starts: `$APPIMAGE` for an AppImage, never a
 macOS App Translocation path. A development build (v1.3.1-29-g...) writes
@@ -1086,11 +1086,40 @@ to stay right for a standard user, who falls back to
 `~/Applications/BattleTech` (the lead, 2026-11-30). A test of a plain start
 names `MW3_GAMES_DIR`, so it never reaches the computer's record or that
 probe.
-A game's folder name is its catalog name everywhere (`game_folder_name`:
-"MechWarrior 3", "Pirate's Moon", "Revenge Rebuild"). FIX (bug), 2026-11-28:
-INSTALL TO took it from a table of six, read past its end for Revenge
-Rebuild. Tests: `sdl_games_finds_a_copy_in_the_family_folder`,
+A game's folder name is the same everywhere (`game_folder_name`:
+"MechWarrior 3", "Pirate's Moon", "Revenge Rebuild"): its catalog `folder`,
+else its catalog name. FIX (bug), 2026-11-28: INSTALL TO took it from a table
+of six, read past its end for Revenge Rebuild. Tests:
+`sdl_games_finds_a_copy_in_the_family_folder`,
 `sdl_games_names_every_games_folder`.
+
+**A renamed game (2.6.2, BT-204).** FIX (bug): until 2.6.1 the folder was the
+catalog name alone. Catalog revision 19 (2026-12-17, with launcher 2.5.0) renamed
+"Pirate's Moon" to "MechWarrior 3: Pirate's Moon", so in every launcher that
+reads the list, 2.3.0 on, a copy installed before showed as not installed, and
+on Windows, where a folder's name can't hold a colon, the game could not be
+installed or updated at all (mw3-re #30). Now:
+
+- The catalog's optional `folder` names it. Read in one place
+  (`rekit::read_catalog`); not a plain folder name, it is refused in the
+  built-in list and left out of a fetched one, the game kept. A fetched list
+  without it keeps the built-in's (`merged_catalog`). Older launchers and the
+  games' updaters don't read it.
+- Without it, what Windows can't hold in the name is replaced on every system
+  (`folder_safe`: "A: B" is "A - B").
+- A copy is found by the mark in its folder, whatever the folder is called
+  (`folders_with`, `place_in`): in the family folder, in a picked one, and among
+  the copies installed without the launcher. It is updated where it is. Of two,
+  the newer one is used; the other is left alone. A game's own record
+  (`rebuild-program.txt`) is found the same way among the user folders.
+
+The user folders are the games' own (MechWarrior 3's and Pirate's Moon's by fixed
+names), so pilots, saves and settings never moved. Tests:
+`sdl_games_finds_a_renamed_games_copy`,
+`sdl_program_launcher_finds_a_renamed_game`,
+`games_catalog_folder_is_read_checked_and_kept`; every folder name of the shipped
+list is checked for Windows in `sdl_games_names_every_games_folder`, and the
+checks' own list has the shipped one's names (`games_catalog_shipped_reads`).
 
 PLAY starts the launcher's own copy or the linked one, whichever is newer
 (the launcher's on a tie). UPDATE on a linked copy installs the new version

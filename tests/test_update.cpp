@@ -405,6 +405,13 @@ TEST(games_catalog_shipped_reads) {
               static_cast<int>(c.families.size()), ok ? "" : ": ", why.c_str());
   EXPECT(ok && c.revision >= 1 && !c.games.empty() && !c.families.empty());
   EXPECT(u::builtin_catalog_text() != u::shipped_catalog_text() || std::getenv("MW3_BUILTIN_CATALOG_FILE") == nullptr);
+  // BT-204: the checks' own list names every game as the shipped one does, so a rename there is met here.
+  for (const u::CatalogGame& g : c.games)
+    for (const u::CatalogGame& t : u::builtin_catalog().games)
+      if (g.key == t.key) {
+        if (g.name != t.name || g.folder != t.folder) std::printf("  %s: shipped \"%s\", folder \"%s\"; tests/fixtures \"%s\", folder \"%s\"\n", g.key.c_str(), g.name.c_str(), g.folder.c_str(), t.name.c_str(), t.folder.c_str());
+        EXPECT(g.name == t.name && g.folder == t.folder);
+      }
 }
 
 TEST(games_catalog_built_in_as_the_tables_were) {
@@ -421,7 +428,7 @@ TEST(games_catalog_built_in_as_the_tables_were) {
     const char *key, *name, *repo, *prefix, *program, *heading, *heading_badge;
   };
   const Was was[] = {{"mw3", "MechWarrior 3", "mech3-re", "v", "mw3", "MECHWARRIOR 3", "badge_mw3.png"},
-                     {"pm", "Pirate's Moon", "mech3-pm-re", "pm-v", "mw3pm", "MECHWARRIOR 3: PIRATE'S MOON", "badge_pm.png"},
+                     {"pm", "MechWarrior 3: Pirate's Moon", "mech3-pm-re", "pm-v", "mw3pm", "MECHWARRIOR 3: PIRATE'S MOON", "badge_pm.png"},
                      {"mw1", "MechWarrior 1 Remake", "mech1-remake-re", "mw1-v", "mw1", "MECHWARRIOR 1 REMAKE", "badge_mw1.png"},
                      {"mw1r", "MechWarrior 1 Rebuild", "mech1-re", "mw1r-v", "mw1r", "MECHWARRIOR 1", "badge_mw1o.png"},
                      {"chi", "Inception Rebuild", "inception-re", "chi-v", "chi", "THE CRESCENT HAWK'S INCEPTION", "badge_inception.png"},
@@ -692,6 +699,41 @@ TEST(games_catalog_fetched_leaves_out_bad_entries) {
   // Not a catalog this launcher reads: nothing taken.
   EXPECT(!u::read_fetched_catalog(fetched_catalog(2, 2), "v1.5.2", &c, &ignored, &why) && why.find("a newer catalog format (2)") != std::string::npos);
   EXPECT(!u::read_fetched_catalog("<html>", "v1.5.2", &c, &ignored, &why) && why.find("not JSON") != std::string::npos);
+}
+
+// BT-204: "folder", a game's folder name when its display name can't be or no longer is one. Not a plain folder name:
+// refused in a built-in list, left out of a fetched one with the game kept. A fetched list that gives none (every one
+// up to revision 28) keeps the built-in's.
+TEST(games_catalog_folder_is_read_checked_and_kept) {
+  auto with = [](const std::string& folder) {
+    std::string e = catalog_entry("pm", "bt", 7, "released", "mech3-pm-re");
+    if (!folder.empty()) e.insert(e.find('{') + 1, "\"folder\": \"" + folder + "\", ");
+    return "{\"catalog\": 1, \"revision\": 9, \"families\": [{\"key\": \"bt\", \"name\": \"BT\", \"order\": 4}], \"games\": [" + e + "]}";
+  };
+  u::Catalog c;
+  std::vector<std::string> ignored;
+  std::string why;
+  EXPECT(u::read_fetched_catalog(with("Pirate's Moon 2"), "v2.6.2", &c, &ignored, &why) && ignored.empty() && c.games.size() == 1);
+  EXPECT(c.games.size() == 1 && c.games[0].folder == "Pirate's Moon 2");
+  const auto folder_in_use = [&] {
+    for (const u::CatalogGame& g : u::merged_catalog(u::builtin_catalog(), c).games)
+      if (g.key == "pm") return g.folder;
+    return std::string("no pm");
+  };
+  EXPECT(folder_in_use() == "Pirate's Moon 2");
+  EXPECT(u::read_fetched_catalog(with(""), "v2.6.2", &c, &ignored, &why) && ignored.empty() && c.games[0].folder.empty());
+  EXPECT(folder_in_use() == "Pirate's Moon");
+  int refused = 0;
+  for (const char* bad : {"A: B", "../up", "a/b", "a\\\\b", ".hidden", "ends. ", "ends."}) {
+    const bool taken = u::read_fetched_catalog(with(bad), "v2.6.2", &c, &ignored, &why);
+    EXPECT(taken && c.games.size() == 1 && c.games[0].folder.empty() && ignored.size() == 1);
+    std::string strict;
+    u::Catalog s;
+    if (!u::parse_catalog(with(bad), &s, &strict) && strict.find("is not a plain folder name") != std::string::npos) ++refused;
+    else std::printf("  %s: %s\n", bad, strict.c_str());
+  }
+  std::printf("  %d bad folders refused in a built-in list\n", refused);
+  EXPECT(refused == 7);
 }
 
 // A fetched entry's names go into paths (the program run, the install and removal folders, the downloaded file):
