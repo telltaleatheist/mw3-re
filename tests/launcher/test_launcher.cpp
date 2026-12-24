@@ -12095,6 +12095,7 @@ TEST(launcher_installs_work_with_the_real_files_and_no_window) {
     };
     on.running = [](int) { return std::nullopt; };
     on.comes_by_itself = [](int) { return false; };
+    on.updated_by_itself = [](int, const std::string&) {};
     on.answer_needed = [](int) {};
     on.files_will_change = [](int) { return nullptr; };
     on.work_begins = [](int, bool) {};
