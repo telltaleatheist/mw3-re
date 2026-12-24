@@ -8365,6 +8365,18 @@ TEST(sdl_games_a_setup_given_up_is_ended) {
     EXPECT(heeds ? secs < 1 : secs >= 1 && secs < 10);
     EXPECT(pid > 0 && kill(pid, 0) != 0);
   }
+  // One nobody gave up, out of its time: a setup's ask, a status, a controller's recipe.
+  std::ofstream(bin) << "#!/bin/sh\necho $$ >> '" << dir << "/pids'\nexec sleep 60\n";
+  rekit::SetupMessage said;
+  rekit::Status status;
+  rekit::Controls controls;
+  std::string file, why;
+  EXPECT(!sdlfe::games::kit_setup(bin, {"--describe"}, 1, [](const rekit::SetupMessage&) { return true; }, &said) && said.summary == "Its setup did not answer.");
+  EXPECT(!sdlfe::games::kit_status(bin, &status, {}, 1, &why) && !sdlfe::games::kit_controls(bin, &controls, &file, 1, &why));
+  std::istringstream pids(text_of(dir + "/pids"));
+  int asked = 0;
+  for (pid_t p = 0; pids >> p; ++asked) EXPECT(kill(p, 0) != 0);
+  EXPECT(asked == 3);
   fs::remove_all(dir, ec);
 }
 
@@ -10680,6 +10692,8 @@ TEST(launcher_configure_starts_the_games_settings) {
   EXPECT(r.exited && has(r.log, "screen game: SETTINGS, WHAT'S NEW, GAME FILES, CONFIGURE, CONTROLLERS, BACK\n"));
   EXPECT(has(r.log, "configure chi: ") && has(r.log, " --setup --configure started") && has(asked, "--setup --configure\n"));
   EXPECT(has(r.log, "configure chi: exit 0\n") && !has(r.log, "Inception exited ("));
+  const auto played = [](const char* run) { return std::filesystem::exists(std::string(MW3_TEST_TMP) + "/" + run + "/wd/last-played.txt"); };
+  EXPECT(!played("launcher_cfg_run"));  // its settings are no play
   // The game running (started by its banner's button): CONFIGURE greyed; nothing more asked.
   const std::string run = std::string(MW3_TEST_TMP) + "/launcher_cfg_running";
   controls_stand_in(run, true, 8, true);
@@ -10687,7 +10701,7 @@ TEST(launcher_configure_starts_the_games_settings) {
   said_lines(g.log, {"screen game", "configure", "card INCEPTION"});
   std::ifstream in2(run + "/asked");
   const std::string asked2((std::istreambuf_iterator<char>(in2)), std::istreambuf_iterator<char>());
-  EXPECT(g.exited && has(g.log, "configure: CONFIGURE greyed: the game is running\n") && !has(asked2, "--configure"));
+  EXPECT(g.exited && has(g.log, "configure: CONFIGURE greyed: the game is running\n") && !has(asked2, "--configure") && played("launcher_cfg_running_run"));
 }
 #endif
 
@@ -11641,6 +11655,27 @@ TEST(launcher_puts_the_players_own_copy_in_use) {
       else EXPECT(has(r.log, "It is set up.") && has(held_in(to), "install|") && has(held_in(to), rekit::kGameFolderMark) && mine == to + "/install");
       if (!check::failures) fs::remove_all(dir, ec);
     }
+}
+
+// The day a game was last played (BT-214): kept in the data folder as it is started, there at the next start, in the state
+// a page gets; in no address asked and in no line of the log. A clock that has gone back makes it never.
+TEST(launcher_keeps_the_day_a_game_was_played_to_itself) {
+  const std::string name = "launcher_last_played", dir = std::string(MW3_TEST_TMP) + "/" + name;
+  const auto run = [&](const char* today, bool play, const std::string& before) {
+    const LauncherRun r = run_launcher_with(name, "READY\nsleep 1", nullptr,
+                                            {{"MW3_TODAY", today}, {"MW3_LAUNCHER_STATE", dir + "/state.jsonl"}, {"MW3_LAUNCHER_FRAMES", "120"}, {"MW3_CURL_ARGS_TO", dir + "/curl"}},
+                                            [&](const std::string& d) { if (!before.empty()) std::ofstream(d + "/wd/last-played.txt") << before; }, play);
+    EXPECT(r.exited && has(r.log, "e=play") == play && !has(r.log, "2031-") && !has(text_of(dir + "/curl"), "2031-"));  // neither the old day nor the new
+    std::string state = text_of(dir + "/state.jsonl");
+    state = state.substr(state.rfind("\n{") == std::string::npos ? 0 : state.rfind("\n{"));
+    const size_t mw3 = state.find("\"key\": \"mw3\""), at = state.find("\"last_played\": ", mw3);
+    return text_of(dir + "/wd/last-played.txt") + "|" + (at == std::string::npos ? "none" : state.substr(at + 15, state.find(',', at) - at - 15));
+  };
+  EXPECT(run("2031-05-06", false, "") == "|null");
+  EXPECT(run("2031-05-06", true, "chi\t2031-05-01\n") == "chi\t2031-05-01\nmw3\t2031-05-06\n|\"2031-05-06\"");
+  EXPECT(run("2031-05-07", false, "mw3\t2031-05-06\n") == "mw3\t2031-05-06\n|\"2031-05-06\"");
+  EXPECT(run("2031-05-05", false, "mw3\t2031-05-06\n") == "mw3\t2031-05-06\n|null");
+  if (!check::failures) std::filesystem::remove_all(dir);
 }
 
 // GAME FILES' screens on MechWarrior 3's or Pirate's Moon's own program (BT-214): the copies it knows, another one picked

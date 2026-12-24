@@ -1760,7 +1760,7 @@ The launcher stays open beside the games it starts (the owner, 2026-11-26: "just
 want it closed they can close it."; no setting: a `game_start=` line an earlier build wrote to mw3.cfg is ignored).
 A game's own setup (mw3 or mw3pm started alone) is not the launcher: it is the game's own, and closes once its game is up.
 
-- Each game started is a run of its own (`Launcher::Run`, one a game): its panel's PLAY says RUNNING, grayed, until
+- Each game started is a run of its own (the kit's `core/runs.h`, one a game): its panel's PLAY says RUNNING, grayed, until
   its process exits; the other games start as usual. MechWarrior 3 and Pirate's Moon count as running from their
   first frame (the ready file, as below; input is ignored before it, as it always was); a kit game and MechWarrior 1
   Remake, which have no first-frame signal, from their start (until 2026-11-26 the launcher hid for them and blocked
@@ -1879,6 +1879,14 @@ for its whole life, and the rename failed "used by another process" (a release g
 starts through the kit's `rekit::sdl::create_process`, which first clears the inherit flag on every handle the
 launcher holds; SDL makes the child's own pipes inside the start, so the child gets those and nothing else. Kit test:
 `sdl_child_holds_none_of_the_programs_files`; the launcher's `sdl_update_child_holds_none_of_the_launchers_files`.
+
+### The day a game was last played (BT-214)
+
+The day of each game's last PLAY is kept in `last-played.txt` in the launcher's data folder (`<key><tab>YYYY-MM-DD`, the
+computer's own date), for the web pages to show and sort by. **It stays on the player's computer: it is never sent, and
+no report, count or log line has it.** It is apart from the report's own dates (The report, below). CONFIGURE is no
+play. A missing, damaged or future date counts as never played. Checked by the kit's `launcher_core_played_keeps_the_day`
+and `launcher_keeps_the_day_a_game_was_played_to_itself`.
 
 ## The two programs (2026-11-01, the launcher split; games-layout.md)
 
