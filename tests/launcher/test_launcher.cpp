@@ -10183,6 +10183,66 @@ TEST(launcher_quit_asks_while_a_game_installs) {
   }
 }
 
+// BT-195: the state the launcher writes out (MW3_LAUNCHER_STATE) against its screens: tools/launcher/state_check.py draws
+// each screen again from the state alone and compares every word and button. Here a game not installed, its download half
+// in, the question before quitting over it, kept going, and the game ready.
+namespace {
+bool state_checked(const std::string& at) {
+  std::fflush(stdout);
+  return std::system(("python3 '" MW3_TEST_FIXTURES "/../../tools/launcher/state_check.py' '" + at + "'").c_str()) == 0;
+}
+}  // namespace
+TEST(launcher_state_says_what_a_run_shows) {
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_state_run", file = dir + "/state.jsonl";
+  std::error_code ec;
+  std::filesystem::remove_all(dir, ec);
+  HeldServer web(dir, ".zip");
+  GameX x(dir, web.url, false);
+  x.env.push_back({"MW3_LAUNCHER_STATE", file});
+  x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "DOWNLOAD"});
+  const pid_t pid = start_until_quit(x, "wait " + dir + "/coming;close;wait " + dir + "/asked;key Return;wait " + dir + "/over;close");
+  EXPECT(log_has(x.log, "screen work: CANCEL", 30));
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));  // half of it in
+  x.put("coming");
+  EXPECT(log_has(x.log, "asked: Game X is still being installed.", 10));
+  x.put("asked");
+  EXPECT(log_has(x.log, "quit: kept going", 10));
+  web.go = true;
+  EXPECT(log_has(x.log, "is installed.", 30));
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  x.put("over");
+  end_soon(x, pid);
+  // Each in its order; each line one state.
+  const std::string said = text_of(file);
+  size_t at = 0;
+  for (const char* want : {"\"status\": \"available\"", "\"kind\": \"install\", \"game\": \"btx\"", "\"question\": {\"id\": \"quit\"",
+                           "\"question\": null", "\"status\": \"ready\""}) {
+    at = said.find(want, at == std::string::npos ? 0 : at);
+    if (at == std::string::npos) std::printf("  not there, or not after the one before: %s\n", want);
+    EXPECT(at != std::string::npos);
+  }
+  EXPECT(state_checked(file));
+  if (!check::failures) std::filesystem::remove_all(dir, ec);
+}
+
+#if defined(__APPLE__)  // shots.sh's stand-in downloads have the Mac's names
+// The same for every picture of tools/launcher/shots.sh.
+TEST(launcher_state_says_what_every_picture_shows) {
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_state_shots";
+  std::error_code ec;
+  std::filesystem::remove_all(dir, ec);
+  std::filesystem::create_directories(dir, ec);
+  std::fflush(stdout);
+  EXPECT(std::system(("bash '" MW3_TEST_FIXTURES "/../../tools/launcher/shots.sh' '" MW3_LAUNCHER_BIN "' '" + dir + "/out' '" + dir + "/scratch'").c_str()) == 0);
+  size_t pictures = 0, states = 0;
+  for (const auto& f : std::filesystem::directory_iterator(dir + "/out", ec)) pictures += f.path().extension() == ".bmp", states += f.path().extension() == ".jsonl";
+  std::printf("  %zu pictures, %zu states\n", pictures, states);
+  EXPECT(pictures > 100 && states == pictures);
+  EXPECT(state_checked(dir + "/out"));
+  if (!check::failures) std::filesystem::remove_all(dir, ec);
+}
+#endif
+
 // BT-196: which work asks, in its own words: an UPDATE, UPDATE ALL and an uninstall (the game's own, at work until told to
 // stop); not a background update, nor the launcher's own update. A game's original files coming on its card (its search of
 // this computer, at work until told to stop): by the

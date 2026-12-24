@@ -1488,8 +1488,8 @@ the MECHWARRIOR (1989) entry from 2026-10-31, then MW1's PLAY ORIGINAL, cut to
 COMING LATER on 2026-11-20 and looked for only at `MW3_MW1_PORT`. b5 (Decided,
 6 in launcher-split.md) took its path out: the port's start, PLAY ORIGINAL,
 the BTECH.EXE revision check (`original_supported`, CRC-32 0x36A13E1A) and
-its words, and `sdl_program_launcher_starts_mechwarrior_1989`. MECHWARRIOR 1
-ORIGINAL is MechWarrior 1 Rebuild's (mech1-re) alone. The port's opt-in
+its words. MECHWARRIOR 1 ORIGINAL is MechWarrior 1 Rebuild's (mech1-re)
+alone. The port's opt-in
 packaging went right after: `tools/package/mw1port/` (build_port.sh/.cmd,
 its pins and patches, THIRD-PARTY-MW1989.txt), `MW3_PKG_MW1_PORT_DIR` in
 make_app.sh, make-appimage.sh and package.cmd, and `check_dist.ps1 -Mw1Port`
@@ -1604,6 +1604,13 @@ named install or `--install-from`/`--patch`; `--no-launcher` skips it):
   `launcher_first_start_notes`.
 - `--launcher-shot FILE [--launcher-screen main|setup|work|notes]` draws one
   screen into a BMP; `sdl_program_launcher_screens` checks the four.
+- `MW3_LAUNCHER_STATE=<file or folder>` (checks, BT-195) writes a line of JSON each time something changed: the state a
+  page will read (re-kit's docs/plan-launcher-pages.md, 2.2), the question on screen, WHAT'S NEW's notes and, under
+  `shown`, every word and button the screen has then. A folder gets a file a run. Without it the state is never filled.
+  `tools/launcher/state_check.py <file or folder>...` draws each screen again from the state alone and compares it with
+  `shown`; `tools/launcher/shots.sh` writes one beside each picture. `launcher_state_says_what_every_picture_shows`,
+  `launcher_state_says_what_a_run_shows`. Any test that starts the launcher can be run with the option set. A new word
+  on a screen needs its place in the state and in state_check.py.
 
 ## While a game runs (2026-11-26)
 
