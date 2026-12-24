@@ -4126,8 +4126,8 @@ TEST(sdl_program_launcher_never_runs_away) {
 // no Vulkan, says what to install at its start and on PLAY, and never starts the game without it;
 // TRY AGAIN checks again. MW3_VULKAN_CHECK answers for the checks (any system).
 TEST(sdl_vulkan_help_names_the_packages) {
-  const std::string none = sdlfe::vulkan_help(sdlfe::Vulkan::kOk);
-  const std::string loader = sdlfe::vulkan_help(sdlfe::Vulkan::kNoLoader), driver = sdlfe::vulkan_help(sdlfe::Vulkan::kNoDriver);
+  const std::string none = sdlfe::vulkan_help(sdlfe::Vulkan::kOk, "MechWarrior 3");
+  const std::string loader = sdlfe::vulkan_help(sdlfe::Vulkan::kNoLoader, "MechWarrior 3"), driver = sdlfe::vulkan_help(sdlfe::Vulkan::kNoDriver, "MechWarrior 3");
   auto has = [](const std::string& t, const char* w) { return t.find(w) != std::string::npos; };
   EXPECT(none.empty());
   for (const std::string* t : {&loader, &driver})
@@ -8554,6 +8554,15 @@ TEST(launcher_settings_list_rows_flip_and_save) {
   std::ofstream(d + "/shipped/" + st::kFileName) << st::shipped_text();
   st::reset();
   st::load(d + "/shipped", d);  // no player's file: the defaults
+  // The counts switch is there only when the catalog in use names an address its counts or its report go to (BT-177).
+  const upgrades::update::Catalog was = upgrades::update::active_catalog();
+  upgrades::update::Catalog c = was;
+  c.counts.clear(), c.report.clear();
+  EXPECT(upgrades::update::replace_catalog(c) && sl::rows().size() == 2 && sl::buttons(40).size() == 2);
+  c.report = "https://example.invalid/report";
+  EXPECT(upgrades::update::replace_catalog(c) && sl::rows().size() == 3);
+  c.report.clear(), c.counts = "https://example.invalid/hit";
+  EXPECT(upgrades::update::replace_catalog(c));
   std::vector<sdlfe::UiButton> b = sl::buttons(40);
   EXPECT(b.size() == 3 && sl::rows().size() == 3);
   EXPECT(b[0].i == 40 && b[1].i == 41 && b[2].i == 42);
@@ -8574,6 +8583,7 @@ TEST(launcher_settings_list_rows_flip_and_save) {
   st::reset(), st::load(d + "/shipped", d);
   EXPECT(!st::on(st::kSendUpdateCounts) && st::on(st::kAutoUpdateGames) && st::on(st::kAutoUpdateLauncher));
   st::reset();
+  EXPECT(upgrades::update::replace_catalog(was));
   fs::remove_all(d);
 }
 
@@ -8590,13 +8600,22 @@ TEST(sdl_program_launcher_settings_gear_panel) {
   std::error_code ec;
   fs::remove_all(dir, ec);
   for (const char* d : {"/wd", "/games", "/shot"}) fs::create_directories(dir + d, ec);
+  // The tests' built-in catalog with an address for its counts, so their switch is there (BT-177); a check run sends none.
+  const std::string kept = std::getenv("MW3_BUILTIN_CATALOG_FILE"), counted = dir + "/counted.json";
+  {
+    std::ifstream in(kept, std::ios::binary);
+    const std::string c((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::ofstream(counted, std::ios::binary) << "{\"counts\": \"https://example.invalid/hit\"," << c.substr(c.find('{') + 1);
+  }
   const std::vector<std::pair<std::string, std::string>> env{
       {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_START", "none"}, {"MW3_NO_IMPORT", "1"}, {"MW3_MW1_BIN", ""},
       {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""}};
   auto run = [&](const std::vector<std::string>& args, const std::vector<std::pair<std::string, std::string>>& more, const std::string& log) {
     for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
     for (const auto& [k, v] : more) setenv(k.c_str(), v.c_str(), 1);
+    setenv("MW3_BUILTIN_CATALOG_FILE", counted.c_str(), 1);
     const pid_t pid = spawn_launcher(args, log);
+    setenv("MW3_BUILTIN_CATALOG_FILE", kept.c_str(), 1);
     for (const auto& [k, v] : env) unsetenv(k.c_str());
     for (const auto& [k, v] : more) unsetenv(k.c_str());
     int status = 0;

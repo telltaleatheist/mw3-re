@@ -34,7 +34,10 @@ release: `own_folder` (the launcher's user folder, `<user data>/<name>/
 launcher shares), `old_folder` (an earlier name of the family's folder,
 moved from once: `MicroProse`; `""` for none), `root_record` (the file that
 says where the games are installed) and `settings_file` (`mw3.cfg`). The
-build stops on a family.json without one, and so does the program. The
+build stops on a family.json without one, and so does the program, at its
+start: `the built-in family.json: <key>`, exit code 1. `saves_words`
+(`pilots, saves`) is what its games keep of a player's, in the words about
+an uninstall or an update. The
 launcher tells the kit its family from them first thing
 (`family::tell_kit`), so a second family's launcher looks for games, records
 and settings in its own folders only.
