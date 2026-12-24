@@ -11619,6 +11619,90 @@ TEST(launcher_puts_the_players_own_copy_in_use) {
     }
 }
 
+// GAME FILES' screens on MechWarrior 3's or Pirate's Moon's own program (BT-214): the copies it knows, another one picked
+// and copied in; what the copy lacks taken from the disc, the movies of it converted after; a search that finds nothing; a
+// look stopped half way. The order of what the program is asked, of the log and of the screens.
+TEST(launcher_game_files_screens_go_in_their_order) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  struct Case {
+    const char *name, *then, *mouse;
+    std::vector<const char*> asked, log;
+  };
+  const std::vector<Case> cases{
+      {"copies", "GAME FILES|FIND THE GAME|COPY 2|INSTALL", "",
+       {"--setup --copies", "--setup --look", "--setup --install"},
+       {"copy @/one: 1.2, in use, missing music and movies", "copy @/two: 1.1, nothing missing", "screen copies: IN USE, COPY 2, PICK A FILE, PICK A FOLDER, BACK", "pressed COPY 2",
+        "work: LOOKING AT YOUR GAME", "work stage: Looking", "found plate: two (A copy.)", "screen confirm: ", "work: INSTALLING #", "Copied.", "screen game: "}},
+      {"disc", "GAME FILES|ADD FROM MY DISC", "",
+       {"--setup --add @/disc.iso", "--setup --first-run movies"},
+       {"the file picker asked for", "work: ADDING FROM YOUR DISC", "Added what it had.", "no music added: Added what it had.", "work: CONVERTING THE MOVIES", "Converted.", "screen confirm: "}},
+      {"nothing", "GAME FILES|FIND THE GAME", "", {"--setup --search"}, {"pressed FIND THE GAME", "screen find: ", "the file picker asked for", "the picker answered (cancelled)"}},
+      {"stopped", "GAME FILES|PICK A FILE", "wait @/looking;key Escape", {"--setup --look @/disc.iso", "told cancel"},
+       {"work: LOOKING AT YOUR GAME", "key Escape", "Stopped.", "screen find: "}},
+  };
+  for (const bool pm : {false, true})
+    for (const Case& c : cases) {
+      const std::string n = c.name, name = "launcher_files_order_" + n + (pm ? "_pm" : ""), dir = std::string(MW3_TEST_TMP) + "/" + name, bin = dir + "/program";
+      const auto lay = [&](const std::string& d) {
+        no_releases(d);
+        for (const char* f : {"/one", "/two", "/wd", "/pmwd"}) fs::create_directories(d + f);
+        std::ofstream(d + "/disc.iso") << "a disc", std::ofstream(d + "/done") << "x";  // no game is started: nothing to wait for
+        std::ofstream(bin)
+            << "#!/bin/sh\nR='" << d << "'\necho \"$*\" >> \"$R/asked\"\ncase \"$1 $2\" in\n"
+               "'--status '*) P='\"movies\"'; [ -f \"$R/added\" ] && [ ! -f \"$R/converted\" ] || P=; W=$(cat \"$R/in\" 2>/dev/null || echo \"$R/one\")\n"
+               "  echo '{\"kit\": 1, \"game\": \"" << (pm ? "pm" : "mech3") << "\", \"version\": \"1.0.0\", \"files\": {\"state\": \"" << (n == "nothing" ? "missing" : "ready")
+            << "\", \"where\": \"'\"$W\"'\", \"data\": \"1.2\", \"lacks\": [\"music\"" << (pm ? "" : ", \"movies\"")
+            << "]}, \"first_run\": {\"pending\": ['\"$P\"']}, \"needs\": [], \"setup\": 1, \"play\": 1}';;\n"
+               "'--setup --copies') echo '{\"done\": false, \"copy\": \"'\"$R\"'/one\", \"data\": \"1.2\", \"in_use\": true, \"missing\": [\"music\", \"movies\"]}'\n"
+               "  echo '{\"done\": false, \"copy\": \"'\"$R\"'/two\", \"data\": \"1.1\", \"in_use\": false, \"missing\": []}'; echo '{\"done\": true, \"ok\": true}';;\n"
+               "'--setup --search') echo '{\"done\": true, \"ok\": true, \"path\": \"\"}';;\n"
+               "'--setup --look') echo '{\"done\": false, \"at\": 500000, \"stage\": \"Looking\", \"message\": \"\"}'\n"
+            << (n == "stopped" ? "  : > \"$R/looking\"; read -r l; echo \"told $l\" >> \"$R/asked\"; echo '{\"done\": true, \"ok\": false, \"cancelled\": true, \"summary\": \"Stopped.\"}';;\n"
+                               : "  echo '{\"done\": true, \"ok\": true, \"words\": \"A copy.\", \"path\": \"'\"$3\"'\"}';;\n")
+            << "'--setup --install') echo \"$R/two\" > \"$R/in\"; echo '{\"done\": true, \"ok\": true, \"where\": \"'\"$R\"'/two\", \"summary\": \"Copied.\"}';;\n"
+               "'--setup --add') : > \"$R/added\"; echo '{\"done\": true, \"ok\": true, \"summary\": \"Added what it had.\"}';;\n"
+               "'--setup --first-run') : > \"$R/converted\"; echo '{\"done\": true, \"ok\": true, \"summary\": \"Converted.\"}';;\nesac\nexit 0\n"
+            << kVersionLine;
+        fs::permissions(bin, fs::perms::owner_all);
+      };
+      const auto full = [&](std::string t) {
+        for (size_t at; (at = t.find("@/")) != std::string::npos;) t.replace(at, 1, dir);
+        if (const size_t at = t.find('#'); at != std::string::npos) t.replace(at, 1, pm ? "PIRATE'S MOON" : "MECHWARRIOR 3");
+        return t;
+      };
+      std::vector<std::pair<std::string, std::string>> env{
+          {"MW3_GAME_BIN", pm ? std::string() : bin}, {"MW3_PM_BIN", pm ? bin : std::string()}, {"MW3_PM_WRITE_DIR", dir + "/pmwd"},
+          {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_LAUNCHER_FRAMES", "400"},
+          {"MW3_LAUNCHER_PICKER", n == "nothing" ? "cancel" : "path:" + dir + "/disc.iso"}, {"MW3_LAUNCHER_PRESS", std::string(pm ? "PIRATE'S MOON" : "MECHWARRIOR 3") + " SETTINGS"},
+          {"MW3_LAUNCHER_PRESS_THEN", c.then}, {"MW3_IMPORTER", "1"}};
+      if (*c.mouse) env.push_back({"MW3_LAUNCHER_MOUSE", full(c.mouse)});
+      const LauncherRun r = run_launcher_with(name, "exit 0", nullptr, env, lay, false);
+      const std::string asked = text_of(dir + "/asked");
+      std::printf("  %s:\n", name.c_str());
+      EXPECT(r.exited);
+      size_t at = 0;
+      for (const char* a : c.asked) {
+        if (pm && std::string(a) == "--setup --first-run movies") continue;  // Pirate's Moon has none
+        const size_t next = asked.find(full(a), at);
+        EXPECT(next != std::string::npos);
+        if (next == std::string::npos) std::printf("    not asked in its turn: %s\n%s", a, asked.c_str());
+        else at = next;
+      }
+      at = 0;
+      for (const char* l : c.log) {
+        if (pm && (std::string(l).find("CONVERTING") != std::string::npos || std::string(l) == "Converted.")) continue;
+        const size_t next = r.log.find(full(l), at);
+        EXPECT(next != std::string::npos);
+        if (next == std::string::npos) std::printf("    not in the log in its turn: %s\n%s", l, r.log.c_str());
+        else at = next;
+      }
+      EXPECT((cfg_line(dir, pm ? "pm_install" : "install") == dir + "/two") == (n == "copies"));
+      EXPECT(times(asked, "--setup --install") == (n == "copies" ? 1u : 0u) && text_of(dir + "/disc.iso") == "a disc");
+      if (!check::failures) fs::remove_all(dir, ec);
+    }
+}
+
 // UNINSTALL with the game files: mw3.cfg no longer names the ones that went. Without them: it still does.
 TEST(launcher_uninstall_forgets_only_the_files_it_removed) {
   namespace fs = std::filesystem;
