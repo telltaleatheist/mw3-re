@@ -14,7 +14,7 @@ import os
 import sys
 
 ARROW, DOT = ' \u2192 ', ' \u00b7 '
-FIRST_TWO = ('mw3', 'pm')  # their find screens are the launcher's own (until BT-177)
+OWN_FINDER = ('mw3', 'pm')  # their find screens are the launcher's own (BT-130); every other game's is its setup's
 
 
 def flat(s):
@@ -240,7 +240,7 @@ class Page:
     def draw_find(self, w, g):
         f, b = self.s['finder'], w['buttons']
         own = next(x for x in g['files'] if x['own'])
-        two = g['key'] in FIRST_TWO
+        two = g['key'] in OWN_FINDER
         w['words'] = f['words']
         used, in_use = '', own['folder'] or not two and g['status'] == 'ready' and not g['problem']
         if in_use:

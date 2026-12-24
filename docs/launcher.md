@@ -47,8 +47,10 @@ card's) stay in the module, built on those. A broken releases list now reads
 "Could not check for updates: the releases list is not JSON (<where>)".
 
 The module names no game, except on MechWarrior 3's and Pirate's Moon's
-older path (the first two places; the find and notes screens), which
-leaves it when b6 ends (BT-130). The build's names: `REKIT_LAUNCHER_VERSION`
+older path (the find and notes screens) and the MW1 Remake's, which leave
+it when b6 ends (BT-130). It finds them by the catalog's keys (`kMw3At`,
+`kPmAt`, `kMw1At`; BT-177): a family without them has none of their
+entries, options or folders. The build's names: `REKIT_LAUNCHER_VERSION`
 (was `MW3_VERSION`), `REKIT_LAUNCHER_ASSETS_DIR` (`MW3_ASSETS_DIR`),
 `REKIT_LAUNCHER_PACKAGE` (`MW3_PACKAGE_BUILD`). Two variables stay
 literal, being contracts with other programs: `MW3_LAUNCHER_WATCHES` (set

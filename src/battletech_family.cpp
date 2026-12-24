@@ -3,8 +3,7 @@
 
 namespace sdlfe::family {
 
-// By place: the catalog's first six games. MechWarrior 3's, Pirate's Moon's and the MW1 Remake's places are the
-// older path's (BT-130).
+// By place: the catalog's first six games. The older path (BT-130) finds mw3, pm and mw1 by key.
 const std::vector<KnownGame>& known_games() {
   static const std::vector<KnownGame> g = {
       {"mw3", "mech3", "GAME_BIN", "mw3"},
