@@ -768,9 +768,16 @@ What an entry does:
   in the family's (BT-176: it was missed there, so the entry was dropped) or
   an older launcher's games folder) nor linked (`link_<key>=` to a program still there), the
   kept file is removed at the next start (`catalog: <key> forgotten`). An
-  entry set to `removed` is in the catalog, so it is not replaced. Only the
-  catalog's text is kept, without its signature, so these entries are the one
-  thing put in use that no signature vouches for (`core::KeptEntry` in the kit).
+  entry set to `removed` is in the catalog, so it is not replaced.
+- The catalog's signature is kept with it, `<key>.json.sig`, and checked at
+  each start (BT-230; `core::KeptEntry` in the kit). A kept entry without a
+  good one (an earlier launcher kept the text alone; a key since revoked; a
+  file changed) still shows its game, plays it and uninstalls it, but its
+  repo, its original files and every other address are dropped as it is read:
+  nothing is asked, downloaded or updated, and its page says "No updates: it
+  is no longer in the games list." The log says which: `catalog: <key> kept:
+  saved without a signature` or `its signature does not check`. Once a
+  catalog in use names the game again, its signature is kept with it.
 
 An entry's `"original"` (2026-11-26) lists where the original game's
 files can be fetched from, the same file at each address, tried in
@@ -811,7 +818,8 @@ its badge, flips Inception's remake to released, removes MechWarrior 1
 Rebuild and an installed Inception, which still plays; offline with the
 cache; offline with none), `sdl_program_launcher_keeps_an_installed_games_entry`
 (revision 2 adds a game, installed; revision 3 leaves it out: kept, and it
-plays; uninstalled: forgotten). `tools/launcher/shots.sh` takes every screen for
+plays; uninstalled: forgotten),
+`sdl_program_launcher_fetches_nothing_for_an_unsigned_kept_entry`. `tools/launcher/shots.sh` takes every screen for
 the byte-for-byte check: the built-in catalog's 66 shots are as before.
 
 ## One bar for a press (2026-11-27)

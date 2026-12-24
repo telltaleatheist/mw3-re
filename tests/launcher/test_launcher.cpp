@@ -2625,6 +2625,92 @@ TEST(sdl_program_launcher_keeps_an_installed_games_entry) {
   keeps_an_installed_games_entry("today", "BattleTech Rebuild");
 }
 
+// BT-230: a dropped game's kept entry is as good as the signature kept with it. Signed: the game updates as before.
+// Without one (an earlier launcher kept the text alone), or with the entry changed since: it is shown, plays and
+// uninstalls, but its releases aren't asked, nor those of the repo a changed entry names. Listed again: signed again.
+TEST(sdl_program_launcher_fetches_nothing_for_an_unsigned_kept_entry) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_kept_unsigned", folder = dir + "/games/BattleTech Rebuild", kept = dir + "/wd/catalog/kept/btech.json";
+  fs::remove_all(dir, ec);
+  for (const std::string& d : {dir + "/api", folder, dir + "/wd/music"}) fs::create_directories(d, ec);
+  std::ofstream(dir + "/wd/music/track02.wav") << "x";
+  for (const char* repo : {"mech3-re", "mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re"}) std::ofstream(dir + "/api/" + repo + ".json") << "[]";
+  const auto release = [&](const std::string& repo, const std::string& tag) {
+    std::string files;
+    for (const char* tail : {"-win64.zip", "-mac.dmg", "-x86_64.AppImage"}) files += (files.empty() ? "" : ", ") + ("{\"name\": \"BT-" + tag + tail + "\", \"size\": 5, \"browser_download_url\": \"file://" + dir + "/x\"}");
+    std::ofstream(dir + "/api/" + repo + ".json") << "[{\"tag_name\": \"" << tag << "\", \"draft\": false, \"prerelease\": false, \"body\": \"x\", \"assets\": [" << files << "]}]";
+  };
+  release("battletech-re", "btech-v0.2.0"), release("changed-re", "btech-v0.3.0");
+  const auto names = [&](const char* file, int revision) {
+    std::ofstream(dir + "/" + file)
+        << "{\"catalog\": 1, \"revision\": " << revision << ", \"families\": [{\"key\": \"bt\", \"name\": \"BattleTech\", \"order\": 4}], \"games\": [{\"key\": "
+           "\"btech\", \"family\": \"bt\", \"order\": 7, \"state\": \"released\", \"name\": \"BattleTech Rebuild\", \"title\": \"BATTLETECH\", "
+           "\"heading\": \"BATTLETECH\", \"button\": \"BATTLETECH\", \"description\": \"A line.\", \"repo\": \"battletech-re\", \"tag_prefix\": "
+           "\"btech-v\", \"program\": \"btech\", \"assets\": {\"windows\": \"BT-{tag}-win64.zip\", \"mac\": \"BT-{tag}-mac.dmg\", \"linux\": "
+           "\"BT-{tag}-x86_64.AppImage\"}, \"badge\": \"badge_mw3.png\", \"min_launcher\": \"1.5.2\"}]}";
+  };
+  names("v2.json", 2), names("v4.json", 4);
+  std::ofstream(dir + "/v3.json") << "{\"catalog\": 1, \"revision\": 3, \"families\": [], \"games\": []}";
+  std::ofstream(dir + "/v5.json") << "{\"catalog\": 1, \"revision\": 5, \"families\": [], \"games\": []}";
+  std::ofstream(folder + "/" + rekit::kGameFolderMark) << "game=btech\n";
+  std::ofstream(folder + "/rebuild-game.txt") << "game=btech\ntag=btech-v0.1.0\nfrom=github\n";
+  std::ofstream(folder + "/btech") << "#!/bin/sh\nif [ \"$1\" = --status ]; then echo '{\"kit\": 1, \"game\": \"btech\", \"version\": \"0.1.0\", \"files\": {\"state\": "
+                                      "\"ready\", \"where\": \"/games/btech\"}, \"first_run\": {\"pending\": []}, \"needs\": []}'; exit 0; fi\n: > \""
+                                   << dir << "/ran\"\n";
+  fs::permissions(folder + "/btech", fs::perms::owner_all, ec);
+  const auto run = [&](const char* name, const char* catalog, const char* press = "", const char* then = "") {
+    const std::vector<std::pair<std::string, std::string>> env{
+        {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_URL", "file://" + dir + "/" + catalog},
+        {"MW3_LAUNCHER_FRAMES", "200"}, {"MW3_LAUNCHER_PRESS", press}, {"MW3_LAUNCHER_PRESS_THEN", then}, {"MW3_NO_IMPORT", "1"}, {"MW3_PM_BIN", ""},
+        {"MW3_MW1_BIN", ""}, {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""}, {"MW3_LAUNCHER_FRAMES_HOLD", "running"}};
+    for (const auto& [k, v] : env)
+      if (!v.empty() || k.find("PRESS") == std::string::npos) setenv(k.c_str(), v.c_str(), 1);
+    const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--window", "640x480", "--nosound", "--hidden"}, dir + "/" + name + ".log");
+    for (const auto& [k, v] : env) unsetenv(k.c_str());
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    std::ifstream f(dir + "/" + name + ".log");
+    const std::string log((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    for (const char* what : {"catalog: btech", "games: btech", "rebuild: BATTLETECH", "BattleTech Rebuild "})
+      for (size_t a = 0; (a = log.find(what, a)) != std::string::npos; ++a) std::printf("    %s: %s\n", name, log.substr(a, log.find('\n', a) - a).c_str());
+    return log;
+  };
+  const auto text = [](const std::string& p) {
+    std::ifstream f(p, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  };
+  const std::string out = "games: btech: BattleTech Rebuild 0.2.0 is out", asked = "games: btech at ";
+  EXPECT(has(run("v2", "v2.json"), out.c_str()) && fs::exists(kept, ec) && !text(kept + ".sig").empty());
+  const std::string signed_run = run("dropped", "v3.json");
+  EXPECT(has(signed_run, "catalog: btech kept: installed here\n") && has(signed_run, out.c_str()) && has(signed_run, asked.c_str()));
+  EXPECT(!has(signed_run, "nothing is downloaded or updated from it"));
+
+  const std::string whole = text(kept), sig = text(kept + ".sig");
+  fs::remove(kept + ".sig", ec);  // as an earlier launcher left it
+  const std::string old = run("unsigned", "v3.json", "BATTLETECH");
+  EXPECT(has(old, "catalog: btech kept: saved without a signature: it plays and uninstalls, and nothing is downloaded or updated from it"));
+  EXPECT(has(old, "entry BATTLETECH: ") && fs::remove(dir + "/ran", ec) && !has(old, " is out") && !has(old, asked.c_str()) && !has(old, "BATTLETECH UPDATE"));
+
+  std::string changed = whole;
+  changed.replace(changed.find("battletech-re"), 13, "changed-re");
+  std::ofstream(kept, std::ios::binary) << changed;
+  std::ofstream(kept + ".sig", std::ios::binary) << sig;
+  const std::string bad = run("changed", "v3.json", "BATTLETECH SETTINGS");
+  EXPECT(has(bad, "catalog: btech kept: its signature does not check against the launcher's keys: it plays"));
+  EXPECT(has(bad, "entry BATTLETECH: ") && !has(bad, " is out") && !has(bad, asked.c_str()));
+  EXPECT(has(bad, "Version 0.1.0. No updates: it is no longer in the games list."));
+
+  EXPECT(has(run("again", "v4.json"), out.c_str()) && text(kept).find("battletech-re") != std::string::npos && !text(kept + ".sig").empty());
+  EXPECT(has(run("dropped_again", "v5.json"), out.c_str()));
+
+  fs::remove(kept + ".sig", ec);
+  const std::string gone = run("uninstalled", "v5.json", "BATTLETECH SETTINGS", "UNINSTALL|UNINSTALL");
+  EXPECT(has(gone, "rebuild: BATTLETECH | Not installed. It is no longer in the games list. |") && has(gone, "BattleTech Rebuild was uninstalled.") && !fs::exists(folder + "/btech", ec));
+  EXPECT(has(run("forgotten", "v5.json"), "catalog: btech forgotten") && !fs::exists(kept, ec) && !fs::exists(kept + ".sig", ec));
+  if (!check::failures) fs::remove_all(dir, ec);
+}
+
 // BT-176: a game past the family's first ones, and one of those (Inception), found by the record it keeps in its own
 // folder, <family's settings>/<its catalog name>, and linked.
 TEST(sdl_program_launcher_reads_every_games_own_record) {
