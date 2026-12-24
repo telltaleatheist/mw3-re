@@ -191,6 +191,16 @@
     </div>
   </div>
 
+  <!-- Any way out while something installs (BT-196): over every screen, which goes on behind it -->
+  <div id="quit" data-if="quit != ''">
+    <div class="box">
+      <div class="title">{{quit}}</div>
+      <div class="boxnote">{{quit_text}}</div>
+      <div class="bar"><div class="done" data-style-width="quit_fraction * 100 + '%'"/></div>
+      <div class="buttons" buttons="quit"/>
+    </div>
+  </div>
+
   <div id="picker" data-if="picker != ''">{{picker}}</div>
 </body>
 </rml>

@@ -1251,6 +1251,32 @@ Since BT-175 (2026-12-23):
   `launcher_shoulders_pick_the_tab_they_open`, `launcher_download_canceled_by_a_pad_or_the_keys`,
   `launcher_pad_plugged_in_during_a_start_works`.
 
+### Quitting while something installs (BT-196, 2026-12-23)
+
+Every way out asks first while work the player would lose goes on: QUIT NOW?, what stops and what is left then, a bar
+that keeps moving, KEEP GOING (picked; Escape and B too) and QUIT AND STOP. The work goes on behind the box
+(`ask_quit`, `quit_words`). A second close or Quit while it is open does nothing more. The work ending closes it, and
+the launcher stays open; the next part of the same press (a DOWNLOAD's original files, UPDATE ALL's next row) keeps it.
+
+- **The ways:** the window's X, QUIT (Escape and B on the main screen), and the Mac's Cmd+Q and Dock Quit. A minimized
+  window comes back to show the question.
+- **What asks** (`quit_loses_work`): an install, an update, UPDATE ALL, a game's original files (also those that come by
+  themselves on its card), a file being checked or copied in, files from a disc, the movies' conversion, the data
+  folder's move, an uninstall. **What doesn't:** a background update, the launcher's own update (it restarts by itself), a
+  look at a picked copy (it changes nothing), and the old data copy's removal (the launcher finishes it before it ends).
+- **Never held up: the computer shutting down, restarting or logging out** (`sdl_quit.h`).
+  - The Mac: the quit event names its reason. AppKit passes SDL the quit once that event is over, so the launcher takes
+    the event itself. SIGTERM and SIGINT are told apart too.
+  - Windows: SDL answers the shutdown's question with yes and sends nothing, so nothing is asked. `taskkill` without
+    `/F` and Task Manager's polite close are the window's X, so they ask.
+  - Linux: a signal or a lost display is a quit of SDL's own, never asked. A desktop that logs out by closing each window
+    can't be told from the X, so the launcher asks there.
+- SDL's quit beside the last window's X is off while the launcher runs (`SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE`), so the X
+  is one event and a quit always comes from elsewhere.
+- Checks: `MW3_LAUNCHER_MOUSE` also takes `close` (the X) and `quit` (Cmd+Q, the Dock). A check's own end
+  (`MW3_LAUNCHER_FRAMES`, `--launcher-play`) never asks. Tests: `launcher_quit_asks_while_a_game_installs` (each way and
+  each answer), `launcher_quit_asks_by_what_goes_on`, `launcher_quit_tells_a_shutdown_from_the_player` (the Mac).
+
 A kit game whose status says `"controls": 1` has CONTROLLERS beside BACK: the kit's controller setup on the
 launcher's screens (re-kit docs/controls.md, The launcher's page). MechWarrior 3 and Pirate's Moon don't serve it.
 

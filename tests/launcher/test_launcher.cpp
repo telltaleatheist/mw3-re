@@ -5,6 +5,12 @@
 #include "frontend/sdl/launcher_settings.h"
 #include "frontend/sdl/settings_list.h"
 #include <SDL3/SDL.h>
+#include "frontend/sdl/sdl_quit.h"
+#if defined(__APPLE__)
+#include <CoreServices/CoreServices.h>
+#include <objc/message.h>
+#include <objc/runtime.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -10016,4 +10022,217 @@ TEST(launcher_uninstall_refused_while_the_game_runs) {
   EXPECT(has(gone, "Game X was uninstalled.") && !fs::exists(prog, ec));
   if (!check::failures) fs::remove_all(dir, ec);
 }
+
+namespace {
+// A launcher whose steps wait for files of the test's (GameX::put); no frame limit, so it ends only by its own quit.
+pid_t start_until_quit(GameX& x, const std::string& mouse, const std::string& pad = "") {
+  x.env.push_back({"MW3_LAUNCHER_FRAMES", "0"}), x.env.push_back({"MW3_LAUNCHER_MOUSE", mouse});
+  if (!pad.empty()) x.env.push_back({"MW3_LAUNCHER_VPAD", pad});
+  return x.start();
+}
+std::string end_soon(const GameX& x, pid_t pid, int seconds = 15) {  // killed past that: it did not quit
+  int status = 0;
+  EXPECT(waited(pid, &status, seconds) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+  return text_of(x.log);
+}
+size_t times(const std::string& log, const char* what) {
+  size_t n = 0;
+  for (size_t at = 0; (at = log.find(what, at)) != std::string::npos; ++at) ++n;
+  return n;
+}
+}  // namespace
+
+// BT-196: the ways out while a DOWNLOAD the player pressed is half in, and each answer. KEEP GOING is picked first, and
+// Escape's and B's; kept, the install ends as if nothing was asked, and the next close quits. QUIT AND STOP: nothing
+// installed. The install ending under the box closes it. A signal is never asked.
+TEST(launcher_quit_asks_while_a_game_installs) {
+  namespace fs = std::filesystem;
+  struct Case {
+    const char* name;
+    const char* way;     // close: the window's X; quit: the Mac's Cmd+Q and its Dock
+    const char* answer;  // steps once asked (";" the mouse and keys, "," a pad)
+    enum { kKeep, kStop, kEnds, kSignal, kSignalOnly } end;
+  };
+  for (const Case& c : {Case{"x_enter", "close", ";key Return", Case::kKeep}, Case{"x_escape", "close", ";key Escape", Case::kKeep},
+                        Case{"x_click_keep", "close", ";click 315,302", Case::kKeep}, Case{"x_pad_b", "close", ",east", Case::kKeep},
+                        Case{"x_pad_a", "close", ",south", Case::kKeep}, Case{"x_twice", "close", ";close;key Escape", Case::kKeep},
+                        Case{"x_stop", "close", ";key Right;key Return", Case::kStop}, Case{"x_click_stop", "close", ";click 538,302", Case::kStop},
+                        Case{"x_pad_stop", "close", ",right,south", Case::kStop}, Case{"x_ends", "close", "", Case::kEnds},
+#if defined(__APPLE__)
+                        Case{"q_enter", "quit", ";key Return", Case::kKeep}, Case{"q_stop", "quit", ";key Right;key Return", Case::kStop},
+                        Case{"q_twice", "quit", ";quit;close;key Escape", Case::kKeep},
+#endif
+                        Case{"signal_asked", "close", "", Case::kSignal}, Case{"signal", "", "", Case::kSignalOnly}}) {
+    const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_quit_" + c.name, prog = dir + "/games/Game X/btx";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    HeldServer web(dir, ".zip");
+    GameX x(dir, web.url, false);
+    x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "DOWNLOAD"});
+    const bool pad = c.answer[0] == ',', keys = c.answer[0] == ';';
+    std::string mouse = "wait " + dir + "/coming;" + (c.end == Case::kSignalOnly ? "still 1,1" : c.way);
+    if (keys) mouse += ";wait " + dir + "/asked" + c.answer;
+    mouse += ";wait " + dir + "/over;close";
+    const pid_t pid = start_until_quit(x, mouse, pad ? "wait:" + dir + "/asked" + c.answer : "");
+    EXPECT(log_has(x.log, "screen work: CANCEL", 30));
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));  // half of it in
+    x.put("coming");
+    if (c.end == Case::kSignalOnly) std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    else EXPECT(log_has(x.log, "asked: Game X is still being installed. If you quit now, the install stops and is undone.", 10));
+    std::string log;
+    if (c.end == Case::kSignal || c.end == Case::kSignalOnly) {
+      ::kill(pid, SIGTERM);
+      log = end_soon(x, pid);
+      EXPECT(has(log, "quit: told to by the system: not asked") && times(log, ": asked: ") == (c.end == Case::kSignal ? 1u : 0u));
+    } else {
+      x.put("asked");
+      if (c.end == Case::kStop) {
+        log = end_soon(x, pid);
+        EXPECT(has(log, "quit: QUIT AND STOP"));
+      } else {
+        if (c.end == Case::kKeep) EXPECT(log_has(x.log, "quit: kept going", 10));
+        web.go = true;
+        EXPECT(log_has(x.log, "is installed.", 30));
+        if (c.end == Case::kEnds) EXPECT(log_has(x.log, "quit: the work ended: the launcher stays open", 10));
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        int status = 0;
+        const bool open = waitpid(pid, &status, WNOHANG) == 0;
+        EXPECT(open);
+        x.put("over");
+        if (open) log = end_soon(x, pid);
+        EXPECT(times(log, ": asked: ") == 1);  // nothing at work now: it quits
+      }
+    }
+    std::printf("  %s:\n", c.name);
+    lines_with(log, {"launcher: quit:", "launcher: step ", "launcher: key", "pad step", "screen ", "is installed"});
+    const bool kept = c.end == Case::kKeep || c.end == Case::kEnds;
+    EXPECT(fs::exists(prog, ec) == kept && fs::exists(dir + "/games/Game X/rebuild-game.txt", ec) == kept);
+    if (kept) EXPECT(log.find("screen main", log.find(c.end == Case::kKeep ? "quit: kept going" : "quit: the work ended")) != std::string::npos);
+    if (const size_t at = log.find("quit: kept going"); c.end == Case::kKeep) EXPECT(at != std::string::npos && log.find("screen work: CANCEL\n", at) != std::string::npos);
+    if (std::string(c.name) == "x_twice" || std::string(c.name) == "q_twice") EXPECT(times(log, ": asked already") == (c.name[0] == 'x' ? 1u : 2u));
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
+// BT-196: which work asks, in its own words: an UPDATE, UPDATE ALL and an uninstall (the game's own, at work until told to
+// stop); not a background update, nor the launcher's own update. A game's original files coming on its card (its search of
+// this computer, at work until told to stop): by the
+// window's X, QUIT, Escape and B, which quit on the main screen.
+TEST(launcher_quit_asks_by_what_goes_on) {
+  namespace fs = std::filesystem;
+  struct Case {
+    const char* name;
+    const char* press;
+    const char* then;
+    const char* going;  // in the log: at work
+    const char* asks;   // the question's start, "" not asked
+    const char* way = "close";
+  };
+  const char* const kFiles = "Game X's game files are still coming. If you quit now, that stops, and it starts over the next time.";
+  for (const Case& c : {Case{"update", "GAME X UPDATE", "", "work: UPDATING GAME X", "Game X is still being updated. If you quit now, the update stops and the version you have stays."},
+                        Case{"all", "UPDATE ALL (1)", "UPDATE ALL", "update all: Game X 0.2.0: at work", "Your updates are still being installed. If you quit now, the one at work stops, and what"},
+                        Case{"uninstall", "GAME X SETTINGS", "UNINSTALL|UNINSTALL", "work: UNINSTALLING GAME X", "Game X is still being uninstalled. If you quit now, a part of it may stay."},
+                        Case{"background", "", "", "btx-v0.2.0 downloads in the background", ""},
+                        Case{"launcher", "UPDATE ALL (1)", "UPDATE ALL", "work: DOWNLOADING THE UPDATE", ""},
+                        Case{"files_x", "", "", "work: GETTING THE ORIGINAL GAME FILES", kFiles}, Case{"files_quit", "QUIT", "", "work: GETTING THE ORIGINAL GAME FILES", kFiles, ""},
+                        Case{"files_escape", "", "", "work: GETTING THE ORIGINAL GAME FILES", kFiles, "key Escape"},
+                        Case{"files_b", "", "", "work: GETTING THE ORIGINAL GAME FILES", kFiles, "east"}}) {
+    const std::string n = c.name, dir = std::string(MW3_TEST_TMP) + "/launcher_quit_by_" + n, L = dir + "/games/Game X";
+    const bool files = n.rfind("files", 0) == 0, pad = std::string(c.way) == "east";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    HeldServer web(dir, n == "launcher" ? "held.bin" : ".zip");
+    GameX x(dir, web.url, n != "launcher", n == "launcher");
+    if (n == "background") x.env.push_back({"MW3_GAMES_AUTO_UPDATE", "1"});
+    if (n == "launcher") {  // its own download half in, so nothing is ever put in place
+      std::string api = text_of(dir + "/api/launcher.json");
+      api.replace(api.find("file:///nowhere/x"), 17, web.url + "/held.bin");
+      std::ofstream(dir + "/api/launcher.json") << api;
+      std::ofstream(dir + "/held.bin") << std::string(1000, 'x');
+      std::ofstream(dir + "/api/btx-re.json") << "[]";
+    }
+    if (files || n == "uninstall") {
+      std::ofstream(L + "/btx") << "#!/bin/sh\ncase \"$1 $2\" in\n'--status ') echo '{\"kit\": 1, \"game\": \"btx\", \"version\": \"0.2.0\", \"files\": {\"state\": \""
+                                << (files ? "missing" : "ready") << "\", \"where\": \"" << dir << "\"}, \"first_run\": {\"pending\": []}, \"needs\": [], \"setup\": 1"
+                                << (files ? "" : ", \"uninstall\": 1") << "}';;\n'--setup --search') read a; echo \"$a\" > '" << dir << "/told';;\n"
+                                   "'--uninstall '*) read a; echo \"$a\" > '" << dir << "/told'; echo '{\"done\": true, \"ok\": false, \"cancelled\": true}';;\nesac\nexit 0\n";
+      std::ofstream(L + "/rebuild-game.txt") << "game=btx\ntag=btx-v0.2.0\nfrom=github\n";
+    }
+    if (files) {
+      const std::string disc(300000, 'o');
+      std::ofstream(dir + "/disc.zip") << disc;
+      std::string cat = text_of(dir + "/catalog.json");
+      const std::string at = "\"badge\": \"badge_mw3.png\"";
+      cat.replace(cat.find(at), at.size(), at + ", \"original\": [{\"url\": \"file://" + dir + "/disc.zip\", \"sha256\": \"" +
+                                               rekit::sha256_hex(reinterpret_cast<const uint8_t*>(disc.data()), disc.size()) + "\", \"size\": 300000, \"name\": \"disc.zip\"}]");
+      std::ofstream(dir + "/catalog.json") << cat;
+      x.env.push_back({"MW3_LAUNCHER_AUTO_ORIGINAL", "1"});
+    }
+    if (*c.press) x.env.push_back({"MW3_LAUNCHER_PRESS", c.press});
+    if (*c.then) x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", c.then});
+    if (n == "files_quit") x.env.push_back({"MW3_LAUNCHER_PRESS_WHEN", dir + "/coming"});
+    std::string mouse = "wait " + dir + "/coming";
+    if (*c.way && !pad) mouse += std::string(";") + c.way;
+    if (*c.asks) mouse += ";wait " + dir + "/asked;key Right;key Return";
+    const pid_t pid = start_until_quit(x, mouse, pad ? "wait:" + dir + "/coming,east" : "");
+    EXPECT(log_has(x.log, c.going, 30));
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    x.put("coming");
+    if (*c.asks) EXPECT(log_has(x.log, std::string("asked: ") + c.asks, 10));
+    x.put("asked");
+    const std::string log = end_soon(x, pid);
+    std::printf("  %s:\n", c.name);
+    lines_with(log, {"launcher: quit:", "launcher: step ", "launcher: key", "pad step", "pressed "});
+    EXPECT(times(log, ": asked: ") == (*c.asks ? 1u : 0u) && has(log, "quit: QUIT AND STOP") == (*c.asks != 0));
+    if (n == "launcher") EXPECT(!fs::exists(L + "/btx", ec));
+    else EXPECT(has(text_of(L + "/rebuild-game.txt"), files || n == "uninstall" ? "tag=btx-v0.2.0" : "tag=btx-v0.1.0") && fs::exists(L + "/btx", ec));
+    if (files || n == "uninstall") EXPECT(text_of(dir + "/told") == "cancel\n");
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
+#if defined(__APPLE__)
+// BT-196: the quit Apple event as macOS sends it, dispatched in this process (NSAppleEventManager): a shutdown, a restart
+// and a log-out carry their reason; the Dock's Quit none. A quit outside an event (Cmd+Q): the player's.
+TEST(launcher_quit_tells_a_shutdown_from_the_player) {
+  static int seen = -1;
+  EXPECT(SDL_InitSubSystem(SDL_INIT_EVENTS));
+  sdlfe::listen_for_quits();
+  const SDL_EventFilter watch = [](void*, SDL_Event* e) {
+    if (e->type == SDL_EVENT_QUIT) seen = sdlfe::system_quits() ? 1 : 0;
+    return true;
+  };
+  SDL_AddEventWatch(watch, nullptr);
+  const id manager = reinterpret_cast<id (*)(id, SEL)>(objc_msgSend)(reinterpret_cast<id>(objc_getClass("NSAppleEventManager")), sel_registerName("sharedAppleEventManager"));
+  struct Case {
+    const char* name;
+    OSType why;  // 0: none
+    int system;
+  };
+  for (const Case& c : {Case{"the Dock", 0, 0}, Case{"quit all", kAEQuitAll, 0}, Case{"shut down", kAEShutDown, 1}, Case{"restart", kAERestart, 1},
+                        Case{"log out", kAEReallyLogOut, 1}, Case{"log out, asked", kAELogOut, 1}, Case{"the Dock again", 0, 0}})
+    for (const DescType type : {typeType, typeEnumerated}) {
+      const pid_t self = getpid();
+      AEAddressDesc to{};
+      AppleEvent e{}, reply{};
+      EXPECT(AECreateDesc(typeKernelProcessID, &self, sizeof self, &to) == noErr);
+      EXPECT(AECreateAppleEvent(kCoreEventClass, kAEQuitApplication, &to, kAutoGenerateReturnID, kAnyTransactionID, &e) == noErr);
+      if (c.why) EXPECT(AEPutAttributePtr(&e, kAEQuitReason, type, &c.why, sizeof c.why) == noErr);
+      seen = -1;
+      reinterpret_cast<OSErr (*)(id, SEL, const AppleEvent*, AppleEvent*, SRefCon)>(objc_msgSend)(
+          manager, sel_registerName("dispatchRawAppleEvent:withRawReply:handlerRefCon:"), &e, &reply, nullptr);
+      std::printf("  %s: %s\n", c.name, seen == 1 ? "the system" : seen == 0 ? "the player" : "not seen");
+      EXPECT(seen == c.system);
+      AEDisposeDesc(&e), AEDisposeDesc(&to);
+    }
+  SDL_Event q{};
+  q.type = SDL_EVENT_QUIT, seen = -1;
+  SDL_PushEvent(&q);
+  EXPECT(seen == 0);
+  SDL_RemoveEventWatch(watch, nullptr);
+  SDL_FlushEvent(SDL_EVENT_QUIT);
+  reinterpret_cast<void (*)(id, SEL, AEEventClass, AEEventID)>(objc_msgSend)(manager, sel_registerName("removeEventHandlerForEventClass:andEventID:"), kCoreEventClass, kAEQuitApplication);
+  SDL_QuitSubSystem(SDL_INIT_EVENTS);
+}
+#endif
 #endif
