@@ -51,7 +51,8 @@ function focusFirst(name, came) {
   view.at.focus = "";
   if (!came && !wanted) return;
   const tries = [wanted, ...(came ? screens[name].focus?.() || [] : [])].filter(Boolean).map(s => $(s));
-  tries.find(usable)?.focus() ?? (came && usable(left[name]) && left[name].focus());
+  const first = tries.find(usable) || (came && (usable(left[name]) ? left[name] : [...document.querySelectorAll("button")].find(usable)));
+  if (first) first.focus();
 }
 
 function draw() {
@@ -59,7 +60,7 @@ function draw() {
   if (came && shown) left[shown] = document.activeElement;
   view.settle(name);
   document.title = state.launcher.title;
-  document.documentElement.classList.toggle("quiet", state.launcher.quiet);
+  document.documentElement.classList.toggle("still", state.launcher.quiet || !state.launcher.front);
   show($("#main"), name === "main"), show($("#page"), name !== "main"), show($("#work-note"), name === "work");
   for (const part of document.querySelectorAll(".part")) show(part, part.id === name);
   shown = name;
@@ -81,4 +82,4 @@ launcher.on("tab", by => void (shown === "game" && game.openTab(by < 0 ? "settin
 addEventListener("keydown", e => { if (shown === "game" && game.key(e.key)) e.preventDefault(); });
 addEventListener("resize", () => { fit(), main.edges(); });
 draw();
-document.fonts.ready.then(() => { fit(), main.edges(); });
+Promise.all(["1em title", "1em body"].map(f => document.fonts.load(f))).then(() => { fit(), main.edges(); });

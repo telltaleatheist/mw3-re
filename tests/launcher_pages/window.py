@@ -15,6 +15,7 @@ class Window:
         self.link, self.rest = mine, b""
         self.errors, self.actions, self.answered = [], [], []
         self.answers = {}   # by action: what to answer, else a bare ok
+        self.bare = {"ok": True}
         self.on_action = None
         self.n, self.opened, self.known = 0, False, {}
         self.say("hello 1 " + json.dumps({"pages": [{"at": str(pages), "sha256": ""}] if as_list else str(pages), "data": self.data.name + "/window", "title": "Test", "app_id": "test", "icon": "", "drop": "Let go",
@@ -54,7 +55,7 @@ class Window:
             number, name, given = rest.split(" ", 2)
             given = json.loads(given)
             self.actions.append((name, given))
-            answer = self.answers.get(name, {"ok": True})
+            answer = self.answers.get(name, self.bare)
             if self.on_action:
                 self.on_action(name, given)
             self.say(f"answer {number} {json.dumps(answer)}")
@@ -75,6 +76,11 @@ class Window:
             self.test("ready")
         self.settle()
 
+    def ask(self, question):
+        """Asks over the page, and waits until the box is drawn."""
+        self.say(f"ask {self.n + 1} {json.dumps(question)}")
+        self.test("ready-over")
+
     def test(self, what, rest=""):
         self.n += 1
         mark = f"test {self.n} "
@@ -88,8 +94,9 @@ class Window:
         return json.loads(self.test("eval", " ".join(js.split("\n"))))
 
     def settle(self):
-        """Two frames: what was sent is drawn."""
-        self.eval("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))")
+        """Two frames, then the fades that began: what was sent is drawn."""
+        self.eval("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(async () => {"
+                  "await Promise.all(document.getAnimations().filter(a => a.effect.getComputedTiming().endTime !== Infinity).map(a => a.finished.catch(() => 0))); done(true); })))")
 
     def click(self, selector):
         self.test("click", selector)

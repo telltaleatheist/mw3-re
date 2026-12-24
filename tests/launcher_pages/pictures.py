@@ -50,6 +50,18 @@ def beside(old, new, to):
     both.save(to)
 
 
+def moving(window):
+    """What moves that shouldn't: anything while the window waits, and what makes the page be laid out or painted anew."""
+    return window.eval("""(() => { const {front, quiet} = launcher.state.launcher, out = [];
+      for (const a of document.getAnimations()) {
+        const on = a.effect.target.className, props = a.effect.getKeyframes().flatMap(f => Object.keys(f)).filter(p => !["offset", "computedOffset", "easing", "composite", "opacity", "transform"].includes(p));
+        if (a.effect.getComputedTiming().endTime !== Infinity) continue;
+        if (!front || quiet) out.push(`${on} moves while the window waits`);
+        if (props.length) out.push(`${on} animates ${props}`);
+      }
+      return out; })()""")
+
+
 def picture(a, e):
     """Its pictures, a window for each size; whether something went wrong."""
     errors = []
@@ -58,7 +70,13 @@ def picture(a, e):
         window = Window(a.window, ART / "pages", art(), size, as_list=a.as_list)
         try:
             come(window, e)
+            errors += [f"{name}: {why}" for why in moving(window)]
+            window.eval("document.getAnimations().forEach(a => a.effect.getComputedTiming().endTime === Infinity && (a.pause(), a.currentTime = 1000)) ?? 1")  # each time the same
+            window.eval("(document.documentElement.classList.remove('steered'), 1)"), window.settle()
             window.picture(a.out / f"{name}.png")
+            if size == (1280, 720):  # with the keys at its button lit, as today's pictures are
+                window.key("F1"), window.settle()
+                window.picture(a.out / "lit" / f"{name}.png")
         except RuntimeError as why:
             window.errors.append(str(why))
         finally:
@@ -66,7 +84,7 @@ def picture(a, e):
         errors += [f"{name}: {line}" for line in window.errors]
     old = a.today and a.today / f"{e.get('today', e['name'])}.png"
     if old and old.exists() and not errors:
-        beside(old, a.out / f"{e['name']}.png", a.out / "beside" / f"{e['name']}.png")
+        beside(old, a.out / "lit" / f"{e['name']}.png", a.out / "beside" / f"{e['name']}.png")
     print("\n".join(errors), end="\n" if errors else "")
     return bool(errors)
 
@@ -80,6 +98,7 @@ def main():
     entries = [e for e in states.load().values() if not a.only or any(w == e["file"] or w in e["name"] for w in a.only)]
     if not entries:
         sys.exit("no such state")
+    (a.out / "lit").mkdir(parents=True, exist_ok=True)
     with concurrent.futures.ThreadPoolExecutor(4) as several:
         wrong = sum(several.map(lambda e: picture(a, e), entries))
     print(f"{len(entries)} states, {wrong} with something wrong")

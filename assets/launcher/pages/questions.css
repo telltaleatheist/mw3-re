@@ -1,0 +1,50 @@
+/* The look of the base's questions over the page: UPDATE ALL's box. Their words, buttons and order are the base's; what a
+   style may do is in the kit's docs/plan-launcher-pages.md, 2.4. Sizes as in css/base.css: a rem is ten layout units. */
+@font-face { font-family: title; src: url("art/font.ttf"); }
+@font-face { font-family: body; src: url("art/font_body.ttf"); }
+
+html { font-size: min(100vw / 85.4, 100vh / 48); }
+.ask {
+  width: 54rem; max-width: 94vw; padding: 1.8rem 2rem 2rem; gap: 0;
+  font: 1.4rem/2rem body; letter-spacing: -.012em; color: #e4e6e8; text-shadow: 1px 2px #000;
+  background: #23272f linear-gradient(#2c313a, #1a1d22); border: .1rem solid #ffb040; border-radius: .2rem; box-shadow: none;
+}
+.ask-title { flex: none; padding-bottom: .6rem; margin-bottom: 1rem; border-bottom: .1rem solid #3c424b; color: #ffb040; font: 2rem/3.4rem title; }
+.ask-title:has(> .ask-words:empty) { display: none; }
+.ask-line { margin: 0 0 .8rem; white-space: pre-line; }
+.ask-line:last-child { margin-bottom: 0; }
+.ask-text { padding: .3rem 0; scrollbar-color: auto; }  /* room for letters taller than their line */
+.ask-text::-webkit-scrollbar { width: .6rem; }
+.ask-text::-webkit-scrollbar-track { background: #1a2027; }
+.ask-text::-webkit-scrollbar-thumb { background: #f0a020; }
+.ask-folder { flex: none; margin-top: 1rem; padding: .6rem .6rem .6rem 1rem; gap: 1rem; color: #ffb040; background: #101216; border-radius: 0; }
+
+.ask-choices { flex: none; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .8rem; margin-top: 1.6rem; }
+.ask-choices:has(> :nth-child(4)) { grid-template-columns: 1fr 1fr; }
+
+/* Its buttons, as css/buttons.css has them: a kind names its colors, one rule for each look */
+.ask-choice, .ask-change {
+  --back: #1c2026; --line: #454c55; --ink: #e4e6e8; --lit-back: #2a2e36; --lit-line: #ffb040; --down: #14171c;
+  padding: .7rem 1rem; border: .1rem solid var(--line); border-radius: 0; background: var(--back);
+  color: var(--ink); font: 1.6rem/1.2 title; letter-spacing: inherit; text-shadow: inherit; cursor: default;
+  outline: .15rem solid transparent; outline-offset: .1rem; transition: background-color .14s ease-out, border-color .14s ease-out, outline-color .14s ease-out;
+}
+.ask-choice { min-height: 4rem; }
+.ask-change { padding: .4rem 1rem; font-size: 1.3rem; --ink: #ffb040; }
+.ask-more { margin-top: .2rem; font: 1.1rem/1.4rem body; opacity: 1; color: #b4bac4; }
+/* The way on, amber; to quit, it is staying */
+.ask-choice[data-choice="yes"]:not([data-danger]), [data-question="quit"] .ask-choice[data-choice="no"] {
+  --back: #f0a020; --line: #f0a020; --ink: #14100a; --lit-back: #ffb84d; --lit-line: #ffb84d; --down: #d08a18; text-shadow: none;
+}
+.ask-choice[data-choice="yes"]:not([data-danger]) .ask-more { color: #14100a; }
+.ask-choice[data-danger] { --line: #8a3a2c; }
+
+.ask-choice:is(:hover, :focus), .ask-change:is(:hover, :focus) { background: var(--lit-back); border-color: var(--lit-line); }
+.ask-choice[data-danger]:is(:hover, :focus) { background: var(--lit-back); }
+.ask-choice:focus, .ask-change:focus { outline-color: #fff0d0; }
+.ask-choice:active, .ask-change:active { background: var(--down); }
+@media (prefers-reduced-motion: reduce) { .ask-choice, .ask-change { transition: none; } }
+
+/* A file dragged over the window */
+.ask[data-drop] { padding: 4rem 2rem; border-style: dashed; text-align: center; }
+.ask[data-drop] .ask-title { margin: 0; padding: 0; border: 0; }

@@ -2601,6 +2601,25 @@ takes:
 on the Mac and Linux only (they don't build on Windows) `launcher_judged_from_the_catalogs_next`,
 `sdl_update_next_sums_and_taken_back` and `sdl_program_launcher_next_too_old_and_taken_back`.
 
+## The pages (BT-265, for 3.0.0)
+
+`assets/launcher/pages` is every screen as a web page: plain HTML, CSS and JavaScript, drawn from `launcher.state` alone
+(the kit's docs/plan-launcher-pages.md, section 2). No game's name is in it. Nothing ships it yet: BT-187 joins it.
+
+- `js/app.js` draws the one screen `js/view.js` picks; a script and a stylesheet a screen, small tools in `js/dom.js`.
+- The layout is 854 x 480 units, ten to a `rem`, as large as the window fits.
+- `css/buttons.css`: a kind of button names its colors, and one rule for all says how lit, pressed and dim look. Only
+  opacity, transform and colors move, and nothing while the window is behind others or a game runs.
+- `js/quietly.js`: with automatic updates on there is no UPDATE button, but where the player is needed. It reads the
+  background's jobs: `working`, `waiting` (`code` "held", or "needs_permission"), `failed` and `done`.
+- `questions.css` is the look of the kit's questions, within the kit's limits.
+
+`tests/launcher_pages` (Linux, with a test build of the kit's `launcher-window`, hidden):
+- `states/*.json` are made-up states, laid on `base.json`; `states.py` says how one is written.
+- `pictures.py <launcher-window> <folder>` makes a picture of each, beside today's with `--today`.
+- `press.py <launcher-window>` presses each button by mouse, keys and controller and compares what it asks for with
+  `presses.json`.
+
 ## The report (BT-100, 2.5.4)
 
 Who uses the launcher and each game, per UTC day, ISO week and calendar

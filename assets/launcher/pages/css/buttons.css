@@ -1,58 +1,72 @@
-/* Every button. "Lit" is the one the keys or the controller are at, else the one under the mouse, never both:
-   js/steer.js puts "steered" on the document while keys or a controller are used. */
+/* Every button. A kind only names its colors: --back, --line and --ink as it rests, --lit-back, --lit-line and --lit-ink
+   when lit, --down when pressed. The rules under "How they look" use them, the same for all.
+   "Lit" is the one the keys or the controller are at, else the one under the mouse, never both: js/steer.js puts
+   "steered" on the document while keys or a controller are used. */
 button {
+  --back: transparent; --line: transparent; --ink: inherit;
+  --lit-back: #2a2e36; --lit-line: var(--amber-edge); --lit-ink: var(--ink); --down: #14171c;
   position: relative; display: flex; flex-direction: column; justify-content: center; flex: none; min-width: 0; margin: 0; padding: 0;
-  border: .1rem solid transparent; border-radius: 0; outline: none; background: none;
-  font: inherit; line-height: 1.2; color: inherit; text-align: center; text-shadow: inherit; cursor: default;
+  border: .1rem solid var(--line); border-radius: 0; outline: 0 solid transparent; background: var(--back);
+  font: inherit; line-height: 1.2; color: var(--ink); text-align: center; text-shadow: inherit; cursor: default;
+  transition: background-color var(--quick), border-color var(--quick), color var(--quick), outline-color var(--quick);
 }
 button .label { word-spacing: var(--airy); }
 
-.plate, .flat, .gear { background: #1c2026; border-color: #454c55; padding: 0 .7rem; }
+.plate, .flat, .gear, .tick { --back: #1c2026; --line: #454c55; --ink: var(--text); padding: 0 .7rem; }
 .plate { padding: 0 1.5rem; }
 .gear { padding: 0; }
 .gear .icon { width: 2.1rem; height: 2.1rem; margin: 0 auto; }
 .plate .sub { font-size: 1.2rem; line-height: 1.5rem; color: #b4bac4; }
 .plate.two .label { line-height: 1; }
 .flat .label { font-size: 1.5rem; }
-.flat.want { color: var(--amber-lit); }
+.flat.want { --ink: var(--amber-lit); }
 
-.amber, .seg { background: var(--amber); border-color: var(--amber); color: var(--ink); padding: 0 .7rem; text-shadow: none; }
+.amber, .seg { --back: var(--amber); --line: var(--amber); --ink: var(--on-amber); --lit-back: var(--amber-lit); --lit-line: var(--amber-lit); --down: var(--amber-down); padding: 0 .7rem; text-shadow: none; }
 .amber .label { font-size: 1.8rem; }
 .seg { padding: .6rem 0 0; justify-content: flex-start; border-left-width: 0; }
 .seg .icon { width: 1.7rem; height: 1.4rem; margin: 0 auto; }
 .seg .word { font-size: 1rem; line-height: 1.4rem; }
 .seg::before { content: ""; position: absolute; left: 0; top: .8rem; bottom: .8rem; width: .1rem; background: #9a5c0c; }
 
-.tab { background: none; border-width: 0 0 .3rem; border-color: transparent; padding: 0; color: #a9b1ba; }
-.tab[aria-current] { border-color: var(--amber); color: var(--amber-lit); }
+.tab { --ink: #a9b1ba; --lit-back: transparent; --lit-line: #8c6432; --lit-ink: var(--text); --down: transparent; border-width: 0 0 .3rem; }
+.tab[aria-current] { --line: var(--amber); --ink: var(--amber-lit); --lit-line: #fff0d0; --lit-ink: #fff0d0; }
 
 /* A setting: its name and a line under it, ON and OFF at its end */
 .switch {
-  flex-direction: row; align-items: center; width: 100%; height: 4.6rem; padding: 0 1.2rem; margin-bottom: .6rem;
-  background: #141920; border-color: var(--edge); text-align: left;
+  --back: #141920; --line: var(--edge); --ink: var(--text); --lit-back: #1b222b;
+  flex-direction: row; align-items: center; width: 100%; height: 4.6rem; padding: 0 1.2rem; margin-bottom: .6rem; text-align: left;
 }
 .switch .words { flex: 1; min-width: 0; }
 .switch .label { font-size: 1.3rem; line-height: 1.7rem; }
 .switch .sub { font: 1rem/1.4rem body; color: var(--faint); }
 .switch .toggle { flex: none; display: flex; margin-left: 1.4rem; border: .1rem solid #454c55; font-size: 1rem; line-height: 2rem; text-align: center; text-shadow: none; }
-.switch .toggle span { width: 3.8rem; height: 2rem; color: var(--off); }
+.switch .toggle span { width: 3.8rem; height: 2rem; color: var(--off); transition: background-color var(--quick), color var(--quick); }
 .switch[aria-checked="false"] .no { background: #2a2e36; color: var(--text); }
-.switch[aria-checked="true"] .yes { background: #f5b445; color: #1a1206; }
+.switch[aria-checked="true"] .yes { background: var(--gold); color: var(--on-gold); }
 
-/* Lit */
-.steered button:focus, :root:not(.steered) button:hover { background: #2a2e36; border-color: var(--amber-edge); }
-.steered .switch:focus, :root:not(.steered) .switch:hover { background: #1b222b; }
-.steered .amber:focus, .steered .seg:focus, :root:not(.steered) .amber:hover, :root:not(.steered) .seg:hover { background: var(--amber-lit); }
-.steered .tab:not([aria-current]):focus, :root:not(.steered) .tab:not([aria-current]):hover { background: none; border-color: #8c6432; color: var(--text); }
-.steered .tab[aria-current]:focus, :root:not(.steered) .tab[aria-current]:hover { background: none; border-color: var(--amber); }
+/* A game's cover (css/main.css has its inside) */
+.cover { --back: #141920; --line: var(--edge); --ink: var(--text); --lit-back: #1b222b; --lit-line: #8c6432; }
+.cover[aria-current] { --back: #1b222b; --line: var(--gold); --lit-line: var(--gold); }
+
+/* How they look: lit, pressed, dim */
+.steered button:focus, :root:not(.steered) button:hover { background: var(--lit-back); border-color: var(--lit-line); color: var(--lit-ink); }
+.steered :is(.amber, .seg, .cover[aria-current]):focus { outline: .15rem solid #fff0d0; }  /* bright already: a line around it too */
+button:active { background: var(--down) !important; }
 
 /* Dim: it is there and can't be pressed now. Not `disabled`, so that a button that goes dim keeps the keys' place. */
-button[aria-disabled="true"]:is(.plate, .flat, .gear, .amber, .seg, .tick) { background: #22252a; border-color: #3a3f46; color: var(--off); }
+button[aria-disabled="true"]:is(.plate, .flat, .gear, .amber, .seg, .tick) { background: #22252a !important; border-color: #3a3f46; color: var(--off); outline: none; }
 [aria-disabled="true"] .sub { color: var(--off); }
 .seg[aria-disabled="true"]::before { background: #5a616a; }
 
-/* An update waits: its button breathes, two seconds a breath */
-@keyframes breathe { from { background-color: #b07414; border-color: #b07414; } to { background-color: #ffb84d; border-color: #ffb84d; } }
-.breathing:not([aria-disabled="true"]) { animation: breathe 1s cubic-bezier(.37, 0, .63, 1) infinite alternate; }
-.steered .breathing:focus, :root:not(.steered) .breathing:hover, .quiet .breathing { animation: none; }
-@media (prefers-reduced-motion: reduce) { .breathing { animation: none !important; } }
+/* An update waits for a press: its button breathes. A lighter layer behind its words comes and goes; only its opacity
+   changes, so it costs next to nothing. Never while the window is behind others or a game runs ("still", js/app.js). */
+@keyframes breathe { from { opacity: 0; } to { opacity: 1; } }
+.breathing { isolation: isolate; }
+.breathing::after { content: ""; position: absolute; z-index: -1; inset: -.1rem; background: var(--amber-lit); opacity: 0; }
+:root:not(.still) .breathing:not([aria-disabled="true"]) { --back: #b07414; --line: #b07414; }
+:root:not(.still) .breathing:not([aria-disabled="true"])::after { animation: breathe 1s cubic-bezier(.37, 0, .63, 1) infinite alternate; }
+:root.steered .breathing:focus::after, :root:not(.steered) .breathing:hover::after { animation: none !important; opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  :root .breathing:not([aria-disabled="true"]) { --back: var(--amber) !important; --line: var(--amber) !important; }
+  .breathing::after { animation: none !important; }
+}

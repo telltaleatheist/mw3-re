@@ -2,6 +2,7 @@
 
 import {$, amber, buttons, fitted, flat, icon, make, part, picture, show, text, usable, words} from "./dom.js";
 import * as games from "./games.js";
+import * as quietly from "./quietly.js";
 import * as settings from "./settings.js";
 import {steered} from "./steer.js";
 import * as updates from "./updates.js";
@@ -43,7 +44,10 @@ export function openPage(g, toMissing = false) {
 
 function bannerButtons(g, off) {
   const all = [first(g)], coming = games.soon(g);
-  if (g.update && g.next.action !== "cancel") {
+  const does = quietly.needs(g);
+  if (does && g.next.action !== "cancel")
+    all.push(flat("update", does.word, does.click, {kind: "flat want", on: g.can.update === true, "aria-label": `${does.word}: ${g.name} ${g.update.version}`}));
+  if (g.update && !quietly.gamesAlone() && g.next.action !== "cancel") {
     all[0].kind += " split";
     all.push({key: "update", kind: "seg", "aria-label": `UPDATE TO ${g.update.version}`, on: g.can.update === true,
               draw: b => { icon("download")(b), text(part(b, "span", "word"), "UPDATE"); }, click: () => games.ask("update", {game: g.key})});
@@ -62,8 +66,10 @@ function banner(g, off) {
   show(tag, !!g.featured), text(tag, g.featured === "new" ? "NEW RELEASE" : "FEATURED");
   fitted($(".series", box), g.series || ""), fitted($(".title", box), g.title);
   const job = g.next.action === "cancel" && launcher.state.jobs.find(j => j.id === g.next.input.job), desc = $(".desc", box);
-  desc.classList.toggle("work", !!job);
-  text(desc, job ? (job.words || "Getting its game files") + (job.fraction ? ` · ${games.percent(job.fraction)}` : "") : g.description);
+  const does = !job && quietly.needs(g);
+  text($(".version", box), g.installed?.version || "");
+  desc.classList.toggle("work", !!job || does?.word === "UPDATE"), desc.classList.toggle("failed", does?.word === "TRY AGAIN");
+  text(desc, does ? `${quietly.stands(g)} ${does.why}` : job ? (job.words || "Getting its game files") + (job.fraction ? ` · ${games.percent(job.fraction)}` : "") : g.description);
   buttons($(".buttons", box), bannerButtons(g, off));
 }
 
@@ -80,6 +86,8 @@ function covers(all, now, off) {
       text(part(b, "span", "name"), g.title);
       const foot = part(b, "span", "foot"), series = part(foot, "span", "series fit");
       series.dataset.least = 7, fitted(series, g.series || "");
+      const version = part(foot, "span", "version");
+      text(version, g.installed?.version || ""), version.classList.toggle("needs", !!quietly.needs(g));
     },
     // The mouse stays on the cover; keys and a controller go on to the banner's button.
     click: () => {
@@ -110,6 +118,8 @@ export function draw() {
   const box = updates.open(), over = box || view.at.settings;  // the games wait
   text($("#top .name"), about.title);
   view.status($("#top .status"), view.message());
+  const line = quietly.line();
+  show($("#top .quiet"), !!line), fitted($("#top .quiet"), line);
   $("#view").inert = over, $("#top").inert = box;
 
   show($("#banner"), !!now), show($("#library"), !!now);
@@ -121,12 +131,15 @@ export function draw() {
   if (none)
     text(empty, about.online === false ? "Can't connect to the internet, and no game is installed yet.\n\nCheck your connection or firewall, then press CHECK FOR UPDATES to try again." : "");
 
-  const count = updates.waiting().length;
+  const count = updates.waiting().length, own = quietly.launcherNeeds(), alone = quietly.gamesAlone();
   buttons($("#top .buttons"), [
     {key: "settings", kind: "gear", "aria-label": "LAUNCHER SETTINGS", "aria-expanded": String(view.at.settings), draw: icon("cog"), on: !box, click: settings.toggle},
-    about.checking ? flat("updates", "CHECKING...", null, {kind: "flat check", on: false})
-      : count ? amber("updates", `UPDATE ALL (${count})`, updates.askWhich, {kind: "amber check breathing", on: !over})
-      : flat("updates", "CHECK FOR UPDATES", () => games.ask("check_updates"), {kind: "flat check", on: !over}),
+    ...own ? [flat("launcher", own.word, own.click, {kind: "flat check want", "aria-label": `${own.word}: ${about.name} ${about.update.version}`, on: !over})] : [],
+    ...about.checking && !(alone && !none) ? [settings.check({kind: "flat check"})]
+      : count && alone ? [amber("updates", "UPDATE LAUNCHER", () => games.ask("update_launcher"), {kind: "amber check breathing", on: !over})]
+      : count ? [amber("updates", `UPDATE ALL (${count})`, updates.askWhich, {kind: "amber check breathing", on: !over})]
+      : alone && !none ? []  // the settings have it
+      : [settings.check({kind: "flat check", on: !over})],
     flat("quit", "QUIT", () => games.ask("quit"), {on: !over}),
   ]);
 }

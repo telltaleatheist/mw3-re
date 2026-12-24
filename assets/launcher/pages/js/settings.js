@@ -1,6 +1,6 @@
 // The launcher's settings, dropped down from the top bar's gear. Each is kept at once.
 
-import {$, buttons, fitted, part, show, text} from "./dom.js";
+import {$, buttons, fitted, flat, part, show, text} from "./dom.js";
 import * as games from "./games.js";
 import * as view from "./view.js";
 
@@ -10,6 +10,10 @@ export function toggle() {
   view.redraw();
 }
 
+// CHECK FOR UPDATES, here and in the top bar
+export const check = (more = {}) => launcher.state.launcher.checking ? flat("updates", "CHECKING...", null, {...more, on: false})
+  : flat("updates", "CHECK FOR UPDATES", () => games.ask("check_updates"), more);
+
 export function start() {
   $("#settings .shade").addEventListener("click", toggle);
 }
@@ -17,7 +21,7 @@ export function start() {
 export function draw() {
   show($("#settings"), view.at.settings);
   if (!view.at.settings) return;
-  buttons($("#settings .box"), launcher.state.settings.filter(s => s.kind === "switch").map(s => ({
+  buttons($("#settings .switches"), launcher.state.settings.filter(s => s.kind === "switch").map(s => ({
     key: s.key, kind: "switch", role: "switch", "aria-checked": String(s.value === true),
     draw: b => {
       const words = part(b, "span", "words"), label = part(words, "span", "label fit"), sub = part(words, "span", "sub fit");
@@ -27,4 +31,7 @@ export function draw() {
     },
     click: () => games.ask("setting_set", {key: s.key, value: !s.value}),
   })));
+  const {name, version, update, online} = launcher.state.launcher;
+  text($("#settings .hand .words"), `${name} ${version}` + (update ? `. Version ${update.version} is ready.` : online === false ? ". Can't connect to the internet." : ""));
+  buttons($("#settings .hand .buttons"), [check()]);
 }

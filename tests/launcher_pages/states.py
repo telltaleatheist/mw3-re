@@ -4,7 +4,7 @@
                   key; "is" in a game's patch lays one of base.json's `kinds` first; "no_games": true leaves none listed
   do              steps once it is drawn: ["click", selector], ["key", name], ["pad", name] or ["state", a further patch]
   answers         what an action is answered, by its name; else a bare ok
-  question        asked over the page (the kit's question, see questions.json)
+  question        asked over the page: the kit's Question
   sizes           other window sizes to make its picture at
   today           the name of today's picture beside it, where it isn't the state's own"""
 import copy, json, pathlib
@@ -48,9 +48,12 @@ def whole(g):
 def build(patch, on=None):
     on = on or {**BASE["state"], "games": [whole(g) for g in BASE["state"]["games"]]}
     games = [game(patch.get("games", {}).get(g["key"], {}), g) for g in on["games"]]
+    if "by_hand" in patch:  # which switches are off: updates wait for a press
+        off = {f"update_{what}_automatically" for what in patch["by_hand"]}
+        on = {**on, "settings": [{**s, "value": False} if s["key"] in off else s for s in on["settings"]]}
     if patch.get("no_games"):
         games = [{**g, "listed": False} for g in games]
-    out = lay({k: v for k, v in patch.items() if k not in ("games", "no_games")}, on)
+    out = lay({k: v for k, v in patch.items() if k not in ("games", "no_games", "by_hand")}, on)
     return {**out, "games": games}
 
 

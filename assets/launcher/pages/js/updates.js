@@ -1,19 +1,20 @@
 // UPDATE ALL: a box over the games that asks which, then shows how each goes and how it ended.
 
-import {$, amber, buttons, fitted, flat, icon, make, part, show, text} from "./dom.js";
+import {$, amber, buttons, fitted, flat, grow, icon, make, part, show, text} from "./dom.js";
 import * as games from "./games.js";
+import * as quietly from "./quietly.js";
 import * as view from "./view.js";
 
 const kArrow = " → ";
 let left = [];  // unticked at the last press: they aren't among the jobs
 
-// Every update there is, the launcher's own last: it restarts.
+// Every update the player puts in (js/quietly.js has the others), the launcher's own last: it restarts.
 export function waiting() {
   const {launcher: about} = launcher.state;
-  const all = games.listed().filter(g => g.update).map(g => ({
+  const all = (quietly.gamesAlone() ? [] : games.listed()).filter(g => g.update).map(g => ({
     key: g.key, name: g.name, version: (g.installed?.version ? g.installed.version + kArrow : "") + g.update.version,
     can: !g.running && g.can.update === true, how: g.running ? "running: close it to update" : g.can.update === true ? "" : g.can.update || ""}));
-  if (about.update) all.push({key: "", name: about.name, version: about.version.split("-")[0] + kArrow + about.update.version, can: true, how: "last: it restarts"});
+  if (about.update && !quietly.launcherAlone()) all.push({key: "", name: about.name, version: about.version.split("-")[0] + kArrow + about.update.version, can: true, how: "last: it restarts"});
   return all;
 }
 
@@ -82,7 +83,7 @@ function going(rows) {
     how.className = `how fit ${r.status}`, how.dataset.least = 10, fitted(how, r.how);
   });
   const group = launcher.state.groups.find(g => g.id === rows[0].group);
-  $("#updates .bar i").style.width = games.percent(group?.fraction);
+  grow($("#updates .bar i"), group?.fraction);
   buttons($("#updates .buttons"), !over ? [flat("cancel", "CANCEL", back)]
     : waits ? [amber("launcher", "UPDATE LAUNCHER", () => games.ask("update_launcher")), flat("close", "CLOSE", closeEnded)]
     : [amber("close", "CLOSE", closeEnded)]);

@@ -2,6 +2,7 @@
 
 import {$, buttons, fitted, flat, make, part, picture, show, text} from "./dom.js";
 import * as games from "./games.js";
+import * as quietly from "./quietly.js";
 import * as notes from "./notes.js";
 import * as view from "./view.js";
 
@@ -18,7 +19,7 @@ function stands(g) {
     const version = here.version ? `Version ${here.version}` : "";
     if (here.from === "package") return version ? `${version}, part of this package.` : "Part of this package.";
     if (here.from === "linked") return version ? `${version}, linked.` : "Linked.";
-    return (version || "Installed") + (update ? `. Update ${update.version} is ready.` : ", up to date.") + (g.linked_too ? " Another copy is linked too." : "");
+    return (version || "Installed") + (!update ? ", up to date." : quietly.gamesAlone() ? `. ${quietly.stands(g)}` : `. Update ${update.version} is ready.`) + (g.linked_too ? " Another copy is linked too." : "");
   }
   if (g.status === "checking") return "Not installed. Checking GitHub for the newest version...";
   if (g.status === "coming") return "Not installed. Coming soon.";
@@ -32,13 +33,14 @@ const lacking = g => g.files.filter(f => !f.own && games.missing(f)).map(f => ga
 const listing = names => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 function rebuild(g) {
-  const box = $("#game .rebuild"), lacks = g.installed ? [] : lacking(g), where = $(".where", box);
+  const box = $("#game .rebuild"), lacks = g.installed ? [] : lacking(g), does = quietly.needs(g), where = $(".where", box);
   const cover = $(".cover", box);
   show(cover, !!g.art.cover), picture(cover, g.art.cover);
   fitted($(".name", box), g.title), text($(".text", box), stands(g));
-  where.classList.toggle("first", lacks.length > 0);
-  fitted(where, lacks.length ? `Locate ${listing(lacks)} below first.` : g.installed ? (g.installed.from === "package" ? "" : "Linked: ") + g.installed.folder : "");
+  where.classList.toggle("first", lacks.length > 0 || !!does);
+  fitted(where, does ? does.why : lacks.length ? `Locate ${listing(lacks)} below first.` : g.installed ? (g.installed.from === "package" ? "" : "Linked: ") + g.installed.folder : "");
   const from = g.installed?.from, all = [];
+  if (does) all.push(flat("update", does.word, does.click, {kind: "flat want", on: g.can.update === true}));
   if (from !== "package") all.push(flat("locate", "LOCATE", () => games.ask("locate", {game: g.key}), {on: g.can.locate === true}));
   if (from === "launcher") all.push(flat("uninstall", "UNINSTALL", () => games.ask("uninstall", {game: g.key}), {on: g.can.uninstall === true}));
   else if (from === "linked") all.push(flat("unlink", "UNLINK", () => games.ask("unlink", {game: g.key}), {on: g.can.unlink === true}));

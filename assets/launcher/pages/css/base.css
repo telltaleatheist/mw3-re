@@ -5,12 +5,14 @@
 :root {
   --ground: #0b0e12; --panel: #12161b; --edge: #29313b;
   --text: #e4e6e8; --soft: #bebeb4; --faint: #8f98a2; --off: #787c82;
-  --amber: #f0a020; --amber-lit: #ffb84d; --amber-edge: #ffb040; --ink: #14100a;
+  --amber: #f0a020; --amber-lit: #ffb84d; --amber-edge: #ffb040; --amber-down: #d08a18; --on-amber: #14100a;
+  --gold: #f5b445; --on-gold: #1a1206;
   --good: #c8e6c8; --bad: #f0beb4;
   --steel: linear-gradient(#2c313a, #1a1d22);
   /* This narrow face's spaces run together when small: wider below 24 pixels. The 1em is the element's own size. */
   --airy: clamp(0px, (24px - 1em) * 1000, .05em);
   --shadow: 1px 2px #000;
+  --quick: .14s ease-out;  /* how long a color takes to change */
   font-size: min(100vw / 85.4, 100vh / 48);
 }
 @media (min-width: 1367px) and (min-height: 768px) { :root { --shadow: 2px 3px #000; } }
@@ -24,6 +26,12 @@ body {
 h1, h2, h3, p { margin: 0; font: inherit; word-spacing: var(--airy); }
 img { display: block; }
 [hidden] { display: none !important; }
+
+/* A screen or a box fades in as it comes. A bar grows by its transform: nothing around it is laid out again. */
+@keyframes appear { from { opacity: 0; } }
+.part, .over, #settings { animation: appear var(--quick); }
+.fill { display: block; height: 100%; transform-origin: left; transition: transform .2s linear; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; } .part, .over, #settings { animation: none; } }
 
 /* One line, made smaller and then cut in its middle until it fits (js/fit.js) */
 .fit { display: block; width: 100%; white-space: nowrap; overflow: hidden; word-spacing: var(--airy); }

@@ -10,6 +10,8 @@ export function make(tag, name = "", words) {
 }
 
 export const text = (e, words) => { if (e.textContent !== words) e.textContent = words; };
+// A bar's filled part, 0 to 1.
+export const grow = (e, fraction) => { e.style.transform = `scaleX(${Math.min(1, Math.max(0, fraction || 0))})`; };
 export const show = (e, on) => { e.hidden = !on; };
 
 // A line of js/fit.js: its whole words are kept beside it, as it may be drawn cut.

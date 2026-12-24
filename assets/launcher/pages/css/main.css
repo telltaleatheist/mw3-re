@@ -3,21 +3,23 @@
 #top { order: -1; flex: none; display: flex; align-items: center; height: 5rem; padding: 0 2.3rem 0 3.2rem; }
 #top .emblem { width: 2.5rem; height: 2.5rem; flex: none; }
 #top .name { flex: none; margin-left: .9rem; font-size: 2rem; }
-#top .status { flex: 1; min-width: 0; max-height: 4rem; padding: 0 1.9rem 0 1.2rem; overflow: hidden; font-size: 1rem; line-height: 1.3rem; text-align: right;
-               display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+#top .said { flex: 1; min-width: 0; padding: 0 1.9rem 0 1.2rem; font-size: 1rem; line-height: 1.3rem; text-align: right; }
+#top .status { font-size: 1rem; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+#top .status:has(+ .quiet:not([hidden])) { -webkit-line-clamp: 2; }
+#top .quiet { color: var(--faint); }
 #top .buttons { flex: none; display: flex; gap: .7rem; }
 #top button { width: 6rem; height: 2.9rem; }
 #top .check { width: 14rem; }
 #top .label { font-size: 1.3rem; }
 #top .gear { width: 3.2rem; }
 #top .gear .icon { width: 1.7rem; height: 1.7rem; }
-#top .gear[aria-expanded="true"] { border-color: var(--amber-edge); color: var(--amber-lit); }
+#top .gear[aria-expanded="true"] { --line: var(--amber-edge); --ink: var(--amber-lit); }
 
 #view { position: relative; flex: 1; min-height: 0; }
 #list { position: absolute; inset: 0; overflow: hidden auto; padding: 0 1.7rem 0 3.2rem; }
 #empty { position: absolute; top: 12rem; left: 14.7rem; width: 56rem; font: 1.6rem/2.2rem body; color: #f5c27a; text-align: center; white-space: pre-wrap; }
-.more { position: absolute; left: 0; right: .6rem; height: 1.8rem; pointer-events: none; visibility: hidden; }
-.more.on { visibility: visible; }
+.more { position: absolute; left: 0; right: .6rem; height: 1.8rem; pointer-events: none; opacity: 0; transition: opacity var(--quick); }
+.more.on { opacity: 1; }
 #more-up { top: 0; background: linear-gradient(#0b0e12dc, #0b0e1200); }
 #more-down { bottom: 0; background: linear-gradient(#0b0e1200, #0b0e12dc); }
 
@@ -28,17 +30,20 @@
 #banner .fade { position: absolute; left: 26.7rem; top: 0; width: 14.8rem; height: 100%; background: linear-gradient(to right, #12161b00, #12161b); }
 #banner .about { position: absolute; inset: 0 2.2rem 0 40rem; padding-top: 2.5rem; }
 #banner .eyebrow { display: flex; align-items: center; height: 1.5rem; }
-#banner .tag { flex: none; margin-right: .8rem; padding: 0 .6rem; border-radius: .2rem; background: #f5b445; color: #1a1206; font-size: .9rem; line-height: 1.3rem; text-shadow: none; }
+#banner .tag { flex: none; margin-right: .8rem; padding: 0 .6rem; border-radius: .2rem; background: var(--gold); color: var(--on-gold); font-size: .9rem; line-height: 1.3rem; text-shadow: none; }
 #banner .series { flex: 1; min-width: 0; font-size: 1rem; line-height: 1.5rem; color: #a9b1ba; }
 #banner .title { height: 2.9rem; margin-top: .3rem; font-size: 2.5rem; line-height: 2.9rem; }
 #banner .desc { height: 2.6rem; margin-top: .2rem; overflow: hidden; font: 1rem/1.3rem body; word-spacing: 0; }
 #banner .desc.work { color: #f0c46e; }
+#banner .desc.failed { color: var(--bad); }
+#banner .version { flex: none; margin-left: 1rem; font: 1rem/1.5rem body; color: var(--faint); }
 #banner .buttons { display: flex; margin-top: .6rem; }
 #banner button { height: 3.2rem; }
 #banner .amber { width: 14rem; }
 #banner .amber.split { width: 10.8rem; }
 #banner .amber .label { font-family: body; font-size: 1.6rem; }
 #banner .seg, #banner .gear { width: 3.2rem; }
+#banner .want { width: 9rem; margin-left: .7rem; }
 #banner .gear { margin-left: .7rem; }
 
 #library { display: flex; align-items: center; height: 1.4rem; margin: 1.2rem 0 .8rem; }
@@ -47,16 +52,16 @@
 
 /* Every cover as tall as the longest name needs */
 #covers { display: grid; grid-template-columns: repeat(auto-fill, 15rem); grid-auto-rows: 1fr; gap: 1.2rem; }
-.cover { justify-content: flex-start; padding: .7rem .7rem 3.2rem; background: #141920; border-color: var(--edge); border-radius: .4rem; text-align: left; }
-.steered .cover:focus, :root:not(.steered) .cover:hover { background: #1b222b; border-color: #8c6432; }
-.cover[aria-current] { background: #1b222b; border-color: #f5b445 !important; }
-.steered .cover[aria-current]:focus { box-shadow: 0 0 0 .1rem #f5b445; }
+.cover { justify-content: flex-start; padding: .7rem .7rem 3.2rem; border-radius: .4rem; text-align: left; }
 .cover .pic { width: 13.4rem; height: 13.4rem; background: var(--ground); }
 .cover .pic img { width: 100%; height: 100%; }
-.cover .tag { position: absolute; left: .7rem; top: 1.5rem; padding: 0 .6rem; background: #f5b445; color: #1a1206; font-size: .9rem; line-height: 1.3rem; text-shadow: none; }
+.cover .tag { position: absolute; left: .7rem; top: 1.5rem; padding: 0 .6rem; background: var(--gold); color: var(--on-gold); font-size: .9rem; line-height: 1.3rem; text-shadow: none; }
 .cover .name { margin-top: .7rem; font-size: 1.1rem; line-height: 1.3rem; letter-spacing: -.026em; overflow-wrap: anywhere; }
 .cover .foot { position: absolute; left: .7rem; right: .7rem; bottom: .6rem; height: 1.7rem; padding-top: .5rem; border-top: .1rem solid var(--edge); }
-.cover .series { font: .8rem/1.1rem body; color: var(--faint); }
+.cover .foot { display: flex; gap: .6rem; }
+.cover .series { flex: 1; min-width: 0; font: .8rem/1.1rem body; color: var(--faint); }
+.cover .version { flex: none; font: .8rem/1.1rem body; color: var(--faint); }
+.cover .version.needs { color: var(--amber-lit); }
 
 #legal { margin: 2.6rem 0 1rem; text-align: right; }
 #legal .package { font-size: 1rem; line-height: 1.3rem; color: var(--soft); }
