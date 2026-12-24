@@ -10678,6 +10678,50 @@ TEST(launcher_controllers_page_maps_an_unknown_joystick) {
   EXPECT(has(saved, "a = [\"east\"]") && has(saved, "hotkey = [\"back\"]"));
 }
 
+// What comes of a setup there: the keyboard's saved whole (Esc is a key like any other), one that can't
+// be written, a controller's stopped by Esc; and a game that gives no recipe, or none in its 10 s, whose program is ended.
+TEST(launcher_controllers_page_says_how_a_setup_ended) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string idle = "move 5,5;move 6,5;move 5,5;move 6,5;move 5,5;move 6,5;move 5,5;move 6,5;";
+  struct Case {
+    const char *name, *then, *keys, *log, *words, *saved;
+  };
+  for (const Case& c : std::vector<Case>{
+           {"keys", "CONTROLLERS|SET UP KEYBOARD", "key X;key Escape", "controls: The keyboard saved in ", "The keyboard is set up.", "[keyboard]\na = [\"X\"]\nb = [\"Escape\"]\n"},
+           {"unsaved", "CONTROLLERS|SET UP KEYBOARD", "key X;key Y", "controls: not saved", "Could not save ", ""},
+           {"esc", "CONTROLLERS|SET UP LAUNCHER CHECK PAD", "key Escape", "controls: setting up stopped (Esc)", "", ""},
+           {"unread", "CONTROLLERS", "", "controls: chi gave no setup (it exited 3)", "This game's controller setup could not be read.", ""},
+           {"slow", "CONTROLLERS", "", "controls: chi gave no setup (no answer in 10 s: stopped)", "This game's controller setup could not be read.", ""}}) {
+    const std::string n = c.name, root = std::string(MW3_TEST_TMP) + "/launcher_ctl_end_" + n;
+    controls_stand_in(root, true);
+    if (n == "unsaved") fs::remove_all(root + "/user", ec), std::ofstream(root + "/user") << "a file";
+    if (n == "unread" || n == "slow") {
+      std::string sh = text_of(root + "/chi");
+      sh.insert(sh.find("--controls)") + 11, n == "slow" ? " echo $$ > \"$R/pid\"; exec sleep 60;;\n--never)" : " exit 3;;\n--never)");
+      std::ofstream(root + "/chi") << sh;
+    }
+    std::vector<std::pair<std::string, std::string>> env = {
+        {"MW3_GAMES_API", "file://" + root + "/api/{repo}.json"}, {"MW3_GAMES_DIR", root + "/games"}, {"MW3_CHI_BIN", root + "/chi"},
+        {"MW3_LAUNCHER_FRAMES", "300"}, {"MW3_LAUNCHER_STATE", root + "/state.jsonl"}, {"MW3_LAUNCHER_PRESS", "INCEPTION ORIGINAL SETTINGS"}, {"MW3_LAUNCHER_PRESS_THEN", c.then}};
+    if (*c.keys) env.push_back({"MW3_LAUNCHER_MOUSE", idle + idle + c.keys});
+    if (n == "esc") env.push_back({"MW3_LAUNCHER_VPAD", "none"}), env.push_back({"MW3_LAUNCHER_PAD_BACKGROUND", "1"});
+    const LauncherRun r = run_launcher_with(("launcher_ctl_end_run_" + n).c_str(), "exit 0", nullptr, env, nullptr, false);
+    std::printf("  %s:\n", c.name);
+    said_lines(r.log, {"screen game", "screen controls", "controls:", "key ", "pressed"});
+    const size_t at = r.log.find(c.log);
+    EXPECT(r.exited && at != std::string::npos);
+    const bool opened = n != "unread" && n != "slow";
+    EXPECT(has(r.log, "screen controls: ") == opened);
+    if (opened) EXPECT(at != std::string::npos && r.log.find("screen controls: SET UP KEYBOARD", at) != std::string::npos);  // back to the devices
+    EXPECT(has(text_of(root + "/state.jsonl"), c.words) && text_of(root + "/user/settings.toml") == c.saved);
+    if (n == "slow") {
+      const int pid = std::atoi(text_of(root + "/pid").c_str());
+      EXPECT(pid > 0 && kill(pid, 0) != 0);
+    }
+  }
+}
+
 // CONFIGURE on a kit game's page (BT-133): there only when its status says `configure` (launcher_controllers_page_sets_a_pad_up:
 // none without it), before CONTROLLERS; pressed, the game started with --setup --configure and watched as a run, its
 // exit logged as CONFIGURE's; greyed while the game runs, "Close the game first", nothing started.
