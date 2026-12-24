@@ -1282,6 +1282,10 @@ the launcher stays open; the next part of the same press (a DOWNLOAD's original 
   themselves on its card), a file being checked or copied in, files from a disc, the movies' conversion, the data
   folder's move, an uninstall. **What doesn't:** a background update, the launcher's own update (it restarts by itself), a
   look at a picked copy (it changes nothing), and the old data copy's removal (the launcher finishes it before it ends).
+- **Once a stop no longer stops it** (BT-203, `goes_on_by_itself`): a game that updates itself is at its `install` step, or
+  has handed the update (or its removal) to its own Setup. The question then says it finishes by itself, and the button
+  is QUIT; an open question changes as it happens. The launcher never ends that Setup: a quit only stops waiting for it.
+  A game still at its `install` step is waited for, up to 10 minutes (30 s before it).
 - **Never held up: the computer shutting down, restarting or logging out** (`sdl_quit.h`).
   - The Mac: the quit event names its reason. AppKit passes SDL the quit once that event is over, so the launcher takes
     the event itself. SIGTERM and SIGINT are told apart too.
@@ -1293,7 +1297,8 @@ the launcher stays open; the next part of the same press (a DOWNLOAD's original 
   is one event and a quit always comes from elsewhere.
 - Checks: `MW3_LAUNCHER_MOUSE` also takes `close` (the X) and `quit` (Cmd+Q, the Dock). A check's own end
   (`MW3_LAUNCHER_FRAMES`, `--launcher-play`) never asks. Tests: `launcher_quit_asks_while_a_game_installs` (each way and
-  each answer), `launcher_quit_asks_by_what_goes_on`, `launcher_quit_tells_a_shutdown_from_the_player` (the Mac).
+  each answer), `launcher_quit_asks_by_what_goes_on`,
+  `launcher_quit_says_a_started_setup_finishes_by_itself`, `launcher_quit_tells_a_shutdown_from_the_player` (the Mac).
 
 A kit game whose status says `"controls": 1` has CONTROLLERS beside BACK: the kit's controller setup on the
 launcher's screens (re-kit docs/controls.md, The launcher's page). MechWarrior 3 and Pirate's Moon don't serve it.

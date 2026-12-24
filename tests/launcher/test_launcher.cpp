@@ -10505,6 +10505,77 @@ TEST(launcher_quit_asks_by_what_goes_on) {
   }
 }
 
+// BT-203: a game that hands its update (or its removal) to its own Setup, here a stand-in that goes on alone until <dir>/go.
+// "before": the update stops, as ever. "turns": handed over under the question, whose words and button follow. "after",
+// "all" (UPDATE ALL, the launcher's own still to come), "removal": asked once handed over. "install": the game putting it in
+// place itself, past its last look at a cancel. QUIT ends the launcher at once; the Setup, never told to stop, ends its work.
+TEST(launcher_quit_says_a_started_setup_finishes_by_itself) {
+  namespace fs = std::filesystem;
+  const char* const kStops = "asked: Game X is still being updated. If you quit now, the update stops and the version you have stays.";
+  const char* const kAlone = "Game X's update is almost done. You can quit now: it finishes by itself.";
+  struct Case {
+    const char* name;
+    const char* press;
+    const char* then;
+    const char* asks;
+  };
+  for (const Case& c : {Case{"before", "GAME X UPDATE", "", kStops}, Case{"turns", "GAME X UPDATE", "", kStops}, Case{"after", "GAME X UPDATE", "", kAlone},
+                        Case{"install", "GAME X UPDATE", "", kAlone},
+                        Case{"all", "UPDATE ALL (2)", "UPDATE ALL", "Game X's update is almost done. If you quit now, it finishes by itself, and what is not updated yet keeps the version it has."},
+                        Case{"removal", "GAME X SETTINGS", "UNINSTALL|UNINSTALL", "Game X is almost uninstalled. You can quit now: the rest finishes by itself."}}) {
+    const std::string n = c.name, dir = std::string(MW3_TEST_TMP) + "/launcher_quit_setup_" + n, L = dir + "/games/Game X";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    GameX x(dir, "file://" + dir, true, n == "all");
+    std::ofstream(L + "/btx")
+        << "#!/bin/sh\nR='" << dir << "'\ncase \"$1\" in\n--status) echo '{\"kit\": 1, \"game\": \"btx\", \"version\": \"'$(cat \"$R/ver\" 2>/dev/null || echo 0.1.0)'\", \"files\": "
+           "{\"state\": \"ready\", \"where\": \"" << dir << "\"}, \"first_run\": {\"pending\": []}, \"needs\": [], \"update\": 2, \"uninstall\": 1}';;\n"
+           "--update|--uninstall) echo '{\"done\": false, \"step\": \"" << (n == "install" ? "install" : "download") << "\", \"fraction\": 0.5, \"words\": \"At work\"}'\n"
+           "  (read a && echo \"$a\" > \"$R/told\") <&0 &\n  : > \"$R/at-work\"\n"
+           "  while [ ! -f \"$R/hand-over\" ]; do if [ -f \"$R/told\" ] && [ " << (n == "install" ? "a = b" : "a = a")
+        << " ]; then echo '{\"done\": true, \"ok\": false, \"cancelled\": true}'; exit 1; fi; sleep 0.05; done\n"
+           "  : > \"$R/helper\"\n"
+           "  (while [ ! -f \"$R/go\" ]; do sleep 0.05; done; echo 0.2.0 > \"$R/ver\"; rm -f \"$R/helper\") </dev/null >/dev/null 2>&1 &\n"
+           "  echo '{\"done\": true, \"ok\": true, \"pending\": \"setup\", \"helper\": \"" << dir << "/helper\"}';;\nesac\nexit 0\n";
+    x.env.push_back({"MW3_LAUNCHER_PRESS", c.press});
+    if (*c.then) x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", c.then});
+    const pid_t pid = start_until_quit(x, "wait " + dir + "/coming;close;wait " + dir + "/asked;key Right;key Return");
+    const auto wait_for = [&](const char* file, bool there) {
+      for (int i = 0; i < 400 && fs::exists(dir + "/" + file, ec) != there; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      return fs::exists(dir + "/" + file, ec) == there;
+    };
+    EXPECT(wait_for("at-work", true));
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));  // its step read
+    const bool stops = n == "before", first = stops || n == "turns" || n == "install";
+    if (!first) {
+      x.put("hand-over");
+      EXPECT(log_has(x.log, "to its setup; waiting", 15));
+    }
+    x.put("coming");
+    EXPECT(log_has(x.log, c.asks, 15));
+    if (n == "turns") {
+      x.put("hand-over");
+      EXPECT(log_has(x.log, (std::string("quit: now: ") + kAlone).c_str(), 15));
+    }
+    x.put("asked");
+    if (n == "install") {  // still at it when the launcher is told to quit: waited for, not ended
+      EXPECT(log_has(x.log, "quit: QUIT", 15));
+      std::this_thread::sleep_for(std::chrono::milliseconds(300));
+      x.put("hand-over");
+    }
+    const std::string log = end_soon(x, pid);
+    std::printf("  %s:\n", c.name);
+    lines_with(log, {"launcher: quit:", "handed its", "stopped waiting", "KEEP GOING"});
+    EXPECT(times(log, ": asked: ") == 1 && has(log, "quit: QUIT AND STOP") == stops && has(log, "KEEP GOING, QUIT\n") == !stops);
+    EXPECT(has(log, "KEEP GOING, QUIT AND STOP") == (stops || n == "turns"));
+    EXPECT(fs::exists(dir + "/told", ec) == (stops || n == "install"));
+    EXPECT(fs::exists(dir + "/helper", ec) == !stops && !fs::exists(dir + "/ver", ec));  // the Setup still at work
+    x.put("go");
+    if (!stops) EXPECT(wait_for("helper", false) && has(text_of(dir + "/ver"), "0.2.0"));
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
 #if defined(__APPLE__)
 // BT-196: the quit Apple event as macOS sends it, dispatched in this process (NSAppleEventManager): a shutdown, a restart
 // and a log-out carry their reason; the Dock's Quit none. A quit outside an event (Cmd+Q): the player's.
