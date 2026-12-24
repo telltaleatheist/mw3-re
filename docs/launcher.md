@@ -2403,6 +2403,46 @@ Setup at exit, a start while it runs, no copy in %TEMP%, the all-users install l
 `/DNoReopen` opens nothing, one built `/DNoLauncherWait` meets a running launcher and rolls back where the real one
 waits). Cases 21 and 22 each fail on any Windows Defender detection made while they ran.
 
+## The next launcher (BT-206)
+
+The launcher whose pages Chromium draws has files released launchers must never take: other names, two for the Mac,
+over ten times the size, and a newer system needed. The catalog offers it beside the newest release every launcher
+takes:
+
+    "launcher": {"latest": {...}, "next": {"tag", "notes", "repo", "needs", "files"}}
+
+- **`latest` stays on the last release with the old names**, for good. Launchers before this one read nothing else
+  there: from 2.3.0 on, each takes a catalog with `next` as it takes one without
+  (`tools/package/check_old_launchers_take.py --field next`), and so does every game's own updater.
+- **The files**, each `BattleTech-Launcher-<tag>-` and `windows-setup.exe`, `windows.zip` (what a portable copy
+  updates from), `windows-portable.zip` (the page's), `mac-arm64.dmg`, `mac-intel.dmg`, `linux.AppImage`. No released
+  launcher's names match them, so in a releases list they are no launcher at all. They count only from the signed
+  catalog's `next` (`Release::next`, `platform_asset`), the whole name compared. A file or a field not known is passed over.
+- **Which Mac:** `hw.optional.arm64` (`mac_arm64`), which is right in a program Rosetta runs too. A release without
+  this Mac's file isn't offered, and never the other one's.
+- **`needs`**, the oldest system for each: `mac` against macOS' version, `windows` against 10.0.<build>, `linux`
+  against glibc's. One that is missing, or isn't numbers and dots, isn't met; so is a system the launcher can't read.
+- **`repo`** (optional) names the release's own repo, only one of the family's owner, as a game's.
+- **Offered** (`judge_launcher_next`, asked before `latest`) when it is newer than both `latest` and this launcher,
+  has this computer's file, a home has a `"downloads"` address, and this system meets its need. Else `latest`, as
+  before; the log says why.
+- **A system too old for it** is told once a release, on the line beside CHECK FOR UPDATES (`launcher-too-old.txt` in
+  the data folder), and again whenever CHECK FOR UPDATES is pressed. The launcher goes on as it is.
+- **The download** must have the catalog's size and sum. One that doesn't is tried again after 1, 2, 4, then every 7
+  days by itself, as one that couldn't be staged.
+- **Taking it back:** a catalog without `next`, or with another one. A launcher that fetches it stops the download
+  under way (`note_next`, `next_withdrawn`), offers `latest` again, and throws a staged copy away, at the start or the
+  exit that would have put it in place (the stage note keeps which one it was; the cached catalog is asked). A launcher
+  closed since it staged the copy puts it in place at its next start, before it fetches anything.
+
+`catalog_latest.py` writes both: `latest` from the newest release with an old name, `next` only while
+`catalog/launcher-next.json` offers one (DEPLOY.md, The next launcher).
+
+`MW3_SYSTEM_VERSION` and `MW3_MAC_CPU` (`arm64`, `intel`) stand in for this computer's in checks. Checked:
+`games_catalog_reads_the_next_launcher`, `update_next_names_and_systems`, `launcher_judged_from_the_catalogs_next`,
+`sdl_update_next_sums_and_taken_back`, `sdl_program_launcher_next_too_old_and_taken_back`, and
+`tools/package/test_catalog_latest.py`.
+
 ## The report (BT-100, 2.5.4)
 
 Who uses the launcher and each game, per UTC day, ISO week and calendar
@@ -2456,7 +2496,7 @@ the start or play is counted, never as a first (BT-176).
   the address itself is checked by
   `sdl_program_launcher_reports_to_the_fetched_catalogs_address` (a signed
   catalog with and without it, at the start and while open) and
-  `games_catalog_report_address_merges`. `tools/package/check_old_launchers_take_report.py`
+  `games_catalog_report_address_merges`. `tools/package/check_old_launchers_take.py`
   runs each released Mac launcher from 2.3.0 on a signed catalog with and
   without `report` and checks it takes both alike.
 

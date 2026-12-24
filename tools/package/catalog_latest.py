@@ -9,6 +9,13 @@ must have a line in it, or nothing is written (a file's own <name>.sha256 beside
 [{"name", "size", "sha256"}]}, after its last field; the launcher's is a top line, "launcher": {"latest": ...}. The
 rest of the text is kept as it is. A game with no release yet has none.
 
+The launcher's latest is the newest release with the file names every released launcher looks for; one that has only the
+new names (BT-206, docs/launcher.md, The next launcher) is passed over, for good. Such a release goes under "next",
+{"latest": ..., "next": {"tag", "notes", "repo", "needs", "files"}}, and only when catalog/launcher-next.json says so:
+{"offer": true, "needs": {"windows": "10.0.17763", "mac": "13.0", "linux": "2.35"}}, with "repo" when it isn't the
+launcher's own and "tag" to name one release instead of the newest. "offer" false, or no such file, and nothing is
+offered: publishing that takes a next one back.
+
 The releases lists come from `gh api` (signed in: GitHub's hourly limit does not apply); MW3_RELEASES_STANDIN=<dir>
 (checks) reads <dir>/<repo>.json instead, and its assets' addresses may be file://.
 
@@ -34,6 +41,9 @@ import sign  # noqa: E402
 
 OWNER = 'telltaleatheist'
 LAUNCHER_REPO, LAUNCHER_PREFIX = 'mw3-re', 'v'
+# The next launcher's files, after "BattleTech-Launcher-<tag>-": each must be there (update.cpp platform_asset, portable_zip).
+NEXT_STEM = 'BattleTech-Launcher-'
+NEXT_FILES = ('windows-setup.exe', 'windows.zip', 'mac-arm64.dmg', 'mac-intel.dmg', 'linux.AppImage')
 MAX_FILES, MAX_NOTES = 24, 16000  # the launcher's limits (games.h kMaxLatestFiles, kMaxLatestNotes)
 
 
@@ -83,12 +93,24 @@ def sums_of(text):
     return out
 
 
-def newest(repo, prefix, publics):
+def next_names(r):
+    """Which of the next launcher's files the release has."""
+    names = {a.get('name') for a in r.get('assets', [])}
+    return [n for n in NEXT_FILES if f'{NEXT_STEM}{r.get("tag_name")}-{n}' in names]
+
+
+def released_names(r):
+    """Whether a launcher released before the next one's names finds a file in it."""
+    return any(re.fullmatch(r'.*(-mac\.dmg|-win64\.zip|-x86_64\.AppImage)|(BattleTech-Launcher|MW3-Rebuild)-Setup-.*\.exe', str(a.get('name')))
+               for a in r.get('assets', []))
+
+
+def newest(repo, prefix, publics, usable=lambda r: True):
     """The newest usable release's latest entry, or None when the repo has no release with the prefix yet."""
     best = None
     for r in releases(repo):
         v = version_of(str(r.get('tag_name', '')), prefix)
-        if v is None or r.get('draft') or r.get('prerelease'):
+        if v is None or r.get('draft') or r.get('prerelease') or not usable(r):
             continue
         if best is None or v > best[0]:
             best = (v, r)
@@ -126,6 +148,51 @@ def newest(repo, prefix, publics):
     return {'tag': tag, 'notes': notes, 'files': files}
 
 
+def newest_launcher(publics):
+    return newest(LAUNCHER_REPO, LAUNCHER_PREFIX, publics, lambda r: released_names(r) or not next_names(r))
+
+
+def read_offer(repo):
+    """catalog/launcher-next.json, checked; None when nothing is offered."""
+    f = repo / 'catalog' / 'launcher-next.json'
+    if not f.is_file():
+        return None
+    offer = json.loads(f.read_text())
+    if not isinstance(offer, dict) or not isinstance(offer.get('offer'), bool):
+        raise Refused(f'{f.name}: "offer" is not true or false')
+    needs = offer.get('needs')
+    if not isinstance(needs, dict) or sorted(needs) != ['linux', 'mac', 'windows'] or \
+            any(not isinstance(v, str) or not re.fullmatch(r'\d+(\.\d+)*', v) for v in needs.values()):
+        raise Refused(f'{f.name}: "needs" does not name the oldest windows, mac and linux, each numbers and dots')
+    if not re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9._-]*', offer.get('repo', LAUNCHER_REPO)) or '..' in offer.get('repo', ''):
+        raise Refused(f'{f.name}: "repo" is not a repo\'s name')
+    if 'tag' in offer and version_of(str(offer['tag']), LAUNCHER_PREFIX) is None:
+        raise Refused(f'{f.name}: "tag" is not a launcher\'s')
+    return offer if offer['offer'] else None
+
+
+def next_entry(offer, doc, latest, publics):
+    """The "next" entry of what is offered, or None."""
+    if offer is None:
+        return None
+    repo = offer.get('repo', LAUNCHER_REPO)
+    entry = newest(repo, LAUNCHER_PREFIX, publics, lambda r: next_names(r) and offer.get('tag') in (None, r.get('tag_name')))
+    if entry is None:
+        raise Refused(f'launcher-next.json offers {offer.get("tag", "the newest")}, but {repo} has no such release')
+    names = {f['name'] for f in entry['files']}
+    missing = [n for n in NEXT_FILES if f'{NEXT_STEM}{entry["tag"]}-{n}' not in names]
+    if missing:
+        raise Refused(f'{repo} {entry["tag"]}: no {", ".join(missing)}: not offered')
+    if latest is not None and version_of(entry['tag'], LAUNCHER_PREFIX) <= version_of(latest['tag'], LAUNCHER_PREFIX):
+        raise Refused(f'{repo} {entry["tag"]} is not newer than {latest["tag"]}: no launcher would take it')
+    if not any(h.get('downloads') for h in doc.get('homes', [])):
+        raise Refused('no home names a "downloads" address: no launcher could take the next one')
+    out = {'tag': entry['tag'], 'notes': entry['notes']}
+    if 'repo' in offer:
+        out['repo'] = repo
+    return {**out, 'needs': offer['needs'], 'files': entry['files']}
+
+
 def line(entry):
     return json.dumps(entry, ensure_ascii=False, separators=(', ', ': '))
 
@@ -148,14 +215,15 @@ def set_game(text, key, entry):
     return text[:start] + block + text[end:]
 
 
-def set_launcher(text, entry):
+def set_launcher(text, entry, following=None):
     text = re.sub(r'\n  "launcher": [^\n]*,(?=\n)', '', text)
     if entry is None:
         return text
+    entry = {'latest': entry, **({'next': following} if following else {})}
     m = re.search(r'\n  "catalog_sources": ', text) or re.search(r'\n  "families": ', text)
     if not m:
         raise Refused('the catalog has no "catalog_sources" or "families" line to put "launcher" before')
-    return text[:m.start()] + '\n  "launcher": ' + line({'latest': entry}) + ',' + text[m.start():]
+    return text[:m.start()] + '\n  "launcher": ' + line(entry) + ',' + text[m.start():]
 
 
 def strip(text):
@@ -164,7 +232,7 @@ def strip(text):
     return re.sub(r'\n  "launcher": [^\n]*,(?=\n)', '', text)
 
 
-def apply(text, publics):
+def apply(text, publics, offer=None):
     """`text` with every latest entry written; (text, what changed, in words)."""
     doc = json.loads(text)
     said = []
@@ -175,10 +243,13 @@ def apply(text, publics):
         if entry != g.get('latest'):
             said.append(f'{g["key"]}: latest ' + (entry['tag'] if entry else 'none'))
         text = set_game(text, g['key'], entry)
-    entry = newest(LAUNCHER_REPO, LAUNCHER_PREFIX, publics)
+    entry = newest_launcher(publics)
     if entry != (doc.get('launcher') or {}).get('latest'):
         said.append('launcher: latest ' + (entry['tag'] if entry else 'none'))
-    text = set_launcher(text, entry)
+    following = next_entry(offer, doc, entry, publics)
+    if following != (doc.get('launcher') or {}).get('next'):
+        said.append('launcher: next ' + (following['tag'] if following else 'none: nothing offered'))
+    text = set_launcher(text, entry, following)
     back = json.loads(text)  # what will be signed says exactly that
     for g in back.get('games', []):
         if g.get('state') == 'released' and g.get('latest') is not None and version_of(g['latest']['tag'], g['tag_prefix']) is None:
@@ -208,7 +279,7 @@ def fetch_catalog(where, publics):
     return json.loads(data)
 
 
-def lags(doc, publics, known=None):
+def lags(doc, publics, known=None, offer=None):
     """(failures, remarks): each latest entry of a catalog against its repo's newest release. `known` caches newest()
     by (repo, prefix) across addresses."""
     known = {} if known is None else known
@@ -217,7 +288,7 @@ def lags(doc, publics, known=None):
     def want(repo, prefix):
         if (repo, prefix) not in known:
             try:
-                known[(repo, prefix)] = newest(repo, prefix, publics)
+                known[(repo, prefix)] = newest_launcher(publics) if repo == LAUNCHER_REPO else newest(repo, prefix, publics)
             except Refused as e:
                 known[(repo, prefix)] = e
         return known[(repo, prefix)]
@@ -240,10 +311,21 @@ def lags(doc, publics, known=None):
             fails.append(f'{key}: {w["tag"]} listed with other files, sizes or sums than the release has')
         elif have.get('notes') != w['notes']:
             remarks.append(f'{key}: {w["tag"]}: its notes differ from the release page (edited since)')
+    have = (doc.get('launcher') or {}).get('next')
+    latest = known[(LAUNCHER_REPO, LAUNCHER_PREFIX)]
+    try:
+        w = next_entry(offer, doc, None if isinstance(latest, Refused) else latest, publics)
+    except Refused as e:
+        fails.append(f'launcher next: {e}')
+    else:
+        if (have or {}).get('tag') != (w or {}).get('tag'):
+            fails.append(f'launcher next: lists {have["tag"] if have else "none"}; catalog/launcher-next.json offers {w["tag"] if w else "none"}')
+        elif have and any(have.get(k) != w.get(k) for k in ('repo', 'needs', 'files')):
+            fails.append(f'launcher next: {w["tag"]} listed with another repo, needs, files, sizes or sums')
     return fails, remarks
 
 
-def live(addresses, publics):
+def live(addresses, publics, offer=None):
     """The live check; the exit status: 0 when every address's every latest is current."""
     known, bad = {}, False
     for where in addresses:
@@ -253,7 +335,7 @@ def live(addresses, publics):
             print(f'catalog_latest: {where}: not read: {e}')
             bad = True
             continue
-        fails, remarks = lags(doc, publics, known)
+        fails, remarks = lags(doc, publics, known, offer)
         for r in remarks:
             print(f'catalog_latest: {where}: {r}')
         for f in fails:
@@ -276,14 +358,18 @@ def main():
     repo = HERE.parent.parent
     if sys.argv[1:2] == ['--live']:
         addresses = sys.argv[2:] or launcher_sources(repo).get('catalog', [])
-        sys.exit(live(addresses, launcher_keys(repo)))
+        try:
+            offer = read_offer(repo)
+        except Refused as e:
+            sys.exit(f'catalog_latest: {e}')
+        sys.exit(live(addresses, launcher_keys(repo), offer))
     check_only = sys.argv[1:] == ['--check']
     if sys.argv[1:] and not check_only:
         sys.exit(__doc__)
     cat = repo / 'catalog' / 'games.json'
     before = cat.read_text()
     try:
-        text, said = apply(before, launcher_keys(repo))
+        text, said = apply(before, launcher_keys(repo), read_offer(repo))
     except Refused as e:
         sys.exit(f'catalog_latest: {e}: nothing written')
     for s in said:

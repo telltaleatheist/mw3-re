@@ -601,13 +601,16 @@ TEST(games_catalog_old_launchers_take_every_entry) {
   EXPECT(!live.empty());
   // The live one as publish_catalog.py writes it at each release (BT-97): a latest line in its first game's entry and
   // the launcher's line, which launchers up to 2.5.3 never read.
-  std::string with_latest = live;
-  const size_t game_end = with_latest.find("\n    }", with_latest.find("\"games\""));
+  std::string with_latest = live;  // its own out first
+  with_latest.erase(std::remove(with_latest.begin(), with_latest.end(), '\r'), with_latest.end());  // a Windows checkout's
+  for (const char* line : {",\n      \"latest\": ", "\n  \"launcher\": "})
+    for (size_t at; (at = with_latest.find(line)) != std::string::npos;) with_latest.erase(at, with_latest.find('\n', at + 2) - at);
+  const size_t bare = with_latest.size(), game_end = with_latest.find("\n    }", with_latest.find("\"games\""));
   const std::string a_latest = "{\"tag\": \"v9.9.9\", \"notes\": \"n\", \"files\": [{\"name\": \"Mech3-v9.9.9-win64.zip\", \"size\": 5, \"sha256\": \"" + std::string(64, 'f') + "\"}]}";
   if (game_end != std::string::npos) with_latest.insert(game_end, ",\n      \"latest\": " + a_latest);
   if (const size_t at = with_latest.find("\n  \"catalog_sources\""); at != std::string::npos)
     with_latest.insert(at, "\n  \"launcher\": {\"latest\": " + std::string("{\"tag\": \"v9.9.9\", \"files\": [{\"name\": \"BattleTech-Launcher-v9.9.9-mac.dmg\", \"size\": 5, \"sha256\": \"") + std::string(64, 'f') + "\"}]}},");
-  EXPECT(with_latest.size() > live.size() + 200);
+  EXPECT(with_latest.size() > bare + 200);
   for (const auto& [name, text] : {std::pair<const char*, std::string>{"live", live}, {"built-in", u::builtin_catalog_text()}, {"live with latest", with_latest}}) {
     d::Json root;
     d::Reader r(text);
@@ -1301,6 +1304,92 @@ TEST(games_catalog_latest_merges_and_makes_the_release) {
   EXPECT(u::latest_release(same.games[0].latest, none, "mech3-re").tag.empty());  // no home serves it
 }
 
+// BT-206: the catalog's "launcher": {"next"}: read beside latest, its bad ones left out with latest kept, its repo only
+// one of the family's owner, and what it can't read of "needs" left empty.
+namespace {
+const char* const kNextEnds[] = {"windows-setup.exe", "windows.zip", "windows-portable.zip", "mac-arm64.dmg", "mac-intel.dmg", "linux.AppImage",
+                                 "windows-setup.update", "windows.update", "mac-arm64.update", "mac-intel.update", "linux.update", "files.txt"};
+const char* const kNeeds = "{\"windows\": \"10.0.17763\", \"mac\": \"13.0\", \"linux\": \"2.35\", \"other\": [1]}";
+std::string next_json(const std::string& tag, const std::string& needs = kNeeds, const std::string& more = "") {
+  std::string files;
+  for (const char* end : kNextEnds)
+    files += std::string(files.empty() ? "" : ", ") + "{\"name\": \"BattleTech-Launcher-" + tag + "-" + end + "\", \"size\": 150000000, \"sha256\": \"" +
+             std::string(64, 'a') + "\", \"unpacked\": 400000000}";
+  return "{\"tag\": \"" + tag + "\", \"notes\": \"The next one.\", \"later\": {\"x\": null}" + (needs.empty() ? "" : ", \"needs\": " + needs) + more +
+         ", \"files\": [" + files + "]}";
+}
+// The launcher's line of latest_catalog with "next" beside latest.
+std::string with_next(const std::string& latest, const std::string& next) { return latest + ", \"next\": " + next; }
+}  // namespace
+
+TEST(games_catalog_reads_the_next_launcher) {
+  u::Catalog c;
+  std::vector<std::string> ignored;
+  std::string why;
+  const std::string latest = latest_json("v2.6.0", "BattleTech-Launcher-");
+  const auto read = [&](const std::string& next) {
+    return u::read_fetched_catalog(latest_catalog(5, "", with_next(latest, next)), "2.5.3", &c, &ignored, &why) && c.launcher_latest.tag == "v2.6.0" && c.games.size() == 1;
+  };
+  EXPECT(read(next_json("v9.0.0")) && ignored.empty() && c.launcher_next.release.tag == "v9.0.0" && c.launcher_next.release.files.size() == std::size(kNextEnds) &&
+         c.launcher_next.repo.empty() && c.launcher_next.needs_windows == "10.0.17763" && c.launcher_next.needs_mac == "13.0" && c.launcher_next.needs_linux == "2.35");
+  EXPECT(u::merged_catalog(u::builtin_catalog(), [&] { auto m = c; m.revision = u::builtin_catalog().revision; return m; }()).launcher_next.release.tag == "v9.0.0");
+  EXPECT(u::merged_catalog(c, [&] { auto m = c; m.revision = 6, m.launcher_next = {}; return m; }()).launcher_next.release.tag.empty());  // taken out
+  for (const std::string repo : {"battletech-re", "telltaleatheist/battletech-re"})  // the family's own owner, named or not
+    EXPECT(read(next_json("v9.0.0", kNeeds, ", \"repo\": \"" + repo + "\"")) && c.launcher_next.repo == "battletech-re" && ignored.empty());
+  for (const std::string repo : {"\"someoneelse/battletech-re\"", "\"telltaleatheist/../x\"", "\"a/b/c\"", "\"x?y\"", "\"\"", "7", "null"}) {  // another's, or no repo: next left out
+    EXPECT(read(next_json("v9.0.0", kNeeds, ", \"repo\": " + repo)) && c.launcher_next.release.tag.empty() && c.launcher_next.repo.empty() && ignored.size() == 1 &&
+           ignored[0].rfind("launcher next: its repo", 0) == 0);
+  }
+  for (const std::string needs : {"", "{}", "\"13.0\"", "{\"mac\": 13, \"windows\": null, \"linux\": [\"2.35\"]}"})  // not read: none, and judged as not met
+    EXPECT(read(next_json("v9.0.0", needs)) && c.launcher_next.release.tag == "v9.0.0" && c.launcher_next.needs_mac.empty() && c.launcher_next.needs_windows.empty() &&
+           c.launcher_next.needs_linux.empty());
+  std::string no_sum = next_json("v9.0.0");
+  no_sum.replace(no_sum.find("aaaa"), 4, "aaag");
+  for (const std::string& bad : {std::string("[]"), std::string("{\"tag\": \"v9\", \"notes\": \"\"}"), next_json("pm-v9.0.0"), no_sum}) {
+    EXPECT(read(bad) && c.launcher_next.release.tag.empty() && ignored.size() == 1 && ignored[0].rfind("launcher next: ", 0) == 0 &&
+           ignored[0].find("(left out)") != std::string::npos);
+  }
+  EXPECT(u::parse_catalog(latest_catalog(5, "", with_next(latest, next_json("v9.0.0"))), &c, &why) && c.launcher_next.release.tag.empty());  // strict: a built-in one never names it
+}
+
+TEST(update_next_names_and_systems) {
+  using P = u::Platform;
+  using F = u::Fits;
+  u::Release next, old;
+  next.tag = old.tag = "v9.0.0", next.next = "id";
+  for (const char* end : kNextEnds) next.assets.push_back({std::string("BattleTech-Launcher-v9.0.0-") + end, "https://x.example.invalid/f", 1, ""});
+  old.assets = next.assets;
+  const auto name = [](const u::Asset* a) { return a ? a->name.substr(a->name.find("v9.0.0-") + 7) : std::string("none"); };
+  const auto set = [](const char* k, const char* v) {
+#if defined(_WIN32)
+    _putenv_s(k, v);
+#else
+    *v ? setenv(k, v, 1) : unsetenv(k);
+#endif
+  };
+  EXPECT(name(u::platform_asset(next, P::kWindows)) == "windows-setup.exe" && name(u::platform_asset(next, P::kLinux)) == "linux.AppImage" &&
+         name(u::portable_zip(next)) == "windows.zip");
+  set("MW3_MAC_CPU", "arm64");
+  EXPECT(u::mac_arm64() && name(u::platform_asset(next, P::kMac)) == "mac-arm64.dmg");
+  set("MW3_MAC_CPU", "intel");
+  EXPECT(!u::mac_arm64() && name(u::platform_asset(next, P::kMac)) == "mac-intel.dmg");
+  next.assets.erase(next.assets.begin() + 4);  // no file for an Intel Mac: never the other one's
+  EXPECT(!u::platform_asset(next, P::kMac));
+  set("MW3_MAC_CPU", "");
+  // The new names count only as the catalog's next: in a releases list, as a released launcher asks, there is no file.
+  for (P p : {P::kWindows, P::kMac, P::kLinux}) EXPECT(!u::platform_asset(old, p) && !u::newest_package({old}, p));
+  EXPECT(!u::portable_zip(old));
+
+  EXPECT(u::system_fits("13.0", "13.0") == F::kYes && u::system_fits("13.0", "26.1.2") == F::kYes && u::system_fits("13", "13.0") == F::kYes &&
+         u::system_fits("2.35", "2.4") == F::kTooOld && u::system_fits("13.0", "12.7.6") == F::kTooOld && u::system_fits("10.0.17763", "10.0.17134") == F::kTooOld &&
+         u::system_fits("10.0.17763", "10.0.26100") == F::kYes);
+  for (const char* unread : {"", "13.x", "macOS 13", "13.", ".13", "13..0", "-1", "Ventura", " 13.0", "1111111111111111111111111.0"})
+    EXPECT(u::system_fits(unread, "26.0") == F::kUnknown && u::system_fits("1.0", unread) == F::kUnknown);
+  const std::string here = u::system_version();
+  std::printf("  this system: %s, %s\n", here.c_str(), u::mac_arm64() ? "Apple silicon" : "not Apple silicon");
+  EXPECT(u::system_fits("1.0", here) == F::kYes && u::system_fits("9999.0", here) == F::kTooOld);  // this one's own reads
+}
+
 // BT-171: the report's address through the merge, as counts': a newer fetched catalog's own (none included: the site
 // switches it off), and at the same revision or an older one the built-in's.
 namespace {
@@ -1392,6 +1481,72 @@ TEST(games_judged_from_the_catalogs_latest) {
     EXPECT(!u::judge_launcher_latest("v2.5.3", u::Platform::kMac, &v));  // no launcher latest
     EXPECT(u::replace_catalog(builtin));
     EXPECT(!u::judge_latest(mw3, "", u::Platform::kMac, &c));  // the built-in: none
+    _exit(check::failures ? 1 : 0);
+  }
+  int status = 0;
+  EXPECT(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
+// BT-206: the launcher's check with a "next" beside latest: offered where it fits, else latest as before.
+TEST(launcher_judged_from_the_catalogs_next) {
+  const pid_t pid = fork();
+  if (pid == 0) {
+    check::failures = 0;
+    using P = u::Platform;
+    std::string latest = latest_json("v2.6.0", "BattleTech-Launcher-"), why, too_old;
+    latest.replace(latest.find("BattleTech-Launcher-v2.6.0-win64.zip"), 36, "BattleTech-Launcher-Setup-v2.6.0.exe");
+    int revision = u::builtin_catalog().revision;
+    u::Verdict v;
+    const auto use = [&](const std::string& launcher, const std::string& homes = kLatestHomes) {
+      u::Catalog fetched;
+      std::vector<std::string> ignored;
+      EXPECT(u::read_fetched_catalog(latest_catalog(++revision, "", launcher, homes), "2.5.3", &fetched, &ignored, &why));
+      EXPECT(u::replace_catalog(u::merged_catalog(u::builtin_catalog(), fetched)));
+    };
+    const auto next = [&](const char* current, P p, const char* system) {
+      setenv("MW3_SYSTEM_VERSION", system, 1);
+      v = {};
+      return u::judge_launcher_next(current, p, &v, &why, &too_old);
+    };
+    const std::vector<std::tuple<P, const char*, const char*>> systems{{P::kWindows, "10.0.19045", "10.0.14393"}, {P::kMac, "13.0", "12.7.6"}, {P::kLinux, "2.39", "2.31"}};
+    for (const char* cpu : {"arm64", "intel"}) {
+      setenv("MW3_MAC_CPU", cpu, 1);
+      use(with_next(latest, next_json("v9.0.0")));
+      for (const auto& [p, fits, old] : systems) {
+        EXPECT(next("v2.5.3", p, fits) && v.kind == u::Verdict::kNewer && v.release.tag == "v9.0.0" && too_old.empty() && why.empty());
+        const u::Asset* a = u::platform_asset(v.release, p);
+        EXPECT(a && a->url == "https://github.com/telltaleatheist/mw3-re/releases/download/v9.0.0/" + a->name && a->sha256.size() == 64 && a->size == 150000000);
+        EXPECT(p != P::kMac || (a && a->name.find(cpu) != std::string::npos));
+        EXPECT(v.release.other_homes.size() == 1 && v.notes.size() == 1 && v.notes[0].text == "The next one." && v.words == "MechWarrior 3 Rebuild 9.0.0 is out (this is 2.5.3).");
+        EXPECT(next("v2.6.0", p, fits) && v.kind == u::Verdict::kNewer);
+        EXPECT(next("v9.0.0", p, fits) && v.kind == u::Verdict::kUpToDate);
+        EXPECT(!next("v9.0.1", p, fits) && too_old.empty());  // newer than the catalog knows
+        EXPECT(!next("v2.5.3", p, old) && !too_old.empty() && too_old.rfind("Version 9.0.0 of the ", 0) == 0);  // too old: said, and latest offered
+        std::printf("  %s\n", too_old.c_str());
+        EXPECT(u::judge_launcher_latest("v2.5.3", p, &v) && v.kind == u::Verdict::kNewer && v.release.tag == "v2.6.0" && v.release.next.empty());
+        EXPECT(!next("v2.5.3", p, "") && too_old.empty() && !why.empty());  // this system not read: not offered, nothing said
+        EXPECT(!next("v2.5.3", p, "twelve") && too_old.empty());
+      }
+    }
+    for (const char* needs : {"", "{\"mac\": \"Ventura\", \"windows\": \"10.x\", \"linux\": 2}"}) {  // its needs not read: not offered
+      use(with_next(latest, next_json("v9.0.0", needs)));
+      for (const auto& [p, fits, old] : systems) EXPECT(!next("v2.5.3", p, fits) && too_old.empty() && !why.empty() && u::judge_launcher_latest("v2.5.3", p, &v));
+    }
+    use(with_next(latest, next_json("v9.0.0", kNeeds, ", \"repo\": \"battletech-re\"")));  // its own repo
+    EXPECT(next("v2.5.3", P::kLinux, "2.39") && u::platform_asset(v.release, P::kLinux)->url.find("telltaleatheist/battletech-re/releases/download/v9.0.0/") != std::string::npos);
+    std::string only_windows = next_json("v9.0.0");
+    for (const char* end : {"linux.AppImage", "mac-intel.dmg"}) only_windows.replace(only_windows.find(end), 5, "other");
+    use(with_next(latest, only_windows));  // no file for this computer: latest
+    EXPECT(!next("v2.5.3", P::kLinux, "2.39") && !next("v2.5.3", P::kMac, "13.0") && next("v2.5.3", P::kWindows, "10.0.19045"));
+    use(with_next(latest, next_json("v2.6.0")));  // not newer than latest
+    EXPECT(!next("v2.5.3", P::kLinux, "2.39") && u::judge_launcher_latest("v2.5.3", P::kLinux, &v));
+    use(latest);  // taken out
+    EXPECT(!next("v2.5.3", P::kLinux, "2.39") && why.empty());
+    std::string bare = kLatestHomes;  // no home can serve it
+    for (size_t at; (at = bare.find(", \"downloads\"")) != std::string::npos;) bare.erase(at, bare.find('}', bare.find("{name}") + 6) - at);
+    use(with_next(latest, next_json("v9.0.0")), bare);
+    EXPECT(!next("v2.5.3", P::kLinux, "2.39") && why.find("no home") != std::string::npos);
+    std::fflush(stdout);
     _exit(check::failures ? 1 : 0);
   }
   int status = 0;

@@ -220,6 +220,17 @@ are live, so the catalog names it):
    site, not here) has the server's side: where it goes and what is never
    touched there.
 
+**The next launcher** (BT-206; docs/launcher.md, The next launcher). A launcher release with only the new file names
+is never `latest`: publishing goes on naming the newest one with the old names. To offer it, commit
+`catalog/launcher-next.json`:
+
+    {"offer": true, "needs": {"windows": "10.0.17763", "mac": "13.0", "linux": "2.35"}}
+
+(`"repo"` when it isn't released on the launcher's own repo, `"tag"` to name one release instead of the newest), then
+publish. It is refused without all its files, or while no home in the catalog has a `"downloads"` address. **To take it
+back at once:** `"offer": false` (or the file removed), and publish: launchers that have not put it in place stop.
+`catalog_latest.py --live` fails while a published catalog and the file differ.
+
 **The sources switch** (BT-63). A game's entry may carry `"downloads": true` or
 `false`. Off, the public file holds no `original` and no `compact` for it at all:
 its lists live in a private file outside every repo (`MW3_ORIGINAL_SOURCES`,

@@ -86,7 +86,7 @@ def main():
         print(f'catalog_switch: {n}')
     now = cat.read_text()  # each game's newest release, and the launcher's (catalog_latest.py, BT-97)
     try:
-        latest, said = catalog_latest.apply(now, catalog_latest.launcher_keys(repo))
+        latest, said = catalog_latest.apply(now, catalog_latest.launcher_keys(repo), catalog_latest.read_offer(repo))
     except catalog_latest.Refused as e:
         sys.exit(f'catalog_latest: {e}: nothing signed')
     for n in said:

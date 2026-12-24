@@ -1,5 +1,11 @@
 # Launcher 2.6.2
 
+## New
+
+- **Ready for the next launcher.** The next big version will have its own download for Apple silicon and Intel Macs, and
+  the launcher now picks the right one for your computer. If your system is too old for it, the launcher tells you once
+  and keeps working as it is.
+
 ## Fixed
 
 - **An update that's cut off no longer breaks the launcher on Windows.** If Windows shut down while the launcher was

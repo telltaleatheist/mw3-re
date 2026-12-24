@@ -156,6 +156,66 @@ class Latest(unittest.TestCase):
             catalog_latest.fetch_catalog(str(cat), [public(self.key)])
         self.assertEqual(catalog_latest.live([str(cat)], [public(self.key)]), 1)
 
+    def test_next_launcher(self):
+        """BT-206: the big release never becomes latest, goes under next only when offered, and is taken back by a publish."""
+        needs = {'windows': '10.0.17763', 'mac': '13.0', 'linux': '2.35'}
+        offer = {'offer': True, 'needs': needs}
+        names = [f'BattleTech-Launcher-v3.0.0-{n}' for n in catalog_latest.NEXT_FILES]
+        extra = ['BattleTech-Launcher-v3.0.0-windows-portable.zip', 'BattleTech-Launcher-v3.0.0-linux.update', 'BattleTech-Launcher-v3.0.0-files.txt']
+        served = CATALOG.replace('"order": 1}\n  ],\n  "catalog_sources"', '"order": 1, "downloads": "https://github.com/o/{repo}/releases/download/{tag}/{name}"}\n  ],\n  "catalog_sources"')
+        self.assertNotEqual(served, CATALOG)
+        self.release('revenge-re', 'chr-v1.0.0', {'R.zip': b'r'})
+        for n in ('BattleTech-Launcher-Setup-v2.7.0.exe', 'BattleTech-Launcher-v2.7.0-mac.dmg', 'BattleTech-Launcher-v2.7.0-win64.zip', 'BattleTech-Launcher-v2.7.0-x86_64.AppImage'):
+            self.assertTrue(catalog_latest.released_names({'assets': [{'name': n}]}), n)
+        for n in names + extra:  # no launcher released before takes one of the new names
+            self.assertFalse(catalog_latest.released_names({'assets': [{'name': n}]}), n)
+        self.release('mw3-re', 'v2.7.0', {'BattleTech-Launcher-v2.7.0-mac.dmg': b'step'})
+        self.release('mw3-re', 'v3.0.0', {n: n.encode() for n in names + extra})
+        apply = lambda text, o: catalog_latest.apply(text, [public(self.key)], o)
+        text, said = apply(served, None)  # out, and not offered
+        self.assertEqual((json.loads(text)['launcher']['latest']['tag'], 'next' in json.loads(text)['launcher']), ('v2.7.0', False))
+        text, said = apply(text, offer)
+        self.assertEqual(said, ['launcher: next v3.0.0'])
+        got = json.loads(text)['launcher']
+        self.assertEqual((got['latest']['tag'], got['next']['tag'], got['next']['needs'], 'repo' in got['next']), ('v2.7.0', 'v3.0.0', needs, False))
+        self.assertEqual(sorted(f['name'] for f in got['next']['files']), sorted(names + extra))
+        self.assertEqual(catalog_latest.strip(text), served)
+        self.assertEqual(apply(text, offer), (text, []))
+        doc = json.loads(text)
+        self.assertEqual(catalog_latest.lags(doc, [public(self.key)], offer=offer), ([], []))
+        self.assertEqual(catalog_latest.lags(doc, [public(self.key)])[0], ['launcher next: lists v3.0.0; catalog/launcher-next.json offers none'])  # taken back, not published
+        doc['launcher']['next']['needs']['mac'] = '12.0'
+        self.assertEqual(catalog_latest.lags(doc, [public(self.key)], offer=offer)[0], ['launcher next: v3.0.0 listed with another repo, needs, files, sizes or sums'])
+        back, said = apply(text, None)  # taken back
+        self.assertEqual((said, 'next' in json.loads(back)['launcher'], json.loads(back)['launcher']['latest']['tag']), (['launcher: next none: nothing offered'], False, 'v2.7.0'))
+        self.release('battletech-re', 'v3.1.0', {n.replace('3.0.0', '3.1.0'): b'x' for n in names})  # its own repo, one release named
+        got = json.loads(apply(served, {**offer, 'repo': 'battletech-re', 'tag': 'v3.1.0'})[0])['launcher']['next']
+        self.assertEqual((got['tag'], got['repo']), ('v3.1.0', 'battletech-re'))
+        with self.assertRaisesRegex(catalog_latest.Refused, 'no home names'):
+            apply(CATALOG, offer)
+        with self.assertRaisesRegex(catalog_latest.Refused, 'has no such release'):
+            apply(served, {**offer, 'tag': 'v3.0.1'})
+        self.release('mw3-re', 'v3.0.2', {n.replace('3.0.0', '3.0.2'): b'x' for n in names if 'mac-intel' not in n})
+        with self.assertRaisesRegex(catalog_latest.Refused, 'v3.0.2: no mac-intel.dmg'):
+            apply(served, offer)
+        self.release('mw3-re', 'v3.0.3', {'BattleTech-Launcher-v3.0.3-mac.dmg': b'step'})
+        with self.assertRaisesRegex(catalog_latest.Refused, 'not newer than v3.0.3'):
+            apply(served, {**offer, 'tag': 'v3.0.0'})
+
+    def test_next_offer_file(self):
+        f = self.dir / 'catalog' / 'launcher-next.json'
+        self.assertIsNone(catalog_latest.read_offer(self.dir))
+        f.parent.mkdir()
+        needs = {'windows': '10.0', 'mac': '13.0', 'linux': '2.35'}
+        for text, want in (({'offer': True, 'needs': needs}, True), ({'offer': False, 'needs': needs}, False)):
+            f.write_text(json.dumps(text))
+            self.assertEqual(catalog_latest.read_offer(self.dir) is not None, want)
+        for bad in ([], {}, {'offer': 'yes', 'needs': needs}, {'offer': True}, {'offer': True, 'needs': {'mac': '13.0'}}, {'offer': True, 'needs': {**needs, 'mac': 'Ventura'}},
+                    {'offer': True, 'needs': needs, 'repo': 'other/x'}, {'offer': True, 'needs': needs, 'repo': 'a..b'}, {'offer': True, 'needs': needs, 'tag': 'latest'}):
+            f.write_text(json.dumps(bad))
+            with self.assertRaises(catalog_latest.Refused, msg=bad):
+                catalog_latest.read_offer(self.dir)
+
     def test_check_catalog_rule(self):
         self.release('revenge-re', 'chr-v1.0.0', {'R.zip': b'r'})
         self.release('mw3-re', 'v2.6.0', {'L.zip': b'l'})

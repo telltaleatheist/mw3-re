@@ -48,6 +48,7 @@ int unsetenv(const char* name) { return _putenv_s(name, ""); }
 #endif
 #include <set>
 #include <optional>
+#include <regex>
 #include <string>
 #include <vector>
 
@@ -814,6 +815,34 @@ TEST(sdl_program_launcher_never_asks_for_a_badge) {
   bool cached = false;
   for (const auto& e : fs::recursive_directory_iterator(dir + "/wd", ec)) cached |= e.path().filename().string().rfind("badge_", 0) == 0;
   EXPECT(!cached);
+}
+
+// A build whose own catalog can't be read, or lacks one of the family's games: said, and exit code 1, not a crash.
+TEST(sdl_program_launcher_broken_built_in_catalog_exits) {
+  namespace fs = std::filesystem;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_broken_built_in";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  fs::create_directories(dir + "/wd", ec);
+  const std::string fixture = std::string(MW3_TEST_FIXTURES) + "/builtin-catalog.json";
+  std::ifstream in(fixture, std::ios::binary);
+  std::string lacks((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  const size_t at = lacks.find("\"key\": \"mw1\", \"family\"");
+  EXPECT(at != std::string::npos);
+  if (at != std::string::npos) lacks.replace(at, 12, "\"key\": \"zz\"");
+  for (const std::string& text : {std::string("{\"games\": ["), lacks}) {
+    std::ofstream(dir + "/builtin.json", std::ios::binary | std::ios::trunc) << text;
+    setenv("MW3_BUILTIN_CATALOG_FILE", (dir + "/builtin.json").c_str(), 1), setenv("MW3_LAUNCHER_FRAMES", "2", 1);
+    const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--nosound", "--hidden"}, dir + "/launcher.log");
+    unsetenv("MW3_LAUNCHER_FRAMES"), setenv("MW3_BUILTIN_CATALOG_FILE", fixture.c_str(), 1);
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 1);
+    std::ifstream f(dir + "/launcher.log");
+    const std::string log((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    const size_t said = log.find("the built-in games catalog (games.json) ");
+    EXPECT(said != std::string::npos);
+    if (said != std::string::npos) std::printf("  %s\n", log.substr(said, log.find('\n', said) - said).c_str());
+  }
 }
 
 // The banner stays still (BT-107, the owner 2026-12-17): its series, name, description (BT-110: in place of the version
@@ -5533,6 +5562,205 @@ TEST(sdl_update_stages_and_puts_in_place_at_start) {
   if (tmp_was) setenv("TMPDIR", tmp_keep.c_str(), 1);
   fs::remove_all(sys_tmp, ec);
   fs::remove_all(root, ec);
+}
+
+// BT-206: the catalog's next one (names of its own, its sums from the signed catalog) staged and put in place as any
+// other; one that is another size or sum never, and not downloaded again at every start; one taken back while it
+// downloads, or once staged, thrown away.
+TEST(sdl_update_next_sums_and_taken_back) {
+  namespace fs = std::filesystem;
+  namespace u = upgrades::update;
+  std::error_code ec;
+  const fs::path root = fs::path(MW3_TEST_TMP) / "update_next";
+  fs::remove_all(root, ec);
+  const auto put = [&](const fs::path& p, const std::string& t, bool exec = false) {
+    fs::create_directories(p.parent_path(), ec);
+    std::ofstream(p, std::ios::binary) << t;
+    if (exec) fs::permissions(p, fs::perms::owner_all, ec);
+  };
+  const auto text = [](const fs::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  };
+  const fs::path wd = root / "wd", pkg = root / "pkg", tmp = fs::temp_directory_path(ec) / ("mw3-next-" + std::to_string(getpid()));
+  for (const fs::path& d : {wd, pkg, tmp}) fs::create_directories(d, ec);
+  const std::string program_text = "#!/bin/sh\necho 'MechWarrior 3 Rebuild 98.1.0'\n";
+#if defined(__APPLE__)
+  const std::string name = "BattleTech-Launcher-v98.1.0-mac-arm64.dmg";
+  put(root / "dmg-src" / "MW3 Rebuild.app" / "Contents" / "MacOS" / "mw3launcher", program_text, true);
+  EXPECT(std::system(("/usr/bin/hdiutil create -quiet -fs HFS+ -volname 'MW3 Rebuild' -srcfolder '" + (root / "dmg-src").string() + "' -format UDZO '" +
+                      (pkg / name).string() + "'").c_str()) == 0);
+  const fs::path target = root / "Applications" / "MW3 Rebuild.app", program = target / "Contents" / "MacOS" / "mw3launcher";
+#else
+  const std::string name = "BattleTech-Launcher-v98.1.0-linux.AppImage";
+  put(pkg / name, program_text, true);
+  const fs::path target = root / "MW3-Rebuild.AppImage", program = target;
+#endif
+  put(program, "#!/bin/sh\necho old\n", true);
+  const std::string bytes = text(pkg / name), sum = rekit::sha256_hex(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size());
+  const fs::path staged = target.string() + ".staged", note = wd / sdlfe::kStageNote, failed = wd / sdlfe::kStageFailed;
+  // The catalog as cached: its next one's file with `sha`; "" none.
+  const auto cache = [&](const std::string& sha) {
+    const std::string file = "{\"name\": \"" + name + "\", \"size\": " + std::to_string(bytes.size()) + ", \"sha256\": \"";
+    put(wd / "catalog" / "games.json", "{\"catalog\": 1, \"revision\": 9, \"families\": [], \"games\": [], \"launcher\": {\"latest\": {\"tag\": \"v1.0.0\", \"files\": [" +
+                                           file + sum + "\"}]}" + (sha.empty() ? "" : ", \"next\": {\"tag\": \"v98.1.0\", \"files\": [" + file + sha + "\"}]}") + "}}");
+  };
+  const auto release = [&](const std::string& sha, uint64_t size) {
+    u::LauncherNext n;
+    n.release.tag = "v98.1.0", n.release.files = {{name, sha, size}};
+    u::Release r;
+    r.tag = "v98.1.0", r.next = u::next_id(n);
+    r.assets = {{name, "file://" + (pkg / name).string(), size, sha}};
+    return r;
+  };
+  const char* tmp_was = std::getenv("TMPDIR");
+  const std::string tmp_keep = tmp_was ? tmp_was : "";
+  const std::vector<std::pair<std::string, std::string>> env{{"MW3_UPDATE_API", "file:///nowhere"}, {"MW3_UPDATE_TARGET", target.string()}, {"MW3_MAC_CPU", "arm64"},
+                                                            {"MW3_STAGE_AS_VERSION", "98.0.0"}, {"MW3_UPDATE_NO_RESTART", "1"}, {"TMPDIR", tmp.string()}};
+  for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
+  const auto go = [] { return true; };
+  const auto apply = [&] {
+    char a0[] = "mw3launcher";
+    char* argv[] = {a0, nullptr};
+    return sdlfe::apply_stage_at_start(wd.string(), 1, argv);
+  };
+  const auto nothing = [&] { return !fs::exists(note) && !fs::exists(staged) && text(program) == "#!/bin/sh\necho old\n" && fs::is_empty(tmp / "MW3-Rebuild-update", ec); };
+  std::string words;
+  const std::string other = std::string(64, 'e');
+  for (const u::Release& bad : {release(other, bytes.size()), release(sum, bytes.size() + 7), release(other, bytes.size() - 7)}) {
+    fs::remove(failed, ec);
+    const bool staged_it = sdlfe::stage_update(wd.string(), bad, go, &words);
+    std::printf("  %s\n", words.c_str());
+    EXPECT(!staged_it && nothing() && fs::exists(failed));
+    fs::rename(pkg, root / "away", ec);  // gone: asked for again, it would say so
+    EXPECT(!sdlfe::stage_update(wd.string(), bad, go, &words) && words.find("failed before: tried again in 1 day") != std::string::npos);
+    fs::rename(root / "away", pkg, ec);
+  }
+  fs::remove(failed, ec);
+  const u::Release good = release(sum, bytes.size());
+  {  // taken back while it downloads: the catalog fetched meanwhile names none, then another
+    for (const char* now : {"", "v98.2.0 abc"}) {
+      sdlfe::note_next(good.next);
+      EXPECT(!sdlfe::next_withdrawn(good));
+      int asks = 0;
+      EXPECT(!sdlfe::stage_update(wd.string(), good, [&] { return ++asks == 1 ? sdlfe::note_next(now), true : true; }, &words) && nothing() && !fs::exists(failed));
+      std::printf("  %s\n", words.c_str());
+      EXPECT(words.find("taken back") != std::string::npos && sdlfe::next_withdrawn(good));
+    }
+    const sdlfe::Downloaded d = sdlfe::download_update(good, (tmp / "MW3-Rebuild-update").string(), nullptr);  // UPDATE pressed on it
+    EXPECT(!d.ok && !d.cancelled && d.words.find("taken back") != std::string::npos && nothing());
+    u::Release latest = good;
+    latest.next.clear();
+    EXPECT(!sdlfe::next_withdrawn(latest));  // never another release
+    sdlfe::note_next(good.next);
+  }
+  for (const std::string& now : {std::string(), other}) {  // staged, then gone from the catalog or another file: thrown away at the start
+    cache(sum);
+    EXPECT(sdlfe::stage_update(wd.string(), good, go, &words) && fs::exists(staged));
+    cache(now);
+    EXPECT(!apply() && nothing() && !fs::exists(failed));
+  }
+  for (const bool cached : {true, false}) {  // still in it, or no catalog to read: put in place
+    put(program, "#!/bin/sh\necho old\n", true);
+    fs::remove_all(target.string() + ".old", ec);
+    cache(sum);
+    if (!cached) fs::remove(wd / "catalog" / "games.json", ec);
+    EXPECT(sdlfe::stage_update(wd.string(), good, go, &words) && apply() && text(program) == program_text);
+  }
+  for (const auto& [k, v] : env) unsetenv(k.c_str());
+  if (tmp_was) setenv("TMPDIR", tmp_keep.c_str(), 1);
+  fs::remove_all(tmp, ec);
+  if (!check::failures) fs::remove_all(root, ec);
+}
+
+// BT-206, the launcher itself: a system too old for the next one is told once, and again when CHECK FOR UPDATES asks,
+// with latest offered; the next one taken out of the catalog while its download comes (a FIFO: a slow server) stops it,
+// and latest is offered in its place.
+TEST(sdl_program_launcher_next_too_old_and_taken_back) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_next";
+  fs::remove_all(dir, ec);
+  for (const char* d : {"/api", "/games", "/tmp", "/rel/mw3-re/v99.0.0"}) fs::create_directories(dir + d, ec);
+#if defined(__APPLE__)
+  const std::string old_name = "BattleTech-Launcher-v98.0.0-mac.dmg", new_name = "BattleTech-Launcher-v99.0.0-mac-arm64.dmg";
+  const fs::path target = dir + "/BattleTech.app";
+  fs::create_directories(target / "Contents" / "MacOS", ec);
+  std::ofstream(target / "Contents" / "MacOS" / "mw3launcher") << "#!/bin/sh\n";
+#else
+  const std::string old_name = "BattleTech-Launcher-v98.0.0-x86_64.AppImage", new_name = "BattleTech-Launcher-v99.0.0-linux.AppImage";
+  const fs::path target = dir + "/BattleTech.AppImage";
+  std::ofstream(target) << "#!/bin/sh\n";
+#endif
+  const std::string fifo = dir + "/rel/mw3-re/v99.0.0/" + new_name;
+  EXPECT(mkfifo(fifo.c_str(), 0600) == 0);
+  const auto catalog = [&](int revision, bool next, const std::string& latest = "v98.0.0") {
+    const auto file = [](const std::string& n) { return "\"files\": [{\"name\": \"" + n + "\", \"size\": 50000000, \"sha256\": \"" + std::string(64, 'f') + "\"}]"; };
+    std::ofstream(dir + "/catalog.json")
+        << "{\"catalog\": 1, \"revision\": " << revision << ", \"homes\": [{\"key\": \"here\", \"releases\": \"file://" << dir << "/api/{repo}.json\", \"order\": 1, "
+           "\"downloads\": \"file://" << dir << "/rel/{repo}/{tag}/{name}\"}], \"launcher\": {\"latest\": {\"tag\": \"" << latest << "\", " << file(old_name) << "}"
+        << (next ? ", \"next\": {\"tag\": \"v99.0.0\", \"needs\": {\"mac\": \"13.0\", \"linux\": \"2.35\"}, " + file(new_name) + "}" : std::string())
+        << "}, \"families\": [], \"games\": []}";
+  };
+  const auto run = [&](const std::string& name, const std::vector<std::pair<std::string, std::string>>& more) {
+    std::vector<std::pair<std::string, std::string>> env{
+        {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_URL", "file://" + dir + "/catalog.json"},
+        {"MW3_UPDATE_API", "file://" + dir + "/api/launcher.json"}, {"MW3_LAUNCHER_FRAMES", "60"}, {"MW3_LAUNCHER_FRAMES_HOLD", "checks"}, {"MW3_NO_IMPORT", "1"}, {"MW3_VULKAN_CHECK", "ok"},
+        {"TMPDIR", dir + "/tmp"}, {"MW3_MAC_CPU", "arm64"}, {"MW3_UPDATE_TARGET", target.string()}, {"MW3_STAGE_AS_VERSION", "97.0.0"}, {"MW3_UPDATE_NO_RESTART", "1"},
+        {"MW3_PM_BIN", ""}, {"MW3_MW1_BIN", ""}, {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""}};
+    env.insert(env.end(), more.begin(), more.end());
+    const char* tmp_was = std::getenv("TMPDIR");
+    const std::string tmp_keep = tmp_was ? tmp_was : "";
+    for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
+    const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--window", "640x480", "--nosound", "--hidden"}, dir + "/" + name + ".log");
+    for (const auto& [k, v] : env) unsetenv(k.c_str());
+    if (tmp_was) setenv("TMPDIR", tmp_keep.c_str(), 1);
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    std::ifstream f(dir + "/" + name + ".log");
+    const std::string log((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    std::printf("%s:\n", name.c_str());
+    for (const char* what : {"launcher: update", "UPDATE AVAILABLE", "catalog: revision", "focus "})
+      for (size_t a = 0; (a = log.find(what, a)) != std::string::npos; ++a) std::printf("    %s\n", log.substr(a, log.find('\n', a) - a).c_str());
+    return log;
+  };
+  catalog(1000, true);
+  const char* const kTooOld = "Version 99.0.0 of the BattleTech launcher needs ";
+  const std::string first = run("too_old", {{"MW3_SYSTEM_VERSION", "1.0"}}), second = run("too_old_again", {{"MW3_SYSTEM_VERSION", "1.0"}}),
+                    unread = run("not_read", {{"MW3_SYSTEM_VERSION", "Ventura"}});
+  EXPECT(has(first, kTooOld) && !has(second, kTooOld) && !has(unread, kTooOld));
+  for (const std::string* log : {&first, &second, &unread})
+    EXPECT(has(*log, "UPDATE AVAILABLE 98.0.0") && !has(*log, "UPDATE AVAILABLE 99") && has(*log, "the next one not offered: v99.0.0 needs"));
+  catalog(1001, true, "v0.0.1");  // nothing else is newer: the button asks
+  std::ofstream(dir + "/api/launcher.json") << "[{\"tag_name\": \"v0.0.1\", \"assets\": [{\"name\": \"" << std::regex_replace(old_name, std::regex("98.0.0"), "0.0.1")
+                                            << "\", \"size\": 1, \"browser_download_url\": \"file:///x\"}]}]";
+  const std::string asked = run("too_old_asked", {{"MW3_SYSTEM_VERSION", "1.0"}, {"MW3_LAUNCHER_NAV", "next,prev,prev,press"}, {"MW3_LAUNCHER_FRAMES", "300"}});
+  EXPECT(has(asked, (std::string("launcher: updates: Everything is up to date. ") + kTooOld).c_str()));
+  catalog(1002, true);
+  run("cached", {{"MW3_SYSTEM_VERSION", "1.0"}});
+
+  std::atomic<bool> stop{false};
+  std::atomic<long long> sent{0};
+  const auto pipe_was = std::signal(SIGPIPE, SIG_IGN);
+  std::thread feed([&] {  // 50 MB at 1 MB a second
+    int fd = -1;
+    while (!stop && (fd = ::open(fifo.c_str(), O_WRONLY | O_NONBLOCK)) < 0) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    if (fd < 0) return;
+    ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) & ~O_NONBLOCK);
+    const std::string some(50000, 'x');
+    while (!stop && sent < 50000000 && ::write(fd, some.data(), some.size()) > 0) sent += 50000, std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    ::close(fd);
+  });
+  catalog(1003, false);
+  const std::string back = run("taken_back", {{"MW3_SYSTEM_VERSION", "20.0"}, {"MW3_UPDATE_STAGE", "1"}, {"MW3_CATALOG_START", "late"},
+                                              {"MW3_CATALOG_FETCH_DELAY_MS", "2500"}, {"MW3_LAUNCHER_FRAMES", "600"}});
+  stop = true;
+  feed.join();
+  std::signal(SIGPIPE, pipe_was);
+  std::printf("  %lld bytes had come\n", sent.load());
+  EXPECT(has(back, "UPDATE AVAILABLE 99.0.0") && has(back, "update: v99.0.0 was taken back") && has(back, "not staged: This version was taken back") && has(back, "UPDATE AVAILABLE 98.0.0"));
+  EXPECT(sent > 0 && sent < 25000000 && !fs::exists(target.string() + ".staged") && fs::is_empty(dir + "/tmp/MW3-Rebuild-update", ec));
+  if (!check::failures) fs::remove_all(dir, ec);
 }
 
 // BT-199: started with stdout and stderr on a pipe whose reader has gone (as 2.5.4's and 2.6.0's restart leaves them),
