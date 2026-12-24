@@ -2620,6 +2620,9 @@ the start or play is counted, never as a first (BT-176).
   `games_catalog_report_address_merges`. `tools/package/check_old_launchers_take.py`
   runs each released Mac launcher from 2.3.0 on a signed catalog with and
   without `report` and checks it takes both alike.
+- The code of both (Counts and this) is the kit's `launcher/src/core/counts.h`,
+  which knows no window, catalog or clock of its own; its tests are the kit's
+  `rekit_launcher_core_tests` (BT-210).
 
 ## The launcher's Setup (2026-11-28)
 
