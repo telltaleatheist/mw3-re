@@ -16,7 +16,7 @@ const std::vector<KnownGame>& known_games() {
   return g;
 }
 
-// MechWarrior 3's alone Setup, then the one it shared with the launcher until 2026-11-28.
+// MechWarrior 3's own Setup (the newest first), then the one it shared with the launcher until 2026-11-28.
 const std::vector<GamePlace>& game_places() {
   static const std::vector<GamePlace> p = {
       {"mw3", {"{8C7000EA-0732-4C93-ACD2-A39F84FC8CCD}_is1", "{920C98A6-550D-41A3-839E-540B93B8F40D}_is1"},

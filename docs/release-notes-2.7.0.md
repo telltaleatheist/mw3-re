@@ -15,3 +15,6 @@
   updating itself, you could be left with a launcher that was missing files and thought it was up to date. Now the
   old launcher stays until everything else is in place, and it simply updates again. The next update also clears away
   what the stopped one left in the launcher's folder.
+- **UPDATE works on a game you installed with its own Windows installer.** The launcher refused to touch those copies.
+  Now it runs the game's new installer for you, in the same folder, and your files stay. If the game was installed for
+  everyone on the computer, Windows asks for permission first, so I left those out of UPDATE ALL.

@@ -1155,9 +1155,64 @@ there after 10 minutes says "The update did not finish." (the path is in the
 log). A game whose line has no `helper` gets its `--status` asked every 2 s
 instead. The update is the game's to count (at its next start); the launcher
 counts nothing. Afterwards the copy is read again (`resolve_game`). A linked
-copy whose status does not say `update` is updated as before. Tests:
+copy whose status does not say `update` is updated as before, or by its own
+Setup (next). Tests:
 `sdl_games_asks_a_linked_copy_to_update_itself`,
 `sdl_program_launcher_asks_a_linked_copy_to_update_itself`.
+
+**A copy its game's own Setup installed (2.7.0, BT-223).** FIX (bug): the family
+folder is where the Setups and the launcher both put a game, so the new version
+goes into the very folder a Setup's copy is in, and until 2.6.2 UPDATE refused
+it ("holds assets, which is not the launcher's"). Every game but MechCommander
+Gold had it: none of their programs up to December 2026 says `update`. Now, on Windows,
+the launcher runs the game's own new Setup over it (`game_setup.h`):
+
+- **When** (`by_setup`): the copy PLAY starts is the linked one, it doesn't say
+  it updates itself, it is in the folder the new version would go into, and
+  Windows lists that folder as an install of the game's own newest Setup: its
+  AppId (`game_places`, the newest first), in either hive, its
+  `InstallLocation` the same real folder. A copy linked somewhere else is
+  updated as before, into the launcher's folder. The Setup is the release's
+  `files.windows_setup` from the games list; without one there, or in a portable
+  launcher (which reads no registry), the copy counts as put there by hand.
+- **How:** downloaded and checked as every download is, then run with `/SILENT
+  /SUPPRESSMSGBOXES /NORESTART /NOCLOSEAPPLICATIONS`, `/CURRENTUSER` or
+  `/ALLUSERS` as it was installed, and `/DIR=` that folder, so it can't land
+  elsewhere. The screen says "<Game>'s own Setup is updating it", and for an
+  all-users copy that Windows asks for permission. Never under a running game.
+- **Once started it is never ended.** CANCEL only stops the wait, and quitting
+  says it finishes by itself. While it is at work a second UPDATE says so.
+- **Done** only when the copy then says the new version. Else: "<Game> was not
+  updated", whether its Setup ended before it began (Windows' question answered
+  No) or didn't finish, and the version the copy has. The log has its exit code.
+  The launcher counts the update.
+- **An all-users copy** is left out of UPDATE ALL, its row saying "for all users:
+  use its UPDATE" and the box why: Windows' question should follow the player's
+  own press.
+  No Setup's copy is updated in the background.
+- **A copy put there by hand** (unpacked, dragged) is still never written over.
+  UPDATE says so before any download, and what to do instead.
+- **Not yet Inception Rebuild and Revenge Rebuild.** Their Setups up to 1.4.0 and
+  1.3.0 empty the game's `data` folder, a file the player put there with it, so
+  the games list doesn't name them and UPDATE refuses such a copy as one put
+  there by hand. Each game's line goes into the list (`catalog/games.json`, and
+  the built-in one with it) once its next release, whose Setup leaves that
+  folder's other files alone (BT-217), is out:
+
+  ```
+  "files": {"windows": "CHI-Rebuild-{tag}-win64.zip", "windows_setup": "Inception-Setup-v{version}.exe", "mac": "CHI-Rebuild-{tag}-mac.dmg", "linux": "CHI-Rebuild-{tag}-x86_64.AppImage"},
+  "files": {"windows": "CHR-Rebuild-{tag}-win64.zip", "windows_setup": "Revenge-Setup-v{version}.exe", "mac": "CHR-Rebuild-{tag}-mac.dmg", "linux": "CHR-Rebuild-{tag}-x86_64.AppImage"},
+  ```
+
+  MechWarrior 1 Rebuild's Setup up to 1.4.0 empties it too, and the list has
+  named it for longer: its fixed release has to be out before launcher 2.7.0.
+
+`MW3_GAME_APP_IDS` ("pm=<AppId>;mw3=<AppId>") names stand-in AppIds for a check on
+Windows with twin Setups. FIX (bug), found with it: the search for copies
+installed without the launcher looked for MechWarrior 3's older AppId alone, so
+its Setups since 1.8.3 were found only in the family folder or by their own
+record; each of a game's AppIds is looked for now. Test:
+`sdl_games_runs_a_games_own_setup_over_its_copy`.
 
 ## A game's page (2026-11-24)
 
@@ -2195,7 +2250,8 @@ program files are replaced.
    **Update all (2026-11-30; replaces the box that offered UPDATE LAUNCHER / UPDATE ALL / NOT NOW):** UPDATE ALL (N)
    opens a box over the games, "UPDATE ALL?": a ticked row per update, "<name> <from> → <to>", the games in the list's
    order and the launcher last ("last: it restarts"). A running game's row is grayed and unticked ("running: close it
-   to update"). "Untick any you want to leave for now."; UPDATE ALL (off with none ticked) and CANCEL (Escape). The
+   to update"), and so is a game's whose own Setup installed it for all users ("for all users: use its UPDATE", BT-223).
+   "Untick any you want to leave for now."; UPDATE ALL (off with none ticked) and CANCEL (Escape). The
    keys and the pad move through the rows and the buttons; a press ticks or unticks. The buttons beneath are off
    while the box is up. Each card keeps its split PLAY | UPDATE.
    Pressed, the box becomes UPDATING: one bar for them all (one `job::Job`, "Updates"; the launcher alone keeps its

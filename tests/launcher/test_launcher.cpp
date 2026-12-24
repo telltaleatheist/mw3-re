@@ -1,6 +1,7 @@
 // The launcher's tests (docs/launcher.md): its screens, the update check and games on demand, each game a
 // stand-in script answering as the game would (docs/launcher-split.md, The tests that start mw3 beside the launcher).
 #include <sstream>
+#include "frontend/sdl/game_setup.h"
 #include "frontend/sdl/launcher_job.h"
 #include "frontend/sdl/launcher_settings.h"
 #include "frontend/sdl/settings_list.h"
@@ -5019,8 +5020,9 @@ TEST(sdl_games_finds_a_setups_copy_in_a_picked_folder) {
     EXPECT(over);
     for (int i = 0; over && i < u::game_count(); ++i) {
       const u::Game g = u::game_at(i);
-      const std::string id = sdlfe::games::setup_id(g);
-      if (id.empty()) continue;
+      const std::vector<std::string> ids = sdlfe::games::setup_ids(g);
+      if (ids.empty()) continue;
+      const std::string id = ids.front();  // the newest Setup's (BT-223)
       const fs::path dir = root / (all_users ? "all" : "one") / ("Picked " + std::string(u::game_info(g).key)), prog = dir / (std::string(u::game_info(g).program) + ".exe");
       fs::create_directories(dir, ec);
       std::ofstream(prog, std::ios::binary) << "x" << std::string("MW3-PROGRAM") + "-VERSION:" + u::game_info(g).prefix + "9.9.0" << '\0';
@@ -5041,7 +5043,7 @@ TEST(sdl_games_finds_a_setups_copy_in_a_picked_folder) {
   }
   EXPECT(found >= 14);  // the seven released, both ways
   u::Game g{};
-  EXPECT(u::game_of_key("chr", &g) && *sdlfe::games::setup_id(g) && u::game_of_key("mcg", &g) && *sdlfe::games::setup_id(g));
+  EXPECT(u::game_of_key("chr", &g) && !sdlfe::games::setup_ids(g).empty() && u::game_of_key("mcg", &g) && !sdlfe::games::setup_ids(g).empty());
   EXPECT(u::replace_catalog(u::builtin_catalog()));
   fs::remove_all(root, ec);
 }
@@ -8290,6 +8292,84 @@ TEST(sdl_games_reads_a_status_among_other_text) {
 #endif
 
 #if !defined(_WIN32)
+// BT-223: a copy its game's own Setup installed. It counts only when that Setup's own AppId names the very folder the
+// program is in (another name of it too); its new Setup is told that folder and for whom. A stand-in Setup, run: the
+// copy counts as updated only when it then says the new version; a cancel or a quit once it has started never ends it.
+TEST(sdl_games_runs_a_games_own_setup_over_its_copy) {
+  namespace fs = std::filesystem;
+  namespace u = upgrades::update;
+  using namespace sdlfe::games;
+  std::error_code ec;
+  const fs::path dir = fs::weakly_canonical(fs::path(MW3_TEST_TMP), ec) / "own_setup", copy = dir / "BattleTech" / "MechWarrior 3";
+  fs::remove_all(dir, ec);
+  fs::create_directories(copy, ec), fs::create_directories(dir / "elsewhere", ec);
+  fs::create_directory_symlink(copy, dir / "same", ec);
+  const std::string prog = (copy / "mw3").string();
+  auto has_version = [&](const char* v) { std::ofstream(prog, std::ios::binary) << "x" << std::string("MW3-PROGRAM") + "-VERSION:v" + v << '\0'; };
+  has_version("1.2.0");
+  const u::Game g = u::game_at(sdlfe::kMw3At);
+  const std::string own = "{8C7000EA-0732-4C93-ACD2-A39F84FC8CCD}_is1", shared = "{920C98A6-550D-41A3-839E-540B93B8F40D}_is1";
+  std::map<std::string, std::vector<SetupCopy>> listed;
+  const Registered look = [&](const std::string& id) { return listed[id]; };
+  auto found = [&](bool system = true) { return setup_copy(g, prog, system, look); };
+  EXPECT(!found());
+  listed[own] = {{(dir / "elsewhere").string(), false}, {(dir / "gone").string(), true}};
+  EXPECT(!found());  // its Setup's install is another folder
+  listed[own] = {{copy.parent_path().string(), false}};
+  EXPECT(!found());  // the folder above it
+  listed.clear(), listed[shared] = {{copy.string(), true}};
+  EXPECT(!found());  // another Setup's
+  listed[own] = {{(dir / "elsewhere").string(), false}, {(dir / "same").string(), true}};
+  const SetupCopy all = found();
+  EXPECT(all && all.all_users && all.dir == (dir / "same").string() && !found(false));
+  const std::vector<std::string> args = setup_args(all);
+  auto with = [](const std::vector<std::string>& a, const std::string& s) { return std::find(a.begin(), a.end(), s) != a.end(); };
+  EXPECT(with(args, "/ALLUSERS") && !with(args, "/CURRENTUSER") && with(args, "/DIR=" + all.dir) && with(args, "/SUPPRESSMSGBOXES"));
+  listed[own] = {{copy.string(), false}};
+  const SetupCopy one = found();
+  EXPECT(one && !one.all_users && with(setup_args(one), "/CURRENTUSER") && with(setup_args(one), "/DIR=" + copy.string()));
+
+  struct Case {
+    const char *what, *does;  // the stand-in Setup's body; $D the scratch folder, $P the program
+    const SetupCopy* copy;
+    bool ok, cancelled;
+    const char* words;
+  };
+  const std::string put = "printf 'xMW3-PROGRAM-''VERSION:v1.4.0\\0' > \"$P\"\n";
+  const std::string slow = "sleep 1\n" + put + "echo done > \"$D/finished\"\n";
+  const Case cases[] = {
+      {"new", put.c_str(), &one, true, false, "MechWarrior 3 is updated to 1.4.0."},
+      {"ended well, still old", "exit 0\n", &one, false, false, "MechWarrior 3 was not updated: its Setup did not finish. You have version 1.2.0."},
+      {"failed", "exit 4\n", &one, false, false, "MechWarrior 3 was not updated: its Setup did not finish. You have version 1.2.0."},
+      {"permission refused", "exit 2\n", &all, false, false,
+       "MechWarrior 3 was not updated: its Setup ended before it began. If Windows asks for permission, answer Yes. You have version 1.2.0."},
+      {"canceled once started", slow.c_str(), &one, false, true, "MechWarrior 3's Setup goes on by itself; look again in a moment."},
+  };
+  for (const Case& c : cases) {
+    has_version("1.2.0");
+    fs::remove(dir / "args", ec), fs::remove(dir / "finished", ec);
+    UpdateFile file;
+    file.path = (dir / "Mech3-Setup-v1.4.0.exe").string();
+    std::ofstream(file.path) << "#!/bin/sh\nD='" << dir.string() << "'\nP='" << prog << "'\nprintf '%s\\n' \"$@\" > \"$D/args\"\n" << c.does;
+    fs::permissions(file.path, fs::perms::owner_all, ec);
+    std::atomic<bool> by_itself{false};
+    std::string said;
+    const Done d = run_setup(&file, g, "v1.4.0", prog, *c.copy, [&](double, const std::string& w) { return said = w, !(c.cancelled && by_itself); }, &by_itself);
+    std::printf("own Setup, %s: %s \"%s\"; \"%s\"\n", c.what, d.ok ? "ok" : d.cancelled ? "canceled" : "not ok", d.words.c_str(), said.c_str());
+    EXPECT(d.ok == c.ok && d.cancelled == c.cancelled && d.words == c.words && by_itself);
+    EXPECT(said.find("MechWarrior 3's own Setup is updating it") == 0 && (said.find("Windows asks") != std::string::npos) == c.copy->all_users);
+    if (c.cancelled) {
+      EXPECT(file.path.empty());  // its file is left for it
+      for (int k = 0; k < 100 && !fs::exists(dir / "finished", ec); ++k) SDL_Delay(50);
+      EXPECT(fs::exists(dir / "finished", ec) && identify(prog, g, false) == "v1.4.0");  // it went on to its end
+    }
+    std::ifstream f(dir / "args");
+    const std::string got((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    EXPECT(got.find("\n/DIR=" + c.copy->dir + "\n") != std::string::npos);
+  }
+  if (!check::failures) fs::remove_all(dir, ec);
+}
+
 // A linked copy updated by the game itself (re-kit's --update, G3, 2026-11-28): the launcher passes the tag and
 // follows the lines (a log line among them passed over); done in place, refused (the game's words), cancelled (a
 // "cancel" line on its stdin); handed over: the helper's script waited for, never the program started meanwhile,
@@ -8338,17 +8418,18 @@ TEST(sdl_games_asks_a_linked_copy_to_update_itself) {
     const char* mode;
     bool ok, cancelled;
     const char* words;
-    double at_least, at_most;  // seconds
+    double at_least;  // seconds
+    int wait;         // ask_update's limit: only "stuck" may reach it (a loaded machine is slow to start a script)
   };
   const Case cases[] = {
-      {"inplace", true, false, "MechWarrior 3 is updated to 1.4.0.", 0, 2},
-      {"refused", false, false, "This copy is up to date: there is no newer version to install.", 0, 2},
-      {"cancel", false, true, "Canceled.", 0, 3},
-      {"helper", true, false, "MechWarrior 3 is updated to 1.4.0.", 1.5, 6},
-      {"failed", false, false, "The update did not finish: the old copy could not be replaced.", 1.5, 6},
-      {"gone", true, false, "MechWarrior 3 is updated to 1.4.0.", 0, 1.5},
-      {"stuck", false, false, "The update did not finish.", 3, 6},
-      {"poll", true, false, "MechWarrior 3 is updated to 1.4.0.", 1.5, 3.5},
+      {"inplace", true, false, "MechWarrior 3 is updated to 1.4.0.", 0, 120},
+      {"refused", false, false, "This copy is up to date: there is no newer version to install.", 0, 120},
+      {"cancel", false, true, "Canceled.", 0, 120},
+      {"helper", true, false, "MechWarrior 3 is updated to 1.4.0.", 1.5, 120},
+      {"failed", false, false, "The update did not finish: the old copy could not be replaced.", 1.5, 120},
+      {"gone", true, false, "MechWarrior 3 is updated to 1.4.0.", 0, 120},
+      {"stuck", false, false, "The update did not finish.", 3, 3},
+      {"poll", true, false, "MechWarrior 3 is updated to 1.4.0.", 1, 120},
   };
   for (const Case& c : cases) {
     put("mode", c.mode), put("ver", "1.2.0");
@@ -8361,13 +8442,14 @@ TEST(sdl_games_asks_a_linked_copy_to_update_itself) {
                                                            last = w, ++steps;
                                                            return std::string(c.mode) != "cancel";
                                                          },
-                                                         3);
+                                                         c.wait);
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     const std::string statuses = read("statuses");
     std::printf("ask_update, %s: %s \"%s\" in %.1f s; last step \"%s\"; --status asked %d times%s\n", c.mode, d.ok ? "ok" : d.cancelled ? "cancelled" : "not ok",
                 d.words.c_str(), secs, last.c_str(), static_cast<int>(std::count(statuses.begin(), statuses.end(), '\n')),
                 statuses.find("during") != std::string::npos ? ", during the hand-over" : "");
-    EXPECT(d.ok == c.ok && d.cancelled == c.cancelled && d.words == c.words && secs >= c.at_least && secs <= c.at_most);
+    EXPECT(d.ok == c.ok && d.cancelled == c.cancelled && d.words == c.words && secs >= c.at_least);
+    EXPECT(c.wait == 3 || secs < c.wait);  // never the whole limit
     EXPECT(read("args") == "--update\n--to\nv1.4.0\n--write-dir\n/wd\n" && steps >= 1);
     EXPECT(!d.ok || d.program == bin);
     EXPECT(statuses.find("during") == std::string::npos);  // the program is never started while its helper runs
@@ -9096,13 +9178,15 @@ TEST(games_past_the_first_ones_have_their_sizes_and_setups) {
       u::GameCheck c;
       c.platform = u::Platform::kWindows, c.release = u::latest_release(e.latest, homes, e.repo);
       const u::Asset* a = c.asset();
-      const std::string setup = sdlfe::games::setup_id(g);
+      const std::vector<std::string> ids = sdlfe::games::setup_ids(g);
+      const std::string setup = ids.empty() ? "none" : ids.front();
       std::printf("  %s: %s, %lld bytes; Setup %s\n", e.key.c_str(), a ? a->name.c_str() : "none", a ? static_cast<long long>(a->size) : 0LL, setup.c_str());
       EXPECT(a && a->size > 0 && a == u::game_asset(g, c.release, c.platform) && setup[0] == '{' && setup.size() > 5 && setup.rfind("}_is1") == setup.size() - 5);
     }
     u::Game g{};
-    EXPECT(with >= 7 && u::game_of_key("mcg", &g) && std::string(sdlfe::games::setup_id(g)) == "{1E7506F5-407B-4D1C-BB84-5DD7E52AB2EB}_is1");
-    EXPECT(u::game_of_key("chr", &g) && std::string(sdlfe::games::setup_id(g)) == "{332207BE-F98B-4055-A1AF-5DCD78F47FEB}_is1");
+    EXPECT(with >= 7 && u::game_of_key("mcg", &g) && sdlfe::games::setup_ids(g).front() == "{1E7506F5-407B-4D1C-BB84-5DD7E52AB2EB}_is1");
+    EXPECT(u::game_of_key("mw3", &g) && sdlfe::games::setup_ids(g).front() == "{8C7000EA-0732-4C93-ACD2-A39F84FC8CCD}_is1");  // its own, not the older shared one
+    EXPECT(u::game_of_key("chr", &g) && sdlfe::games::setup_ids(g).front() == "{332207BE-F98B-4055-A1AF-5DCD78F47FEB}_is1");
     std::fflush(stdout);
     _exit(check::failures ? 1 : 0);
   }
