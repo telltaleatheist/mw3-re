@@ -1,4 +1,4 @@
-# Launcher 2.6.2
+# Launcher 2.7.0
 
 ## New
 
