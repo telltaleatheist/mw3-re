@@ -1603,6 +1603,8 @@ TEST(sdl_program_launcher_splits_play_with_its_update) {
     fs::create_directories(d + "/api");
     fs::create_directories(d + "/wd/music");  // music there: no notes screen before the cards
     std::ofstream(d + "/wd/music/track02.wav") << "x";
+    fs::create_directories(d + "/pmwd/install");  // Pirate's Moon's own game files (BT-209): without them its button is not PLAY
+    std::ofstream(d + "/pmwd/install/Mech3.exe") << "x";
 #if defined(__APPLE__)
     const std::string tail = "-mac.dmg";
 #else
@@ -1616,7 +1618,7 @@ TEST(sdl_program_launcher_splits_play_with_its_update) {
   };
   const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_split";
   const LauncherRun r = run_launcher_with("launcher_split", "exit 0", nullptr,
-                                          {{"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"},
+                                          {{"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_PM_WRITE_DIR", dir + "/pmwd"},
                                            {"MW3_LAUNCHER_FRAMES", "240"}},
                                           lay, false);
   const size_t at = r.log.rfind("screen main: ");
