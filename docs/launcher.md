@@ -2564,6 +2564,12 @@ Checks: `sdl_update_keeps_a_stopped_download`, `sdl_update_looks_at_the_free_spa
 the launcher itself was run by hand (a portable copy killed as it downloads, with its curl left running and with it gone;
 no room), and `setup_cases.ps1` case 22 covers the kept Setup.
 
+**Its setup and its update (BT-214).** A game's program is never asked for its files while an update of it is being put in
+place: LOOK, INSTALL, ADD and the movies wait for the update on their own thread, then run; opening the find screen, its
+search and the list of copies are refused ("Wait until the work under way has ended."). The other way round, an update
+goes in only once no program of that game's is being asked. Checked by the kit's
+`launcher_core_finder_waits_for_an_update_being_put_in`.
+
 ## The next launcher (BT-206)
 
 The launcher whose pages Chromium draws has files released launchers must never take: other names, two for the Mac,
