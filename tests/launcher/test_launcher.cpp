@@ -8344,6 +8344,30 @@ TEST(sdl_games_move_leaves_no_bare_games_folder) {
 }
 #endif
 
+// A game's setup asked and then given up (BT-214): told to stop, and ended when it takes no notice within the time it has.
+// One that heeds it ends at once, with its own words.
+TEST(sdl_games_a_setup_given_up_is_ended) {
+  namespace fs = std::filesystem;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/setup_given_up", bin = dir + "/game";
+  std::error_code ec;
+  fs::remove_all(dir, ec), fs::create_directories(dir, ec);
+  for (const bool heeds : {false, true}) {
+    fs::remove(dir + "/pid", ec);
+    std::ofstream(bin) << "#!/bin/sh\necho $$ > '" << dir << "/pid.new'; mv '" << dir << "/pid.new' '" << dir << "/pid'\n"
+                       << (heeds ? "read -r l; echo '{\"done\": true, \"ok\": false, \"cancelled\": true, \"summary\": \"Told '$l'.\"}'\n" : "exec sleep 60\n");
+    fs::permissions(bin, fs::perms::owner_all);
+    rekit::SetupMessage said;
+    const auto t = std::chrono::steady_clock::now();
+    const bool answered = sdlfe::games::kit_setup(bin, {"--describe"}, 30, [&](const rekit::SetupMessage&) { return !fs::exists(dir + "/pid"); }, &said, nullptr, 1);
+    const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count();
+    const pid_t pid = static_cast<pid_t>(std::atoi(text_of(dir + "/pid").c_str()));
+    EXPECT(answered == heeds && said.cancelled && said.summary == (heeds ? "Told cancel." : "Stopped."));
+    EXPECT(heeds ? secs < 1 : secs >= 1 && secs < 10);
+    EXPECT(pid > 0 && kill(pid, 0) != 0);
+  }
+  fs::remove_all(dir, ec);
+}
+
 #if !defined(_WIN32)
 // A game's --status read whatever else it prints (2.1.1, mech1-remake-re #2): its errors share the stream, so a line
 // holding a '{' before the status (here {"x": "y"}, on stdout and on stderr) or text with a '}' after it must not

@@ -1039,7 +1039,7 @@ same files, crc32 against zutl_zar's, any_case against zutl's on one tree, path_
 "The user should be able to pick what's used. Some copies have music and some
 don't ... Show if anything is missing." GAME FILES, then FIND THE GAME, with a
 copy in use (or Shift held at a game's start) lists every copy of the game the
-launcher finds (`find_copies`): the game's own folder's `install`, mw3.cfg's
+launcher finds (the game's `--setup --copies`): the game's own folder's `install`, mw3.cfg's
 (`install=`, `pm_install=`), the user folder's `install`, the installer's
 places and a drop-in, each once, the one in use first. A row a copy: its
 folder; under it IN USE, the game and its data's version, and what the game
@@ -2174,9 +2174,9 @@ the picker; any pick goes to the game as it is (it knows what a pick holds);
 the find's plate, INSTALL and CHANGE FOLDER as MW3's, the default being the
 folder its DOWNLOAD picked, else the game's own. Installed, its status is read
 again and the game starts. GAME FILES after its PLAY, and its page's GAME
-FILES CHANGE, open the same screens without starting it (`open_kit_files`,
-`kit_look`, `kit_looked`, `kit_install`, `kit_ready`; `kit_files_` says whose
-the screens are). A game without it is started plain, its own setup opening as
+FILES CHANGE, open the same screens without starting it (`open_kit_files`;
+the search is the kit's `core/finder.h`, whose `game()` says whose the screens
+are). A game without it is started plain, its own setup opening as
 before. The recipe stays the game's. `--launcher-screen chifiles` draws it.
 Check: `sdl_program_launcher_sets_a_kit_game_up` (a stand-in).
 
