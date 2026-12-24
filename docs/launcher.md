@@ -3331,6 +3331,11 @@ went with the folder at every update and uninstall. The rules now
   with no list stays (set up before 2026-11-29). One a stop left half gone
   (`.install.removing`) is finished at the next start. The rules are now the
   kit's (`rekit/player_files.h`), used by a game's own update and setup too.
+  An `install` whose first list CHECK MY FILES made is taken as one with no
+  list: that list may name a mod (the kit's DESIGN.md, A list made later).
+- *The launcher's own update on the Mac* (BT-193): what the player put in the
+  old app goes to `kept files` in the launcher's settings folder, for a
+  clicked update and one put in place at a start.
 - *A background update:* UNINSTALL, and INSTALL FROM A FILE, stop it and wait
   for it to end before they touch the folder (`stop_bg_game`); one the game
   is already putting in itself is waited for, as it goes on without the

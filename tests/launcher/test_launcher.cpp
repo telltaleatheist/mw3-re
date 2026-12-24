@@ -59,6 +59,7 @@ int unsetenv(const char* name) { return _putenv_s(name, ""); }
 #include "rekit/game_folder.h"
 #include "rekit/hash.h"
 #include "rekit/manifest.h"
+#include "rekit/player_files.h"
 #include "rekit/portable.h"
 #include "test_keys.h"
 #if MW3_HAVE_LIBARCHIVE
@@ -5162,7 +5163,9 @@ TEST(sdl_update_installs_the_mac_app) {
   EXPECT(!in.ok && in.words.find("cannot replace itself") != std::string::npos && text(root / "Elsewhere" / "Other.app" / "Contents" / "MacOS" / "other") == "theirs");
   // Ours: swapped, detached, the DMG gone, the settings untouched.
   setenv("MW3_UPDATE_TARGET", old_app.c_str(), 1);
-  in = sdlfe::install_update(dmg, true);
+  put(old_app / "Contents" / "Resources" / "my notes.txt", "mine");  // the player's, in the app: kept (BT-193)
+  in = sdlfe::install_update(dmg, true, (root / "wd").string());
+  EXPECT(text(root / "wd" / "kept files" / "MW3 Rebuild app" / "Contents" / "Resources" / "my notes.txt") == "mine" && !fs::exists(old_app / "Contents" / "Resources"));
   std::printf("  mac install: %s (restart %s)\n", in.words.c_str(), in.restart.c_str());
   EXPECT(in.ok && text(old_app / "Contents" / "MacOS" / "mw3launcher") == "#!/bin/sh\necho new\n" && fs::exists(old_app / "Contents" / "Info.plist"));
   EXPECT(in.restart == (old_app / "Contents" / "MacOS" / "mw3launcher").string() && !fs::exists(dmg) &&
@@ -5327,6 +5330,9 @@ TEST(sdl_update_stages_and_puts_in_place_at_start) {
     std::printf("  staged: %s\n", words.c_str());
     EXPECT(text(program) == "#!/bin/sh\necho old\n");  // nothing replaced while it runs
 #if defined(__APPLE__)
+    put(target / "Contents" / "my notes.txt", "mine");  // the player's, in the app (BT-193)
+#endif
+#if defined(__APPLE__)
     // The app exactly as in its image: every file, its ad hoc seal checked strictly, Gatekeeper's verdict the same.
     EXPECT(std::system(("/usr/bin/diff -r '" + (root / "dmg-src" / "MW3 Rebuild.app").string() + "' '" + staged.string() + "' >/dev/null").c_str()) == 0);
     EXPECT(std::system(("/usr/bin/codesign --verify --deep --strict '" + staged.string() + "' 2>/dev/null").c_str()) == 0);
@@ -5343,6 +5349,9 @@ TEST(sdl_update_stages_and_puts_in_place_at_start) {
     EXPECT(fs::exists(wd / sdlfe::kUpdateNote));  // the new copy reports the update (counts), as after a clicked one
 #if defined(__APPLE__)
     EXPECT(std::system(("/usr/bin/codesign --verify --deep --strict '" + target.string() + "' 2>/dev/null").c_str()) == 0);
+    EXPECT(text(old / "Contents" / "my notes.txt") == "mine");
+    sdlfe::clear_update_leftovers(wd.string());  // the new copy's start
+    EXPECT(!fs::exists(old) && text(wd / "kept files" / "MW3 Rebuild app" / "Contents" / "my notes.txt") == "mine");
 #endif
   }
   {  // a stage changed after its sum: thrown away at the start, the copy untouched
@@ -5363,10 +5372,34 @@ TEST(sdl_update_stages_and_puts_in_place_at_start) {
   }
   {  // a stage no newer than this copy (it was updated by hand since): thrown away
     EXPECT(stage(&words) && fs::exists(note));
+#if defined(__APPLE__)
+    put(staged / "Contents" / "from the old.txt", "mine too");  // as after a stop with the two exchanged: the old app is there
+#endif
     setenv("MW3_STAGE_AS_VERSION", "98.1.0", 1);
     EXPECT(!apply() && !fs::exists(note) && !fs::exists(staged));
+#if defined(__APPLE__)
+    EXPECT(text(wd / "kept files" / "MW3 Rebuild app" / "Contents" / "from the old.txt") == "mine too");
+#endif
     setenv("MW3_STAGE_AS_VERSION", "97.0.0", 1);
   }
+#if defined(__APPLE__)
+  {  // the same, and the player's file can't be moved out: it stays, the next stage never goes over it, a later one goes on
+    EXPECT(stage(&words) && fs::exists(note));
+    put(staged / "Contents" / "held.txt", "mine as well");
+    rekit::disk_step = [](const char* what, const std::string&) { return std::string(what) != "move"; };
+    setenv("MW3_STAGE_AS_VERSION", "98.1.0", 1);
+    EXPECT(!apply() && !fs::exists(note) && text(staged / "Contents" / "held.txt") == "mine as well");
+    setenv("MW3_STAGE_AS_VERSION", "97.0.0", 1);
+    EXPECT(!stage(&words) && words.find("could not be moved out") != std::string::npos && !fs::exists(note));
+    EXPECT(text(staged / "Contents" / "held.txt") == "mine as well");
+    rekit::disk_step = nullptr;
+    fs::remove(wd / sdlfe::kStageFailed, ec);  // its days to wait
+    EXPECT(stage(&words) && fs::exists(note) && !fs::exists(staged / "Contents" / "held.txt"));
+    EXPECT(text(wd / "kept files" / "MW3 Rebuild app" / "Contents" / "held.txt") == "mine as well");
+    sdlfe::drop_stage(wd.string(), "the check is done");
+    EXPECT(!fs::exists(staged));
+  }
+#endif
   {  // a folder this user can't write: never staged (the UPDATE button stays)
     fs::permissions(target.parent_path(), fs::perms::owner_write, fs::perm_options::remove, ec);
     EXPECT(!stage(&words) && words.find("can't be written") != std::string::npos && !fs::exists(note));
