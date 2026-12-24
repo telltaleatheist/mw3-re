@@ -5,7 +5,7 @@
 #include "frontend/sdl/game_setup.h"
 #include "frontend/sdl/launcher_job.h"
 #include "frontend/sdl/launcher_settings.h"
-#include "frontend/sdl/settings_list.h"
+#include "frontend/sdl/settings_buttons.h"
 #include <SDL3/SDL.h>
 #include "frontend/sdl/sdl_quit.h"
 #if defined(__APPLE__)
