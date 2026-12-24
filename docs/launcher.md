@@ -17,7 +17,8 @@ keeps what makes it the BattleTech launcher, and builds it with the kit's
 - `assets/launcher/family.json`: the family's names and words (the
   program's file name, the launcher's name, its window title, its older
   name in the update words), its addresses (the owner, the counts' site,
-  the self-update repos and file stems), the Setup's AppId, the variables'
+  the self-update repos and file stems), its names on the player's disk
+  (below), the Setup's AppId, the variables'
   prefix (`MW3_`: the code reads `sdlfe::family::env("GAMES_DIR")`) and
   the catalog's sources and keys (Where the launcher looks, below).
 - `src/upgrades/update/games.json`: the built-in catalog.
@@ -26,6 +27,17 @@ keeps what makes it the BattleTech launcher, and builds it with the kit's
   ids and the `MW3_<KEY>_BIN` names of their programs beside the
   launcher) and where each game's copies installed without the launcher
   are found (its Setups' AppIds, its older folder, its Mac bundle id).
+
+**Names on the player's disk** (BT-177), never changed once a family has a
+release: `own_folder` (the launcher's user folder, `<user data>/<name>/
+<own_folder>`: BattleTech's is `MechWarrior 3`, the game's own, which the
+launcher shares), `old_folder` (an earlier name of the family's folder,
+moved from once: `MicroProse`; `""` for none), `root_record` (the file that
+says where the games are installed) and `settings_file` (`mw3.cfg`). The
+build stops on a family.json without one, and so does the program. The
+launcher tells the kit its family from them first thing
+(`family::tell_kit`), so a second family's launcher looks for games, records
+and settings in its own folders only.
 
 The update logic the games share is one copy in the kit's core (BT-95):
 the catalog reader (`rekit/catalog.h`), the releases list, the release tags

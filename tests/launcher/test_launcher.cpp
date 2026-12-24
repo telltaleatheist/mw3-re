@@ -8897,10 +8897,77 @@ TEST(launcher_portable_shares_mw3s_portable_folder) {
 }
 #endif
 
+// BT-177: every name of the launcher's on a player's disk is the family's (family.json). BattleTech's are the ones its
+// installed copies already use, and the kit's, which the games use. A second family's launcher looks only in its own
+// folders, with BattleTech's beside them.
+#include "frontend/sdl/launcher_pick_start.h"
+#include "rekit/family.h"
+TEST(launcher_family_names_its_own_folders) {
+  namespace fs = std::filesystem;
+  namespace ps = sdlfe::pick_start;
+  const sdlfe::family::Family& f = sdlfe::family::get();
+  EXPECT(f.name == "BattleTech" && f.own_folder == "MechWarrior 3" && f.settings_file == "mw3.cfg");
+  EXPECT(f.program == "mw3launcher" && f.env_prefix == "MW3_" && f.setup_app_id == "5C4ADD42-A118-4624-8CE2-61B0AEDE2BB3");
+  struct Back {
+    ~Back() { rekit::use_family(rekit::kBattleTechFamily); }
+  } back;
+  sdlfe::family::tell_kit();
+  const rekit::Family &told = rekit::family(), &kit = rekit::kBattleTechFamily;
+  EXPECT(&told != &kit && std::string(told.folder) == kit.folder && told.old_folder && std::string(told.old_folder) == kit.old_folder);
+  EXPECT(std::string(told.root_record) == kit.root_record && std::string(told.launcher) == kit.launcher);
+  EXPECT(std::string(told.example_root) == kit.example_root && told.theme == kit.theme);
+  EXPECT(fs::path(sdlfe::own::usual_folder()).filename() == "MechWarrior 3" && sdlfe::own::data_game().title == "MechWarrior 3" &&
+         sdlfe::own::data_game().configs == std::vector<std::string>{"mw3.cfg"});
+
+  std::error_code ec;
+  const fs::path root = fs::u8path(MW3_TEST_TMP_ROOT) / "launcher-second-family";
+  fs::remove_all(root, ec);
+#if !defined(_WIN32)
+  // A start with no folder named makes the launcher's and Pirate's Moon's, as installed copies have them, and no other.
+  {
+    fs::create_directories(root / "pref", ec);
+    OWN_HOME(own, root / "home");
+    const std::string was = std::getenv("MW3_PREF_ROOT");
+    setenv("MW3_PREF_ROOT", (root / "pref").c_str(), 1), setenv("MW3_LAUNCHER_FRAMES", "3", 1);
+    int status = 0;
+    const pid_t pid = spawn_launcher({"--hidden", "--nosound", "--window", "640x480"}, (root / "start.log").string());
+    EXPECT(waited(pid, &status, 60) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    setenv("MW3_PREF_ROOT", was.c_str(), 1), unsetenv("MW3_LAUNCHER_FRAMES");
+    std::string made;
+    std::set<std::string> names;
+    for (const auto& e : fs::directory_iterator(root / "pref", ec)) names.insert(e.path().filename().string());
+    for (const auto& e : fs::directory_iterator(root / "pref" / "BattleTech", ec)) names.insert("BattleTech/" + e.path().filename().string());
+    for (const std::string& n : names) made += n + "|";
+    std::printf("  a start made %s\n", made.c_str());
+    EXPECT(made == "BattleTech|BattleTech/MechWarrior 3|BattleTech/Pirate's Moon|");
+  }
+#endif
+  upgrades::update::Game mw3 = {};
+  EXPECT(upgrades::update::game_of_key("mw3", &mw3));
+  const std::string game = "MechWarrior 3";  // the same game's name in both families' folders
+  for (const char* family : {"BattleTech", "Zephyr Works"})
+    for (const char* at : {"programs", "all", "apps"}) fs::create_directories(root / at / family / game, ec);
+  const fs::path games = root / "BattleTech" / "games", older = root / "MicroProse" / "BattleTech" / "games";
+  fs::create_directories(older, ec);
+  std::ofstream(older / "x") << "x";
+  ps::Looks win, mac;
+  win.os = ps::Os::kWindows, win.user_programs = (root / "programs").u8string();
+  mac.os = ps::Os::kMac, mac.applications = (root / "apps").u8string();
+  const auto in = [&](const char* at, const char* family) { return (root / at / family / game).u8string(); };
+  EXPECT(ps::find(mw3, win).path.rfind(in("programs", "BattleTech"), 0) == 0 && ps::find(mw3, mac).path.rfind(in("apps", "BattleTech"), 0) == 0);
+  EXPECT(fs::path(sdlfe::games::root_moved(games.string(), "")) == older);  // a development build reads the older one in place
+  static constexpr rekit::Family kZephyr{"Zephyr Works", nullptr, "zephyr-root.txt", "Zephyr launcher", "C:/Games/Zephyr"};
+  rekit::use_family(kZephyr);
+  EXPECT(ps::find(mw3, win).path.rfind(in("programs", "Zephyr Works"), 0) == 0 && ps::find(mw3, mac).path.rfind(in("apps", "Zephyr Works"), 0) == 0);
+  win.user_programs.clear(), win.program_files = (root / "all").u8string();
+  EXPECT(ps::find(mw3, win).path.rfind(in("all", "Zephyr Works"), 0) == 0);
+  EXPECT(fs::path(sdlfe::games::root_moved(games.string(), "")) == games);
+  fs::remove_all(root, ec);
+}
+
 // The LINK picker's start (launcher_pick_start.h, 2026-11-30): each platform's places with stand-ins (folders under the
 // test's own; a stand-in registry and LaunchServices list; looks() never called, so nothing of this computer is read),
 // each one added above the last and taking over, the program preselected where the platform's picker shows a name.
-#include "frontend/sdl/launcher_pick_start.h"
 TEST(launcher_pick_start_places_in_order) {
   namespace ps = sdlfe::pick_start;
   namespace fs = std::filesystem;
