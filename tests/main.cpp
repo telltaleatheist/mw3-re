@@ -83,7 +83,12 @@ void on_crash(int sig) {
 #endif
 #endif
 
-int main() {
+int main(int argc, char** argv) {
+  // No arguments: a test's name given as one used to run the whole suite.
+  if (argc > 1) {
+    std::fprintf(stderr, "%s: unknown argument %s; nothing run. MW3_TEST=name picks the tests\n", argv[0], argv[1]);
+    return 2;
+  }
   // The real family folders, the record and each game's own user folder, noted before any test runs; a test that
   // makes, changes or removes anything there fails, naming it (the kit's own_home.h, BT-119). A program running beside
   // the tests that writes there shows the same way.
