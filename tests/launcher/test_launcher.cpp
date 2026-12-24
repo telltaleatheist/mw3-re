@@ -11666,7 +11666,7 @@ TEST(launcher_keeps_the_day_a_game_was_played_to_itself) {
   const std::string name = "launcher_last_played", dir = std::string(MW3_TEST_TMP) + "/" + name;
   const auto run = [&](const char* today, bool play, const std::string& before) {
     const LauncherRun r = run_launcher_with(name, "READY\nsleep 1", nullptr,
-                                            {{"MW3_TODAY", today}, {"MW3_LAUNCHER_STATE", dir + "/state.jsonl"}, {"MW3_LAUNCHER_FRAMES", "120"}, {"MW3_CURL_ARGS_TO", dir + "/curl"}},
+                                            {{"MW3_TODAY", today}, {"MW3_REPORT_TO", "http://127.0.0.1:9/"}, {"MW3_LAUNCHER_STATE", dir + "/state.jsonl"}, {"MW3_LAUNCHER_FRAMES", "120"}, {"MW3_CURL_ARGS_TO", dir + "/curl"}},
                                             [&](const std::string& d) { if (!before.empty()) std::ofstream(d + "/wd/last-played.txt") << before; }, play);
     const std::string asked = text_of(dir + "/curl");
     EXPECT(r.exited && has(asked, "e=start"));  // a play's own: sdl_program_launcher_sends_its_report
