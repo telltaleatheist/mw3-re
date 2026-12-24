@@ -12311,9 +12311,11 @@ TEST(launcher_installs_beside_a_background_update) {
 // A background update that is putting files in place is finished, never cut off. "quit": the launcher told to quit as the
 // old copy's 8000 files are on their way out: the new copy is in, whole, nothing of the old one left. "file": the game puts
 // its update in itself (its helper at it 3 seconds more) as the player installs another file of the game: that begins after.
+// "canceled": the same, its update ending 2 seconds later, and the player's install canceled meanwhile: the game updated all
+// the same, so it is looked at again.
 TEST(launcher_finishes_a_background_update_being_put_in_place) {
   namespace fs = std::filesystem;
-  for (const char* name : {"quit", "file"}) {
+  for (const char* name : {"quit", "file", "canceled"}) {
     const std::string n = name, dir = std::string(MW3_TEST_TMP) + "/launcher_bg_put_" + n, L = dir + "/games/Game X";
     std::error_code ec;
     fs::remove_all(dir, ec);
@@ -12338,6 +12340,20 @@ TEST(launcher_finishes_a_background_update_being_put_in_place) {
       EXPECT(half);
       log = end_soon(x, pid, 60);
       EXPECT(has(log, "quit: told to by the system: not asked"));
+    } else if (n == "canceled") {
+      put_btx(L + "/btx", "0.1.0", dir, ", \"update\": 2",
+              "--update) : > '" + dir + "/begun'\nsleep 2; sed 's/0\\.1\\.0/0.2.0/' '" + L + "/btx' > '" + dir + "/new'; chmod +x '" + dir + "/new'; mv '" + dir + "/new' '" + L + "/btx'\n"
+              "printf 'game=btx\\ntag=btx-v0.2.0\\nfrom=github\\n' > '" + L + "/rebuild-game.txt'; echo '{\"done\": true, \"ok\": true, \"version\": \"0.2.0\"}';;\n");
+      x.env.push_back({"MW3_LAUNCHER_PICKER", "path:" + dir + "/rel/btx-v0.2.0-test.zip"}), x.env.push_back({"MW3_LAUNCHER_INSTALL_TO", L});
+      x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X SETTINGS"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "LOCATE THE REBUILD"}), x.env.push_back({"MW3_LAUNCHER_PRESS_WHEN", dir + "/begun"});
+      x.env.push_back({"MW3_LAUNCHER_MOUSE", "wait " + dir + "/stopping;key Escape"});
+      const pid_t pid = x.start();
+      EXPECT(log_has(x.log, "work stage: Stopping its update", 40));
+      x.put("stopping");
+      log = x.end(pid);
+      lines_with(log, {"pressed ", "background", "work", "anceled", "installed btx"});
+      EXPECT(in_order(log, {"work stage: Stopping its update", "Canceled. Nothing was installed.", "background update: Game X is updated to 0.2.0.", "games: btx: installed btx-v0.2.0"}));
+      EXPECT(times(log, "downloads in the background") == 1);
     } else {
       put_btx(L + "/btx", "0.1.0", dir, ", \"update\": 2",
               "--update) : > '" + dir + "/helper'; : > '" + dir + "/begun'\n( sleep 3; echo back > '" + L + "/btx'; echo x > '" + dir + "/put'; rm '" + dir + "/helper' ) >/dev/null 2>&1 &\n"
