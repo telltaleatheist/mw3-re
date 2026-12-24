@@ -1374,6 +1374,11 @@ TEST(games_catalog_reads_the_next_launcher) {
   };
   EXPECT(read(next_json("v9.0.0")) && ignored.empty() && c.launcher_next.release.tag == "v9.0.0" && c.launcher_next.release.files.size() == std::size(kNextEnds) &&
          c.launcher_next.repo.empty() && c.launcher_next.needs_windows == "10.0.17763" && c.launcher_next.needs_mac == "13.0" && c.launcher_next.needs_linux == "2.35");
+  for (const std::string said : {"400000000", "\"400000000\"", "-1", "4e8", "null", "1234567890123"}) {  // the installed size; not read, not said
+    std::string text = next_json("v9.0.0");
+    text.replace(text.find("400000000"), 9, said);
+    EXPECT(read(text) && ignored.empty() && c.launcher_next.release.files.size() == std::size(kNextEnds) && c.launcher_next.release.files[0].unpacked == (said == "400000000" ? 400000000 : 0));
+  }
   EXPECT(u::merged_catalog(u::builtin_catalog(), [&] { auto m = c; m.revision = u::builtin_catalog().revision; return m; }()).launcher_next.release.tag == "v9.0.0");
   EXPECT(u::merged_catalog(c, [&] { auto m = c; m.revision = 6, m.launcher_next = {}; return m; }()).launcher_next.release.tag.empty());  // taken out
   for (const std::string repo : {"battletech-re", "telltaleatheist/battletech-re"})  // the family's own owner, named or not
@@ -1557,7 +1562,7 @@ TEST(launcher_judged_from_the_catalogs_next) {
       for (const auto& [p, fits, old] : systems) {
         EXPECT(next("v2.5.3", p, fits) && v.kind == u::Verdict::kNewer && v.release.tag == "v9.0.0" && too_old.empty() && why.empty());
         const u::Asset* a = u::platform_asset(v.release, p);
-        EXPECT(a && a->url == "https://github.com/telltaleatheist/mw3-re/releases/download/v9.0.0/" + a->name && a->sha256.size() == 64 && a->size == 150000000);
+        EXPECT(a && a->url == "https://github.com/telltaleatheist/mw3-re/releases/download/v9.0.0/" + a->name && a->sha256.size() == 64 && a->size == 150000000 && a->unpacked == 400000000);
         EXPECT(p != P::kMac || (a && a->name.find(cpu) != std::string::npos));
         EXPECT(v.release.other_homes.size() == 1 && v.notes.size() == 1 && v.notes[0].text == "The next one." && v.words == "MechWarrior 3 Rebuild 9.0.0 is out (this is 2.5.3).");
         EXPECT(next("v2.6.0", p, fits) && v.kind == u::Verdict::kNewer);

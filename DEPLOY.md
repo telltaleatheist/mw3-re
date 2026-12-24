@@ -226,7 +226,8 @@ is never `latest`: publishing goes on naming the newest one with the old names. 
 
     {"offer": true, "needs": {"windows": "10.0.17763", "mac": "13.0", "linux": "2.35"}}
 
-(`"repo"` when it isn't released on the launcher's own repo, `"tag"` to name one release instead of the newest), then
+(`"repo"` when it isn't released on the launcher's own repo, `"tag"` to name one release instead of the newest, `"unpacked": {"mac-arm64.dmg": <bytes>, ...}` for the installed sizes the
+launcher looks for room with), then
 publish. It is refused without all its files, or while no home in the catalog has a `"downloads"` address. **To take it
 back at once:** `"offer": false` (or the file removed), and publish: launchers that have not put it in place stop.
 `catalog_latest.py --live` fails while a published catalog and the file differ.

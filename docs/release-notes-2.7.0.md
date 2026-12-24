@@ -5,6 +5,9 @@
 - **Ready for the next launcher.** The next big version will have its own download for Apple silicon and Intel Macs, and
   the launcher now picks the right one for your computer. If your system is too old for it, the launcher tells you once
   and keeps working as it is.
+- **An update picks up where it stopped.** If you quit the launcher or lose your connection while it downloads its own
+  update, the next start goes on from there instead of starting over.
+- **It checks for room first.** If your disk is too full for a launcher update, it says so before downloading anything.
 
 ## Fixed
 

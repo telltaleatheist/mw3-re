@@ -168,6 +168,9 @@ def read_offer(repo):
         raise Refused(f'{f.name}: "repo" is not a repo\'s name')
     if 'tag' in offer and version_of(str(offer['tag']), LAUNCHER_PREFIX) is None:
         raise Refused(f'{f.name}: "tag" is not a launcher\'s')
+    unpacked = offer.get('unpacked', {})
+    if not isinstance(unpacked, dict) or any(k not in NEXT_FILES or type(v) is not int or v <= 0 for k, v in unpacked.items()):
+        raise Refused(f'{f.name}: "unpacked" does not give bytes for some of {", ".join(NEXT_FILES)}')
     return offer if offer['offer'] else None
 
 
@@ -190,7 +193,9 @@ def next_entry(offer, doc, latest, publics):
     out = {'tag': entry['tag'], 'notes': entry['notes']}
     if 'repo' in offer:
         out['repo'] = repo
-    return {**out, 'needs': offer['needs'], 'files': entry['files']}
+    sizes = {f'{NEXT_STEM}{entry["tag"]}-{n}': v for n, v in offer.get('unpacked', {}).items()}
+    files = [{**f, 'unpacked': sizes[f['name']]} if f['name'] in sizes else f for f in entry['files']]
+    return {**out, 'needs': offer['needs'], 'files': files}
 
 
 def line(entry):

@@ -2437,6 +2437,27 @@ Setup at exit, a start while it runs, no copy in %TEMP%, the all-users install l
 `/DNoReopen` opens nothing, one built `/DNoLauncherWait` meets a running launcher and rolls back where the real one
 waits). Cases 21 and 22 each fail on any Windows Defender detection made while they ran.
 
+**Free space first (BT-206).** Before a byte is asked for, `no_room` looks at the disks an update writes to: its
+download (less what is kept) where it lands, and what is installed beside the old copy, from the catalog's `unpacked`,
+else three times the package (an AppImage: its own size). Folders on one disk count together, with the kit's spare
+(`rekit::space_spare`, 64 MB). Too little: UPDATE says how much is needed and how much there is, a background one only the
+log; it isn't an update that failed, so the next start looks again. `MW3_FREE_SPACE` stands in for the free bytes.
+
+**A stopped download goes on (BT-206).** The launcher's own update keeps its part in `launcher-download/` in the data
+folder: `<file>.part`, and `<file>.part.txt` with the whole file's sum and size. A quit, a crash or a lost connection
+leaves it, and the next download, in the background or UPDATE's, goes on from its end, only for the same sum and size.
+- **The whole file's sum decides**, whatever was kept: a file gone on with that has another size or sum is got once
+  more from its start, and only that one can be called damaged.
+- CANCEL, a finished file, a damaged one, one taken back and a full disk keep nothing. A part nothing went on with for
+  14 days goes at a start.
+- A crashed launcher's curl goes on by itself: while the part still grows, the next launcher waits (`take_kept`).
+- Games' downloads keep nothing, as before.
+
+Checks: `sdl_update_keeps_a_stopped_download`, `sdl_update_looks_at_the_free_space_first`,
+`sdl_program_launcher_goes_on_with_a_stopped_update`. **Mac and Linux only: none of the three builds on Windows.** There
+the launcher itself was run by hand (a portable copy killed as it downloads, with its curl left running and with it gone;
+no room), and `setup_cases.ps1` case 22 covers the kept Setup.
+
 ## The next launcher (BT-206)
 
 The launcher whose pages Chromium draws has files released launchers must never take: other names, two for the Mac,
@@ -2451,7 +2472,8 @@ takes:
 - **The files**, each `BattleTech-Launcher-<tag>-` and `windows-setup.exe`, `windows.zip` (what a portable copy
   updates from), `windows-portable.zip` (the page's), `mac-arm64.dmg`, `mac-intel.dmg`, `linux.AppImage`. No released
   launcher's names match them, so in a releases list they are no launcher at all. They count only from the signed
-  catalog's `next` (`Release::next`, `platform_asset`), the whole name compared. A file or a field not known is passed over.
+  catalog's `next` (`Release::next`, `platform_asset`), the whole name compared. A file or a field not known is passed over. `unpacked` (optional) is a file's
+  installed size.
 - **Which Mac:** `hw.optional.arm64` (`mac_arm64`), which is right in a program Rosetta runs too. A release without
   this Mac's file isn't offered, and never the other one's.
 - **`needs`**, the oldest system for each: `mac` against macOS' version, `windows` against 10.0.<build>, `linux`
@@ -2473,9 +2495,9 @@ takes:
 `catalog/launcher-next.json` offers one (DEPLOY.md, The next launcher).
 
 `MW3_SYSTEM_VERSION` and `MW3_MAC_CPU` (`arm64`, `intel`) stand in for this computer's in checks. Checked:
-`games_catalog_reads_the_next_launcher`, `update_next_names_and_systems`, `launcher_judged_from_the_catalogs_next`,
-`sdl_update_next_sums_and_taken_back`, `sdl_program_launcher_next_too_old_and_taken_back`, and
-`tools/package/test_catalog_latest.py`.
+`games_catalog_reads_the_next_launcher`, `update_next_names_and_systems`, and `tools/package/test_catalog_latest.py`;
+on the Mac and Linux only (they don't build on Windows) `launcher_judged_from_the_catalogs_next`,
+`sdl_update_next_sums_and_taken_back` and `sdl_program_launcher_next_too_old_and_taken_back`.
 
 ## The report (BT-100, 2.5.4)
 

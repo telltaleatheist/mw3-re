@@ -63,6 +63,7 @@ int unsetenv(const char* name) { return _putenv_s(name, ""); }
     return;                                                                                                       \
   }
 #include "rekit/family_root.h"
+#include "rekit/files.h"
 #include "rekit/game_folder.h"
 #include "rekit/hash.h"
 #include "rekit/manifest.h"
@@ -5763,6 +5764,305 @@ TEST(sdl_program_launcher_next_too_old_and_taken_back) {
   if (!check::failures) fs::remove_all(dir, ec);
 }
 
+// BT-206, a stopped download's part. A stand-in server that goes on from a Range, `rate` bytes every 20 ms.
+namespace {
+std::string text_of(const std::string& f) {
+  std::ifstream in(f, std::ios::binary);
+  return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+class RangeServer {
+ public:
+  explicit RangeServer(std::string b) : body(std::move(b)) {
+    sockaddr_in a{};
+    a.sin_family = AF_INET, a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    srv_ = socket(AF_INET, SOCK_STREAM, 0);
+    EXPECT(srv_ >= 0 && bind(srv_, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0 && listen(srv_, 8) == 0);
+    socklen_t al = sizeof a;
+    getsockname(srv_, reinterpret_cast<sockaddr*>(&a), &al);
+    url = "http://127.0.0.1:" + std::to_string(ntohs(a.sin_port)) + "/file";
+    pipe_was_ = std::signal(SIGPIPE, SIG_IGN);
+    th_ = std::thread([this] {
+      for (int c; (c = accept(srv_, nullptr, nullptr)) >= 0;) served_.emplace_back([this, c] { serve(c); });
+    });
+  }
+  ~RangeServer() {
+    stop_ = true;
+    shutdown(srv_, SHUT_RDWR), close(srv_);
+    th_.join();
+    for (std::thread& t : served_) t.join();
+    std::signal(SIGPIPE, pipe_was_);
+  }
+  std::vector<size_t> asked() {  // where each request since the last call began
+    std::lock_guard<std::mutex> l(mu_);
+    return std::exchange(asked_, {});
+  }
+  std::string body, url;
+  std::atomic<size_t> rate{200000};
+  std::atomic<bool> gone{false}, whole_only{false};  // every connection closed at once; no Range taken
+
+ private:
+  void serve(int c) {
+    std::string req;
+    char buf[2048];
+    while (req.find("\r\n\r\n") == std::string::npos) {
+      const ssize_t got = recv(c, buf, sizeof buf, 0);
+      if (got <= 0) return void(close(c));
+      req.append(buf, static_cast<size_t>(got));
+    }
+    size_t from = 0;
+    if (const size_t r = req.find("Range: bytes="); r != std::string::npos) from = std::strtoull(req.c_str() + r + 13, nullptr, 10);
+    {
+      std::lock_guard<std::mutex> l(mu_);
+      asked_.push_back(from);
+    }
+    if (gone) return void(close(c));
+    if (whole_only) from = 0;
+    const std::string size = std::to_string(body.size());
+    const std::string head = (from ? "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes " + std::to_string(from) + "-" + std::to_string(body.size() - 1) + "/" + size : std::string("HTTP/1.1 200 OK")) +
+                             "\r\nConnection: close\r\nContent-Length: " + std::to_string(body.size() - from) + "\r\n\r\n";
+    send(c, head.data(), head.size(), 0);
+    for (size_t at = from; at < body.size() && !stop_;) {
+      const ssize_t sent = send(c, body.data() + at, std::min<size_t>(rate, body.size() - at), 0);
+      if (sent <= 0) break;
+      at += static_cast<size_t>(sent);
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    close(c);
+  }
+  int srv_ = -1;
+  std::atomic<bool> stop_{false};
+  std::mutex mu_;
+  std::vector<size_t> asked_;
+  std::thread th_;
+  std::vector<std::thread> served_;
+  void (*pipe_was_)(int) = nullptr;
+};
+std::string noise(size_t n) {
+  std::string b(n, '\0');
+  uint32_t x = 12345;
+  for (char& c : b) x = x * 1103515245u + 12345u, c = static_cast<char>(x >> 24);
+  return b;
+}
+}  // namespace
+
+// What a stopped download leaves is gone on with only for the same file, and the whole file's sum decides, whatever was kept.
+TEST(sdl_update_keeps_a_stopped_download) {
+  namespace fs = std::filesystem;
+  namespace u = upgrades::update;
+  std::error_code ec;
+  const fs::path root = fs::path(MW3_TEST_TMP) / "keeps_download", wd = root / "wd", keep = wd / "launcher-download", dir = root / "tmp";
+  fs::remove_all(root, ec), fs::create_directories(wd, ec);
+#if defined(__APPLE__)
+  const std::string name = "BattleTech-Launcher-v98.1.0-mac.dmg";
+#else
+  const std::string name = "BattleTech-Launcher-v98.1.0-x86_64.AppImage";
+#endif
+  RangeServer web(noise(3000000));
+  const fs::path part = keep / (name + ".part"), note = keep / (name + ".part.txt");
+  const auto sum_of = [](const std::string& b) { return rekit::sha256_hex(reinterpret_cast<const uint8_t*>(b.data()), b.size()); };
+  const std::string sum = sum_of(web.body);
+  const auto release = [&](const std::string& s) {
+    u::Release r;
+    r.tag = "v98.1.0", r.assets = {{name, web.url, web.body.size(), s}};
+    return r;
+  };
+  const std::vector<std::pair<const char*, std::string>> env{{"MW3_UPDATE_API", "file:///nowhere"}, {"MW3_DOWNLOAD_LOCAL_HTTP", "1"}, {"MW3_UPDATE_TARGET", (root / "BattleTech.AppImage").string()}};
+  for (const auto& [k, v] : env) setenv(k, v.c_str(), 1), SDL_SetEnvironmentVariable(SDL_GetEnvironment(), k, v.c_str(), true);
+  const auto get = [&](const u::Release& r, uint64_t stop_at = UINT64_MAX) {
+    return sdlfe::download_update(r, dir.string(), [&](double, uint64_t got, bool) { return got < stop_at; }, wd.string());
+  };
+  const auto stopped = [&] {  // one stopped past its first MB: the bytes left
+    fs::remove_all(keep, ec), web.asked();
+    const sdlfe::Downloaded d = get(release(sum), 1000000);
+    EXPECT(!d.ok && d.cancelled && fs::exists(note) && web.asked() == std::vector<size_t>{0});
+    const size_t n = fs::exists(part) ? static_cast<size_t>(fs::file_size(part)) : 0;
+    EXPECT(n >= 1000000 && n < web.body.size() && text_of(part.string()) == web.body.substr(0, n));
+    return n;
+  };
+  const auto whole = [&](const sdlfe::Downloaded& d) {  // the file, checked, and nothing kept
+    const bool ok = d.ok && text_of(d.path) == web.body && !fs::exists(keep);
+    if (!ok) std::printf("  %s %s\n", d.words.c_str(), d.detail.c_str());
+    fs::remove(d.path, ec);
+    return ok;
+  };
+  using At = std::vector<size_t>;
+  size_t n = stopped();
+  EXPECT(whole(get(release(sum))) && web.asked() == At{n});  // gone on with
+  n = stopped();
+  web.whole_only = true;  // a server that starts over: so does the file
+  EXPECT(whole(get(release(sum))) && web.asked() == (At{n, 0}));
+  web.whole_only = false;
+  n = stopped();
+  {
+    std::fstream f(part, std::ios::binary | std::ios::in | std::ios::out);
+    f.seekp(500000), f.write("damaged", 7);
+  }
+  EXPECT(whole(get(release(sum))) && web.asked() == (At{n, 0}));  // its bytes were bad: once more, whole
+  n = stopped();
+  {
+    const std::string other(64, 'e');  // another file under the name: never the kept bytes, and not twice
+    const sdlfe::Downloaded d = get(release(other));
+    EXPECT(!d.ok && d.damaged && web.asked() == At{0} && !fs::exists(keep) && fs::is_empty(dir, ec));
+  }
+  n = stopped();
+  std::ofstream(part, std::ios::binary | std::ios::app) << web.body.substr(n);  // stopped before its check
+  EXPECT(whole(get(release(sum))) && web.asked().empty());
+  n = stopped();
+  std::ofstream(part, std::ios::binary | std::ios::app) << web.body.substr(n) << "more";
+  EXPECT(whole(get(release(sum))) && web.asked() == At{0});
+  n = stopped();
+  web.gone = true;  // the connection lost: kept, and gone on with later
+  {
+    const sdlfe::Downloaded d = get(release(sum));
+    EXPECT(!d.ok && !d.cancelled && fs::file_size(part, ec) == n);
+  }
+  web.gone = false, web.asked();
+  {
+    std::thread other([&] {  // a crashed launcher's curl still at it: waited for
+      std::ofstream f(part, std::ios::binary | std::ios::app);
+      for (size_t at = n; at < web.body.size(); at += 250000) f << web.body.substr(at, 250000) << std::flush, std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    });
+    EXPECT(whole(get(release(sum))) && web.asked().empty());
+    other.join();
+  }
+  stopped();
+  const auto old = fs::file_time_type::clock::now();
+  for (const int days : {13, 15}) {  // one nothing went on with for two weeks goes at a start
+    for (const fs::path& f : {part, note}) fs::last_write_time(f, old - std::chrono::hours(24 * days), ec);
+    sdlfe::clear_update_leftovers(wd.string());
+    EXPECT(fs::exists(part) == (days == 13) && fs::exists(keep) == (days == 13));
+  }
+  stopped();
+  sdlfe::forget_download(wd.string());
+  EXPECT(!fs::exists(keep));
+  for (const auto& [k, v] : env) unsetenv(k), SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), k);
+  if (!check::failures) fs::remove_all(root, ec);
+}
+
+// The free space, looked at before a byte is asked for: every folder on one disk together, with the kit's spare; an
+// update's: its download (less what is kept) and what is installed, as the catalog says or three times the package.
+TEST(sdl_update_looks_at_the_free_space_first) {
+  namespace fs = std::filesystem;
+  namespace u = upgrades::update;
+  std::error_code ec;
+  const fs::path root = fs::path(MW3_TEST_TMP) / "free_space", wd = root / "wd", keep = wd / "launcher-download", dir = root / "tmp";
+  fs::remove_all(root, ec), fs::create_directories(wd, ec);
+  const uint64_t mb = 1 << 20, spare = rekit::space_spare();
+  const auto room = [&](uint64_t bytes) { setenv("MW3_FREE_SPACE", std::to_string(bytes).c_str(), 1); };
+  room(300 * mb + spare);
+  EXPECT(sdlfe::no_room({{root / "a" / "b", 100 * mb}, {root, 200 * mb}}).empty());
+  room(300 * mb + spare - 1);
+  EXPECT(sdlfe::no_room({{root / "a" / "b", 100 * mb}}).empty());
+  const std::string at = root.string(), disk = at.rfind("/Volumes/", 0) == 0 ? "the disk " + at.substr(9, at.find('/', 9) - 9) : "your disk";
+  const std::string words = sdlfe::no_room({{root / "a" / "b", 100 * mb}, {root, 200 * mb}});
+  std::printf("  %s\n", words.c_str());
+  EXPECT(words == "There isn't enough free space for this update. It needs " + u::size_words(300 * mb + spare) + " on " + disk + ", which has " + u::size_words(300 * mb + spare - 1) + " free.");
+  unsetenv("MW3_FREE_SPACE");
+  EXPECT(sdlfe::no_room({{root, 1}}).empty() && !sdlfe::no_room({{root, uint64_t{1} << 60}}).empty());  // the disk's own
+#if defined(__APPLE__)
+  const std::string name = "BattleTech-Launcher-v98.1.0-mac.dmg";
+  const uint64_t grows = 3;
+#else
+  const std::string name = "BattleTech-Launcher-v98.1.0-x86_64.AppImage";
+  const uint64_t grows = 1;
+#endif
+  const std::string body = noise(1000);
+  std::ofstream(root / name, std::ios::binary) << body;
+  const std::string target = (root / "BattleTech.app").string();
+  setenv("MW3_UPDATE_API", "file:///nowhere", 1), setenv("MW3_UPDATE_TARGET", target.c_str(), 1);
+  const auto got = [&](uint64_t size, uint64_t unpacked) {  // the file is far smaller than it says: one that is let begin is damaged
+    u::Release r;
+    r.tag = "v98.1.0", r.assets = {{name, "file://" + (root / name).string(), size, std::string(64, 'e'), unpacked}};
+    const sdlfe::Downloaded d = sdlfe::download_update(r, dir.string(), nullptr, wd.string());
+    EXPECT(!d.ok && !d.cancelled && d.damaged == (d.words.find("free space") == std::string::npos));
+    return d.damaged;
+  };
+  room((1 + grows) * 100 * mb + spare);
+  EXPECT(got(100 * mb, 0) && !got(100 * mb + 1, 0));
+  room(350 * mb + spare);
+  EXPECT(got(100 * mb, 250 * mb) && !got(100 * mb, 250 * mb + 1));  // the catalog's own
+  fs::create_directories(keep, ec);
+  std::ofstream(keep / (name + ".part"), std::ios::binary) << std::string(1000, 'x');
+  room(350 * mb + spare - 1000);
+  EXPECT(got(100 * mb, 250 * mb));  // less what is kept
+  for (const char* k : {"MW3_FREE_SPACE", "MW3_UPDATE_API", "MW3_UPDATE_TARGET"}) unsetenv(k);
+  if (!check::failures) fs::remove_all(root, ec);
+}
+
+// The launcher itself: a quit and a crash keep the part, the next one goes on with it, by itself or on UPDATE; CANCEL
+// keeps nothing. No room: said on UPDATE, nothing asked for, not counted as an update that failed.
+TEST(sdl_program_launcher_goes_on_with_a_stopped_update) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_kept";
+  fs::remove_all(dir, ec);
+  for (const char* d : {"/api", "/games", "/tmp", "/wd"}) fs::create_directories(dir + d, ec);
+#if defined(__APPLE__)
+  const std::string name = "BattleTech-Launcher-v98.1.0-mac.dmg", target = dir + "/BattleTech.app";
+  fs::create_directories(target + "/Contents/MacOS", ec);
+  std::ofstream(target + "/Contents/MacOS/mw3launcher") << "#!/bin/sh\n";
+#else
+  const std::string name = "BattleTech-Launcher-v98.1.0-x86_64.AppImage", target = dir + "/BattleTech.AppImage";
+  std::ofstream(target) << "#!/bin/sh\n";
+#endif
+  RangeServer web(noise(8000000));
+  web.rate = 40000;  // 2 MB a second
+  std::ofstream(dir + "/api/SHA256SUMS") << rekit::sha256_hex(reinterpret_cast<const uint8_t*>(web.body.data()), web.body.size()) << "  " << name << "\n";
+  std::ofstream(dir + "/api/launcher.json") << "[{\"tag_name\": \"v98.1.0\", \"assets\": [{\"name\": \"" << name << "\", \"size\": " << web.body.size() << ", \"browser_download_url\": \"" << web.url
+                                            << "\"}, {\"name\": \"SHA256SUMS\", \"size\": 10, \"browser_download_url\": \"file://" << dir << "/api/SHA256SUMS\"}]}]";
+  const std::string keep = dir + "/wd/launcher-download", part = keep + "/" + name + ".part", failed = dir + "/wd/" + sdlfe::kStageFailed;
+  const auto kept = [&] { return fs::exists(part, ec) ? static_cast<size_t>(fs::file_size(part, ec)) : size_t{0}; };
+  const auto start = [&](const std::string& run, const std::vector<std::pair<std::string, std::string>>& more) {
+    std::vector<std::pair<std::string, std::string>> env{
+        {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_START", "none"}, {"MW3_UPDATE_API", "file://" + dir + "/api/launcher.json"},
+        {"MW3_LAUNCHER_FRAMES", "60"}, {"MW3_LAUNCHER_FRAMES_HOLD", "checks,background,work"}, {"MW3_NO_IMPORT", "1"}, {"MW3_VULKAN_CHECK", "ok"}, {"TMPDIR", dir + "/tmp"},
+        {"MW3_UPDATE_TARGET", target}, {"MW3_STAGE_AS_VERSION", "97.0.0"}, {"MW3_UPDATE_NO_RESTART", "1"}, {"MW3_DOWNLOAD_LOCAL_HTTP", "1"},
+        {"MW3_PM_BIN", ""}, {"MW3_MW1_BIN", ""}, {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""}};
+    env.insert(env.end(), more.begin(), more.end());
+    const char* tmp_was = std::getenv("TMPDIR");
+    const std::string tmp_keep = tmp_was ? tmp_was : "";
+    for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
+    const pid_t pid = spawn_launcher({"--write-dir", dir + "/wd", "--window", "640x480", "--nosound", "--hidden"}, dir + "/" + run + ".log");
+    for (const auto& [k, v] : env) unsetenv(k.c_str());
+    if (tmp_was) setenv("TMPDIR", tmp_keep.c_str(), 1);
+    return pid;
+  };
+  const auto ended = [&](const std::string& run, pid_t pid) {
+    int status = 0;
+    EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    const std::string log = text_of(dir + "/" + run + ".log");
+    std::printf("%s: %zu kept\n", run.c_str(), kept());
+    for (const char* what : {"launcher: update", "launcher: download", "update all: ", "CANCEL pressed"})
+      for (size_t a = 0; (a = log.find(what, a)) != std::string::npos; ++a) std::printf("    %s\n", log.substr(a, log.find('\n', a) - a).c_str());
+    return log;
+  };
+  const auto went_on = [](const std::string& log, size_t n) { return has(log, ("download: going on from the " + std::to_string(n) + " bytes kept").c_str()); };
+  const std::pair<std::string, std::string> press{"MW3_LAUNCHER_UPDATE_ALL", "1"}, stage{"MW3_UPDATE_STAGE", "1"};
+
+  const pid_t quit = start("quit", {press});
+  for (int i = 0; i < 400 && kept() < 500000; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  ::kill(quit, SIGTERM);  // SDL's quit
+  ended("quit", quit);
+  const size_t n = kept();
+  EXPECT(n > 0 && n < web.body.size() && web.asked() == std::vector<size_t>{0});
+  const pid_t crash = start("crash", {stage});  // going on by itself, then killed
+  for (int i = 0; i < 400 && kept() < n + 500000; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  ::kill(crash, SIGKILL);
+  int status = 0;
+  EXPECT(waited(crash, &status) && WIFSIGNALED(status) && web.asked() == std::vector<size_t>{n});
+  EXPECT(went_on(text_of(dir + "/crash.log"), n) && kept() >= n + 500000);
+  const std::string after = ended("after", start("after", {stage}));
+  EXPECT(has(after, "download: going on from the ") && !has(after, "got again from its start") && !fs::exists(keep));
+  EXPECT(has(after, "update: not staged: it") && fs::exists(failed));  // whole and right; no program is in it
+  fs::remove(failed, ec), web.asked();
+  const std::string cancel = ended("cancel", start("cancel", {press, {"MW3_LAUNCHER_CANCEL_AT", "launcher"}}));
+  EXPECT(has(cancel, "CANCEL pressed during launcher") && web.asked() == std::vector<size_t>{0} && !fs::exists(keep));
+  const std::string full = ended("full", start("full", {press, {"MW3_FREE_SPACE", "1000000"}})), full_stage = ended("full_stage", start("full_stage", {stage, {"MW3_FREE_SPACE", "1000000"}}));
+  EXPECT(has(full, "98.1.0: failed: there isn't enough free space for this update. It needs ") && has(full_stage, "not staged: There isn't enough free space"));
+  EXPECT(web.asked().empty() && !fs::exists(failed) && !fs::exists(keep));
+  if (!check::failures) fs::remove_all(dir, ec);
+}
+
 // BT-199: started with stdout and stderr on a pipe whose reader has gone (as 2.5.4's and 2.6.0's restart leaves them),
 // or closed, the launcher goes on, SIGPIPE at its default; with a reader its words come as before.
 TEST(sdl_program_launcher_lives_without_its_output) {
@@ -10249,10 +10549,6 @@ TEST(games_catalog_portable_fetch_is_used_at_the_next_start) {
 }
 
 namespace {
-std::string text_of(const std::string& f) {
-  std::ifstream in(f, std::ios::binary);
-  return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
 bool log_has(const std::string& log, const std::string& what, int secs) {  // waited for in a running launcher's log
   for (int i = 0; i < secs * 20; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(50)))
     if (has(text_of(log), what.c_str())) return true;

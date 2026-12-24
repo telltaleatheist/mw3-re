@@ -191,6 +191,8 @@ class Latest(unittest.TestCase):
         self.release('battletech-re', 'v3.1.0', {n.replace('3.0.0', '3.1.0'): b'x' for n in names})  # its own repo, one release named
         got = json.loads(apply(served, {**offer, 'repo': 'battletech-re', 'tag': 'v3.1.0'})[0])['launcher']['next']
         self.assertEqual((got['tag'], got['repo']), ('v3.1.0', 'battletech-re'))
+        files = json.loads(apply(served, {**offer, 'tag': 'v3.0.0', 'unpacked': {'mac-arm64.dmg': 300, 'windows.zip': 200}})[0])['launcher']['next']['files']  # installed sizes
+        self.assertEqual({f['name']: f['unpacked'] for f in files if 'unpacked' in f}, {names[0].replace(catalog_latest.NEXT_FILES[0], 'mac-arm64.dmg'): 300, names[0].replace(catalog_latest.NEXT_FILES[0], 'windows.zip'): 200})
         with self.assertRaisesRegex(catalog_latest.Refused, 'no home names'):
             apply(CATALOG, offer)
         with self.assertRaisesRegex(catalog_latest.Refused, 'has no such release'):
@@ -207,11 +209,12 @@ class Latest(unittest.TestCase):
         self.assertIsNone(catalog_latest.read_offer(self.dir))
         f.parent.mkdir()
         needs = {'windows': '10.0', 'mac': '13.0', 'linux': '2.35'}
-        for text, want in (({'offer': True, 'needs': needs}, True), ({'offer': False, 'needs': needs}, False)):
+        for text, want in (({'offer': True, 'needs': needs}, True), ({'offer': False, 'needs': needs}, False), ({'offer': True, 'needs': needs, 'unpacked': {'linux.AppImage': 5}}, True)):
             f.write_text(json.dumps(text))
             self.assertEqual(catalog_latest.read_offer(self.dir) is not None, want)
         for bad in ([], {}, {'offer': 'yes', 'needs': needs}, {'offer': True}, {'offer': True, 'needs': {'mac': '13.0'}}, {'offer': True, 'needs': {**needs, 'mac': 'Ventura'}},
-                    {'offer': True, 'needs': needs, 'repo': 'other/x'}, {'offer': True, 'needs': needs, 'repo': 'a..b'}, {'offer': True, 'needs': needs, 'tag': 'latest'}):
+                    {'offer': True, 'needs': needs, 'repo': 'other/x'}, {'offer': True, 'needs': needs, 'repo': 'a..b'}, {'offer': True, 'needs': needs, 'tag': 'latest'},
+                    {'offer': True, 'needs': needs, 'unpacked': {'linux': 5}}, {'offer': True, 'needs': needs, 'unpacked': {'linux.AppImage': '5'}}):
             f.write_text(json.dumps(bad))
             with self.assertRaises(catalog_latest.Refused, msg=bad):
                 catalog_latest.read_offer(self.dir)
