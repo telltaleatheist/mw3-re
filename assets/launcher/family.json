@@ -18,6 +18,7 @@
   "root_record": "battletech-root.txt",
   "settings_file": "mw3.cfg",
   "counts_host": "reverse-engineered.com",
+  "report_name": "battletech",
   "setup_app_id": "5C4ADD42-A118-4624-8CE2-61B0AEDE2BB3",
   "self_repos": ["mw3-re", "mech3-re"],
   "self_stems": ["BattleTech-Launcher-", "MW3-Rebuild-"],

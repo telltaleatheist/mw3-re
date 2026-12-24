@@ -6028,7 +6028,7 @@ TEST(sdl_program_launcher_sends_its_report) {
     for (size_t at = 0; (at = log.find("report: ", at)) != std::string::npos; ++at) std::printf("    | %s\n", log.substr(at, log.find('\n', at) - at).c_str());
     const auto asked_for = [&](const std::string& e, const std::string& tail) {
       for (const std::string& g : got)
-        if (g.rfind("GET /launcher/report?r=1&e=" + e + "&launcher=", 0) == 0 && g.find("&os=" + os + tail + " HTTP/1.1") != std::string::npos) return true;
+        if (g.rfind("GET /launcher/report?r=2&f=battletech&e=" + e + "&launcher=", 0) == 0 && g.find("&os=" + os + tail + " HTTP/1.1") != std::string::npos) return true;
       return false;
     };
     const std::string own = c.own ? "&own=1" : "";
@@ -8217,14 +8217,21 @@ TEST(launcher_report_flags_and_addresses) {
   EXPECT(r::value_ok("mw3") && r::value_ok("1.12.0-rc_1") && !r::value_ok("") && !r::value_ok("a b") && !r::value_ok("ä") &&
          !r::value_ok(std::string(41, 'a')) && r::value_ok(std::string(40, 'a')));
   const std::string os = r::os_name(), base = "https://example.invalid/launcher/report";
-  EXPECT(r::start_url(base, "2.5.4", "101", {{"mw3", "1.12.0"}, {"bad key", "1.0"}, {"pm", "1.4.0"}}, false) ==
-         base + "?r=1&e=start&launcher=2.5.4&os=" + os + "&d=1&w=0&m=1&g=mw3.1.12.0.000,pm.1.4.0.000");
-  EXPECT(r::start_url(base, "2.5.4", "000", {}, true) == base + "?r=1&e=start&launcher=2.5.4&os=" + os + "&d=0&w=0&m=0&own=1");
-  EXPECT(r::play_url(base, "2.5.4", "110", {"chr", "1.10.0"}, true) == base + "?r=1&e=play&launcher=2.5.4&os=" + os + "&d=1&w=1&m=0&g=chr.1.10.0.000&own=1");
-  EXPECT(r::play_url(base, "2.5.4", "110", {"chr", "1.10 beta"}, false).empty() && r::start_url(base, "2.5.4 dev", "111", {}, false).empty());
+  EXPECT(r::start_url(base, "battletech", "2.5.4", "101", {{"mw3", "1.12.0"}, {"bad key", "1.0"}, {"pm", "1.4.0"}}, false) ==
+         base + "?r=2&f=battletech&e=start&launcher=2.5.4&os=" + os + "&d=1&w=0&m=1&g=mw3.1.12.0.000,pm.1.4.0.000");
+  EXPECT(r::start_url(base, "battletech", "2.5.4", "000", {}, true) == base + "?r=2&f=battletech&e=start&launcher=2.5.4&os=" + os + "&d=0&w=0&m=0&own=1");
+  EXPECT(r::play_url(base, "battletech", "2.5.4", "110", {"chr", "1.10.0"}, true) == base + "?r=2&f=battletech&e=play&launcher=2.5.4&os=" + os + "&d=1&w=1&m=0&g=chr.1.10.0.000&own=1");
+  EXPECT(r::play_url(base, "battletech", "2.5.4", "110", {"chr", "1.10 beta"}, false).empty() && r::start_url(base, "battletech", "2.5.4 dev", "111", {}, false).empty());
+  // BT-190: the family's own name, from its family.json; all after it is what 2.6.0 sent after r=1. A name that is not
+  // a value: nothing sent.
+  EXPECT(sdlfe::family::get().report_name == "battletech");
+  const std::string sent_260 = "&e=start&launcher=2.6.0&os=" + os + "&d=1&w=0&m=1&g=mw3.1.12.0.000&own=1";
+  EXPECT(r::start_url(base, "battletech", "2.6.0", "101", {{"mw3", "1.12.0"}}, true) == base + "?r=2&f=battletech" + sent_260);
+  EXPECT(r::start_url(base, "retro-re", "2.6.0", "101", {{"mw3", "1.12.0"}}, true) == base + "?r=2&f=retro-re" + sent_260);
+  EXPECT(r::start_url(base, "a b", "2.6.0", "101", {}, false).empty() && r::play_url(base, "", "2.6.0", "101", {"mw3", "1.12.0"}, false).empty());
   std::vector<r::Game> many;
   for (int i = 0; i < 200; ++i) many.push_back({"k" + std::to_string(i), "1.0.0"});
-  const std::string u = r::start_url(base, "2.5.4", "111", many, false);
+  const std::string u = r::start_url(base, "battletech", "2.5.4", "111", many, false);
   const std::string g = u.substr(u.find("&g=") + 3);
   EXPECT(g.size() <= r::kMaxGamesList && g.size() > r::kMaxGamesList - 20 && g.back() == '0' && g.find(",k0.") == std::string::npos && g.rfind("k0.", 0) == 0);
   // The catalog's "report": an https address taken; another refused by a strict read, left out (said) by a fetched one's.

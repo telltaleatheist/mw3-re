@@ -18,9 +18,9 @@ keeps what makes it the BattleTech launcher, and builds it with the kit's
   program's file name, the launcher's name, its window title, its older
   name in the update words), its addresses (the owner, the counts' site,
   the self-update repos and file stems), its names on the player's disk
-  (below), the Setup's AppId, the variables'
-  prefix (`MW3_`: the code reads `sdlfe::family::env("GAMES_DIR")`) and
-  the catalog's sources and keys (Where the launcher looks, below).
+  (below), its name in the usage report (`report_name`; The report, below),
+  the Setup's AppId, the variables' prefix (`MW3_`: the code reads
+  `sdlfe::family::env("GAMES_DIR")`) and the catalog's sources and keys (Where the launcher looks, below).
 - `src/upgrades/update/games.json`: the built-in catalog.
 - `src/battletech_family.cpp`: the hooks (`frontend/sdl/family_games.h`):
   the games the code knows by place (the catalog's first six: their kit
@@ -2407,7 +2407,7 @@ report on (`launcher-report.txt` in its data folder: `launcher=<date>`,
 Where no date can be kept (a read-only folder, a full disk) every flag is 0:
 the start or play is counted, never as a first (BT-176).
 
-`GET <catalog "report">?r=1&e=start|play&launcher=<ver>&os=mac|windows|linux&d=0|1&w=0|1&m=0|1[&g=<key>.<ver>.<dwm>,...][&own=1]`
+`GET <catalog "report">?r=2&f=<family>&e=start|play&launcher=<ver>&os=mac|windows|linux&d=0|1&w=0|1&m=0|1[&g=<key>.<ver>.<dwm>,...][&own=1]`
 
 - The address is the signed catalog's top-level field `report` (in it since
   revision 25). A newer fetched catalog's wins over the built-in's, none
@@ -2415,7 +2415,10 @@ the start or play is counted, never as a first (BT-176).
   It is apart from `counts`. Launchers before 2.5.4 ignore it, and 2.5.4
   never sent one: the catalog had no `report` yet, and its merge of a fetched
   catalog dropped the field (fixed in 2.6.0, BT-171).
-- `r`: the report's format, 1.
+- `r`: the report's format, 2. `f` (BT-190): which launcher sends it, its
+  family.json's `report_name` (`battletech`). The site takes only the names it
+  knows and counts each apart. Up to 2.6.1 the report was `r=1`, the same
+  without `f`: the site still takes it, as BattleTech's.
 - `e`: which report.
   - `e=start`, at each launcher start (once the catalog in use names the
     address, or the start's fetch ends without one): `d`, `w`, `m` are the
@@ -2433,7 +2436,7 @@ the start or play is counted, never as a first (BT-176).
 - Every value is `[A-Za-z0-9._-]{1,40}` (the `g` list at most 1,500
   characters; games past it left out). The site takes a GET with the fields
   in exactly this order, `g` and `own` only when present, nothing else.
-- A new field means a new format, `r=2`; the site keeps taking `r=1`.
+- A new field means a new format, `r=3`; the site keeps taking the older ones.
 - Sent on its own thread, 5 s at most, never retried, never kept for later
   when offline, never waited on. The site answers 204 and keeps no address.
 - **Off.** `send_update_counts` off sends nothing (Counts, above).
