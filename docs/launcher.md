@@ -3324,15 +3324,16 @@ is missing as before (MechWarrior 1, above).
   install, its own original files. "Up to": a need's setup that finds a
   copy (a disc in a drive, an install) skips their download.
 - **INSTALL ALL** starts one job (one bar, `launcher_job.h`) and queues
-  the needs, then the game, on `update_queue_`; each is installed by
+  the needs, then the game, as one group (the kit's `core/group.h`); each is installed by
   `install_game_now` exactly as its own DOWNLOAD would (its package, then
   `get_original` when its status says its files are missing), into its
   usual folder (the place screen is not asked). `got_original` goes on to
-  the next in the queue after MechWarrior 3's or Pirate's Moon's files are
+  the next in the group after MechWarrior 3's or Pirate's Moon's files are
   put in use; MechWarrior 3's notes screen waits for PLAY (`mw3_ready`,
-  still unseen) while the queue runs.
-- **CANCEL** during the job, or a failure, stops the queue there: what is
-  installed stays, the rest is not started (`r.cancelled` clears the queue).
+  still unseen) while the group runs.
+- **CANCEL** during the job, or a failure, stops the group there: what is
+  installed stays, the rest is not started. A need whose original files alone
+  fail doesn't stop it.
 - **The Remake's status** is then asked with the new copies (`--with`),
   as `find_mw1` does after any install.
 - Checked by `sdl_program_launcher_installs_what_a_game_needs` (a stand-in
@@ -3618,9 +3619,10 @@ went with the folder at every update and uninstall. The rules now
   old app goes to `kept files` in the launcher's settings folder, for a
   clicked update and one put in place at a start.
 - *A background update:* UNINSTALL, and INSTALL FROM A FILE, stop it and wait
-  for it to end before they touch the folder (`stop_bg_game`); one the game
-  is already putting in itself is waited for, as it goes on without the
-  launcher. A finished download is put in place only while the game is still
+  for it to end before they touch the folder (`Jobs::take`); one already being
+  put in place finishes first. It went in even if the uninstall or the install
+  is then canceled, so the game is looked at again after either. LOCATE THE
+  REBUILD and UNLINK are refused while one is being put in place. A finished download is put in place only while the game is still
   installed.
 - *A running game* started outside the launcher (one it started has its
   UNINSTALL grayed) is not uninstalled: "Game X is running. Close it and try
