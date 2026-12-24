@@ -38,6 +38,7 @@
   FOLDER lay over most of that button. Every button on that screen is now clear of the others.
 - **A long folder path stays readable.** On the same screen, the folder in use is shortened in its middle, so you can
   still read its last name.
+- **The green checkmark beside a game's linked files is centered in its circle.**
 - **A stopped install leaves nothing behind.** If you stop an install, or it fails, the folder you picked is left as it
   was. Before, two small files stayed behind in it.
 - **The launcher's log on Windows includes its error messages.** Before, they were lost in a normal start, so a log sent

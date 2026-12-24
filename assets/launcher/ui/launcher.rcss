@@ -269,8 +269,9 @@ btn.seg.off .divider { background: #5a616a; }
 .gamepage .fhead { margin-top: 12dp; height: 14dp; color: #ffb040; font-size: 12dp; line-height: 14dp; }
 .gamepage .file { display: flex; align-items: center; width: 640dp; height: 35dp; margin-top: 4dp; padding: 0 6dp 0 10dp; border: 1dp #2c333d;
                   border-radius: 2dp; background: #161b21; }
-.gamepage .file .sign { flex: none; width: 14dp; height: 14dp; margin-right: 9dp; border: 1.5dp #8fd18f; border-radius: 7dp; text-align: center; }
-.gamepage .file .sign img { width: 9dp; height: 8dp; margin-top: 3dp; image-color: #8fd18f; }
+.gamepage .file .sign { display: flex; align-items: center; justify-content: center; flex: none; width: 14dp; height: 14dp; margin-right: 9dp;
+                        border: 1.5dp #8fd18f; border-radius: 7dp; text-align: center; }
+.gamepage .file .sign img { flex: none; width: 8dp; height: 7dp; image-color: #8fd18f; }
 .gamepage .file .sign .bang { display: none; font-size: 11dp; line-height: 14dp; color: #f0a020; }
 .gamepage .file.missing .sign { border-color: #f0a020; }
 .gamepage .file.missing .sign img { display: none; }
