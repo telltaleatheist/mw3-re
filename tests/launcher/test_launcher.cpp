@@ -6623,7 +6623,7 @@ TEST(sdl_program_launcher_sends_its_report) {
         {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"}, {"MW3_CATALOG_URL", "file://" + dir + "/catalog.json"},
         {"MW3_UPDATE_API", "file://" + dir + "/api/launcher.json"}, {"MW3_LAUNCHER_FRAMES", "120"}, {"MW3_LAUNCHER_FRAMES_HOLD", "checks"},
         {"MW3_NO_IMPORT", "1"}, {"TMPDIR", dir + "/tmp"}, {"MW3_PM_BIN", ""}, {"MW3_MW1_BIN", ""}, {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""},
-        {"MW3_CHIRM_BIN", ""}, {"MW3_LAUNCHER_PRESS", "GAME X"}, {"MW3_REPORT_TODAY", c.today}, {"MW3_DOWNLOAD_LOCAL_HTTP", "1"},
+        {"MW3_CHIRM_BIN", ""}, {"MW3_LAUNCHER_PRESS", "GAME X"}, {"MW3_REPORT_TODAY", c.today}, {"MW3_TODAY", "2031-05-06"}, {"MW3_DOWNLOAD_LOCAL_HTTP", "1"},
         {"MW3_REPORT_TO", "http://127.0.0.1:" + std::to_string(c.offline ? 9 : port) + "/launcher/report"}, {"MW3_COUNTS_TO", "http://127.0.0.1:9/hit"}};
     if (c.own) env.push_back({"REKIT_OWN_TRAFFIC", "1"});
     size_t before;
@@ -6657,6 +6657,9 @@ TEST(sdl_program_launcher_sends_its_report) {
       return false;
     };
     const std::string own = c.own ? "&own=1" : "";
+    // The player's own day of each play (BT-214) is kept, sent or not, and is in no address.
+    EXPECT(read(dir + "/wd/last-played.txt") == "btx\t2031-05-06\n");
+    for (const std::string& g : got) EXPECT(!has(g, "2031"));
     if (name == "first") {
       EXPECT(got.size() == 2 && asked_for("start", "&d=1&w=1&m=1&g=btx.0.1.0.000") && asked_for("play", "&d=1&w=1&m=1&g=btx.0.1.0.000"));
       EXPECT(has(read(state), "launcher=2026-12-31\n") && has(read(state), "game.btx=2026-12-31\n"));
@@ -11665,7 +11668,9 @@ TEST(launcher_keeps_the_day_a_game_was_played_to_itself) {
     const LauncherRun r = run_launcher_with(name, "READY\nsleep 1", nullptr,
                                             {{"MW3_TODAY", today}, {"MW3_LAUNCHER_STATE", dir + "/state.jsonl"}, {"MW3_LAUNCHER_FRAMES", "120"}, {"MW3_CURL_ARGS_TO", dir + "/curl"}},
                                             [&](const std::string& d) { if (!before.empty()) std::ofstream(d + "/wd/last-played.txt") << before; }, play);
-    EXPECT(r.exited && has(r.log, "e=play") == play && !has(r.log, "2031-") && !has(text_of(dir + "/curl"), "2031-"));  // neither the old day nor the new
+    const std::string asked = text_of(dir + "/curl");
+    EXPECT(r.exited && has(asked, "e=start"));  // a play's own: sdl_program_launcher_sends_its_report
+    EXPECT(!has(asked, "2031-") && !has(r.log, "2031-"));  // neither the old day nor the new
     std::string state = text_of(dir + "/state.jsonl");
     state = state.substr(state.rfind("\n{") == std::string::npos ? 0 : state.rfind("\n{"));
     const size_t mw3 = state.find("\"key\": \"mw3\""), at = state.find("\"last_played\": ", mw3);
