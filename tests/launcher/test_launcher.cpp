@@ -8345,7 +8345,6 @@ TEST(sdl_games_move_leaves_no_bare_games_folder) {
   }
   if (!check::failures) fs::remove_all(base, ec);
 }
-#endif
 
 // A game's setup asked and then given up (BT-214): told to stop, and ended when it takes no notice within the time it has.
 // One that heeds it ends at once, with its own words.
@@ -8383,7 +8382,6 @@ TEST(sdl_games_a_setup_given_up_is_ended) {
   fs::remove_all(dir, ec);
 }
 
-#if !defined(_WIN32)
 // A game's --status read whatever else it prints (2.1.1, mech1-remake-re #2): its errors share the stream, so a line
 // holding a '{' before the status (here {"x": "y"}, on stdout and on stderr) or text with a '}' after it must not
 // shift the object; the status is found from its own {"kit": to its matching '}'. A plain answer reads as before.
