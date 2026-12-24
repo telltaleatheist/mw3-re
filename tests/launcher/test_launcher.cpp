@@ -2631,6 +2631,122 @@ TEST(sdl_program_launcher_reads_every_games_own_record) {
   if (!check::failures) fs::remove_all(dir, ec);
 }
 
+// BT-201: a check run (hidden, a shot, or a check's variable set) never uses the player's own folders: without a stand-in
+// for the usual one it doesn't start and says which variable is missing. With one it reads nothing of the player's:
+// their usual folder, the family record, a game installed where it says and one that recorded itself stay unread and
+// unasked. A plain start uses them all. The "real" home here is a stand-in, for macOS (CFFIXED_USER_HOME) and SDL too.
+TEST(sdl_program_launcher_check_runs_never_use_the_players_folders) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_own_folders", home = dir + "/home";
+#if defined(__APPLE__)
+  const std::string data = home + "/Library/Application Support/BattleTech";
+#else
+  const std::string data = home + "/.local/share/BattleTech";
+#endif
+  fs::remove_all(dir, ec);
+  for (const std::string& d : {dir + "/api", dir + "/tmp", data + "/MechWarrior 3", data + "/Inception Rebuild", home + "/Games/Inception Rebuild"}) fs::create_directories(d, ec);
+  for (const char* repo : {"mech3-re", "mech3-pm-re", "mech1-remake-re", "mech1-re", "inception-re", "inception-remake-re"}) std::ofstream(dir + "/api/" + repo + ".json") << "[]";
+  const std::string prog = home + "/Games/Inception Rebuild/chi", asked = dir + "/asked";
+  std::ofstream(prog, std::ios::binary) << "#!/bin/sh\necho \"$@\" >> '" + asked + "'\nexit 1\n# " << std::string("MW3-PROGRAM") + "-VERSION:chi-v1.0.0" << '\0' << "\n";
+  fs::permissions(prog, fs::perms::owner_all, ec);
+  std::ofstream(home + "/Games/Inception Rebuild/rebuild-game-folder.txt") << "game=chi\n";
+  std::ofstream(data + "/battletech-root.txt") << "root=" + home + "/Games\nscope=user\nby=launcher\nat=2026-12-23\n";
+  std::ofstream(data + "/Inception Rebuild/rebuild-program.txt") << "game=chi\nprogram=" + prog + "\nversion=chi-v1.0.0\n";
+  std::ofstream(data + "/MechWarrior 3/mw3.cfg") << "volume=7\n";
+  const auto all = [&](const std::string& root) {  // every file and folder, its size and time
+    std::string t;
+    std::set<std::string> lines;
+    for (const auto& e : fs::recursive_directory_iterator(root, ec))
+      lines.insert(e.path().string().substr(root.size()) + "|" + (e.is_regular_file(ec) ? std::to_string(e.file_size(ec)) : "-") + "|" +
+                   (e.is_directory(ec) ? "" : std::to_string(static_cast<long long>(e.last_write_time(ec).time_since_epoch().count()))));
+    for (const std::string& l : lines) t += l + "\n";
+    return t;
+  };
+  const std::string before = all(home);
+  const char* vars[] = {"HOME", "XDG_DATA_HOME", "TMPDIR", "MW3_PREF_ROOT", "MW3_LAUNCHER_APP_ID"};  // the last two: this program's own guard (main.cpp)
+  struct Run {
+    int code = -1;
+    std::string log;
+  };
+  // `stop`: ended by a SIGTERM once its log says this (a plain start ends by itself never).
+  const auto run = [&](const std::string& name, std::vector<std::string> args, std::vector<std::pair<std::string, std::string>> env, const char* stop = nullptr) {
+    std::map<std::string, std::string> was;
+    for (const char* v : vars)
+      if (const char* x = std::getenv(v)) was[v] = x;
+    unsetenv("MW3_PREF_ROOT"), unsetenv("MW3_LAUNCHER_APP_ID");
+    env.insert(env.begin(), {{"HOME", home}, {"CFFIXED_USER_HOME", home}, {"XDG_DATA_HOME", home + "/.local/share"}, {"TMPDIR", dir + "/tmp"},
+                             {"RE_KIT_TEST", "1"},  // no /Applications (rekit::applications_folder)
+                             {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_UPDATE_API", "file://" + dir + "/api/mech3-re.json"}, {"MW3_CATALOG_START", "none"},
+                             {"MW3_NO_IMPORT", "1"}, {"MW3_MW1_BIN", ""}, {"MW3_MW1R_BIN", ""}, {"MW3_CHI_BIN", ""}, {"MW3_CHIRM_BIN", ""},
+                             {"MW3_COUNTS_TO", "http://127.0.0.1:9/"}, {"MW3_REPORT_TO", "http://127.0.0.1:9/"}});
+    for (const auto& [k, v] : env) setenv(k.c_str(), v.c_str(), 1);
+    args.insert(args.end(), {"--window", "640x480", "--nosound"});
+    const std::string file = dir + "/" + name + ".log";
+    const pid_t pid = spawn_launcher(args, file);
+    for (const auto& [k, v] : env) unsetenv(k.c_str());
+    for (const auto& [k, v] : was) setenv(k.c_str(), v.c_str(), 1);
+    const auto read = [](const std::string& p) {
+      std::ifstream f(p, std::ios::binary);
+      return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    };
+    if (stop) {
+      for (int i = 0; i < 600 && read(file).find(stop) == std::string::npos; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      kill(pid, SIGTERM);
+    }
+    Run r;
+    int status = 0;
+    if (waited(pid, &status, 60) && WIFEXITED(status)) r.code = WEXITSTATUS(status);
+    r.log = read(file);
+    std::printf("  %s: exit %d%s%s\n", name.c_str(), r.code, r.log.find("Not started.") != std::string::npos ? ", not started" : "",
+                r.log.find("games: chi: found") != std::string::npos ? ", the player's Inception found" : "");
+    return r;
+  };
+  const auto untouched = [&](const std::string& name) {
+    const std::string now = all(home);
+    if (now != before) std::printf("  %s: the player's folders are now:\n%s", name.c_str(), now.c_str());
+    if (fs::exists(asked, ec)) std::printf("  %s: the player's game was asked\n", name.c_str());
+    return now == before && !fs::exists(asked, ec);
+  };
+  const std::pair<std::string, std::string> frames{"MW3_LAUNCHER_FRAMES", "30"}, usual{"MW3_USUAL_FOLDER", dir + "/usual/MechWarrior 3"}, pref{"MW3_PREF_ROOT", dir + "/pref"};
+  const std::string wd = dir + "/wd";
+  // No stand-in: not started, the variable named, in its own log too.
+  for (const auto& [name, args, env] : std::vector<std::tuple<std::string, std::vector<std::string>, std::vector<std::pair<std::string, std::string>>>>{
+           {"hidden", {"--hidden", "--write-dir", wd}, {frames}},
+           {"hidden, no write dir", {"--hidden"}, {frames}},
+           {"a shot", {"--write-dir", wd, "--launcher-shot", dir + "/none.bmp"}, {}},
+           {"frames", {"--write-dir", wd}, {frames}},
+           {"a live check", {"--write-dir", wd}, {frames, {"MW3_LIVE_CHECK", "1"}, {"MW3_SOURCES_FILE", dir + "/none.json"}}},
+           {"a games folder alone", {"--hidden", "--write-dir", wd}, {frames, {"MW3_GAMES_DIR", dir + "/games"}}}}) {
+    fs::remove_all(wd, ec);
+    const Run r = run(name, args, env);
+    EXPECT(r.code == 2 && has(r.log, "mw3launcher: a check run never uses the player's own folders: MW3_USUAL_FOLDER is missing ("));
+    EXPECT(untouched(name) && !fs::exists(dir + "/none.bmp", ec));
+    if (name == "hidden") {
+      std::ifstream f(wd + "/mw3launcher.log");
+      EXPECT(has(std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>()), "MW3_USUAL_FOLDER is missing"));
+    }
+  }
+  // One stand-in: started, nothing of the player's read, asked or written. No games folder given: none used.
+  for (const auto& [name, args, env] : std::vector<std::tuple<std::string, std::vector<std::string>, std::vector<std::pair<std::string, std::string>>>>{
+           {"hidden, in place of the usual folder", {"--hidden", "--write-dir", wd}, {frames, usual}},
+           {"hidden, no write dir, in place of them all", {"--hidden"}, {frames, pref}},
+           {"a shot, in place of the usual folder", {"--write-dir", wd, "--launcher-shot", dir + "/shot.bmp"}, {usual}},
+           {"frames, in place of the usual folder", {"--write-dir", wd}, {frames, usual}}}) {
+    fs::remove_all(wd, ec);
+    const Run r = run(name, args, env);
+    EXPECT(r.code == 0 && has(r.log, "games: chi: not installed") && !has(r.log, home.c_str()));
+    EXPECT(untouched(name));
+  }
+  EXPECT(fs::exists(dir + "/pref/BattleTech/MechWarrior 3/mw3launcher.log", ec));
+  // A player's start, as ever: the usual folder in use, the installed game found and asked.
+  const Run plain = run("a plain start", {}, {}, "games: chi: found ");
+  EXPECT(has(plain.log, ("games: chi: found " + prog + " (its record), linked").c_str()) && has(plain.log, (", write dir " + data + "/MechWarrior 3\n").c_str()));
+  EXPECT(has(plain.log, ("the family folder: " + home + "/Games\n").c_str()));
+  EXPECT(fs::exists(data + "/MechWarrior 3/mw3launcher.log", ec) && fs::exists(asked, ec));
+  if (!check::failures) fs::remove_all(dir, ec);
+}
+
 // A live check (MW3_LIVE_CHECK=1, 2026-11-27): a hidden run asks the real addresses, as a player's start does, so a
 // release is checked without a window. Here every real address is https://127.0.0.1/ (nothing listens: refused at
 // once, no network): a signed catalog naming that home cached by a first run, and a sources file naming a catalog

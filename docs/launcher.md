@@ -698,6 +698,19 @@ start a source its successor dropped. Only the start's fetch holds them. A
 game's `"downloads": false` means its entry has no sources at all
 (DEPLOY.md, The sources switch); the launcher then offers none.
 
+**A check run never uses the player's own folders** (BT-201). A check run is `--hidden`, a shot, or a start with one of
+`MW3_LAUNCHER_FRAMES`, `MW3_LIVE_CHECK`, `MW3_LAUNCHER_APP_ID`, `MW3_USUAL_FOLDER`, `MW3_PREF_ROOT` or `MW3_GAMES_DIR` set.
+- It needs a stand-in for the usual folder: `MW3_USUAL_FOLDER` (MechWarrior 3's; the other games' are beside it) or
+  `MW3_PREF_ROOT` (the folder they are all in). On macOS and Windows a scratch `HOME` or `APPDATA` doesn't move the real
+  one. Without either it doesn't start: exit 2, and the variable missing is named in its output and, with
+  `--write-dir`, in its log. A portable copy has its own folder and needs neither.
+- Without `MW3_GAMES_DIR` it has no games folder. It never looks for games installed on this computer (Applications,
+  the registry, the family folder), so it never starts one to ask its state. It doesn't read or write the family record,
+  and it leaves the taskbar's pins alone unless `MW3_PINS_DIR` names some.
+- A real game in the games folder it was given is still asked, and keeps its own data where that game does.
+
+Test: `sdl_program_launcher_check_runs_never_use_the_players_folders`.
+
 **A live check** (`MW3_LIVE_CHECK=1`, 2026-11-27) lifts that one rule, so
 a release is checked without a window: a check run then asks the real
 addresses, as a player's start does: the catalog's (https only, its `.sig`
@@ -706,7 +719,8 @@ releases and the launcher's own, on every home. Every other check-run rule
 holds: only folders it is given (its own games folder), no picker, no
 trash, `MW3_SOURCES_FILE` still read. Run it with a scratch write dir:
 
-    MW3_LIVE_CHECK=1 MW3_LAUNCHER_FRAMES=600 mw3launcher --hidden --nosound --write-dir <scratch>
+    MW3_USUAL_FOLDER="<scratch>/usual/MechWarrior 3" MW3_PREF_ROOT=<scratch>/pref \
+      MW3_LIVE_CHECK=1 MW3_LAUNCHER_FRAMES=600 mw3launcher --hidden --nosound --write-dir <scratch>/wd
 
 and read the log: each catalog address "answered, signed", the revision in
 use, each game's "at <home>: answered", and the update check's verdict.

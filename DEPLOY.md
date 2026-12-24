@@ -169,8 +169,9 @@ Releases are cut by the lead session when the project owner clears them.
    files, `SHA256SUMS` and `SHA256SUMS.sig`, not a draft or a prerelease.
 7. **Check it live:** download every asset again and check its checksum, then
    run the previous release's launcher, press its update, and confirm it
-   finds the new one. Without a window: `MW3_LIVE_CHECK=1 MW3_LAUNCHER_FRAMES=600
-   mw3launcher --hidden --nosound --write-dir <scratch>` asks the real
+   finds the new one. Without a window: `MW3_USUAL_FOLDER="<scratch>/usual/MechWarrior 3"
+   MW3_PREF_ROOT=<scratch>/pref MW3_LIVE_CHECK=1 MW3_LAUNCHER_FRAMES=600
+   mw3launcher --hidden --nosound --write-dir <scratch>/wd` asks the real
    catalog and releases, and its log says what each answered
    (docs/launcher.md, A live check).
 
@@ -187,7 +188,8 @@ are live, so the catalog names it):
 
 0. Look at it first: sign a copy with a throwaway key (`sign.py --new-key`),
    list that key and the copy's `file://` address in a sources file, and run
-   `MW3_SOURCES_FILE=<it> mw3launcher --launcher-shot <file>.bmp --nosound --write-dir <scratch>`
+   `MW3_USUAL_FOLDER="<scratch>/usual/MechWarrior 3" MW3_PREF_ROOT=<scratch>/pref MW3_SOURCES_FILE=<it>
+   mw3launcher --launcher-shot <file>.bmp --nosound --write-dir <scratch>/wd`
    (`MW3_LAUNCHER_LIST_Y=<px>` scrolls the list). The real key signs only
    what was looked at.
 1. `MW3_SIGNING_KEY=<key file> python3 -I tools/package/publish_catalog.py <folder>`

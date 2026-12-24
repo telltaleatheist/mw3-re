@@ -16,6 +16,8 @@ tests whose names contain one of those, `MW3_SKIP` leaves some out.
   folder: `MW3_PINS_DIR` (the taskbar pins), `MW3_LAUNCHER_APP_ID` (a stand-in Setup AppId) and `MW3_PREF_ROOT`
   (SDL's pref path, which `usual_folder` reads). It refuses to run, exit 2, when the usual folder (or, on Windows,
   the pins folder) still resolves outside that folder. A test that sets its own puts these back after.
+- A launcher started by hand, hidden or as a check, refuses to start without `MW3_USUAL_FOLDER` or `MW3_PREF_ROOT`
+  (BT-201; docs/launcher.md, A check run never uses the player's own folders).
 
 ## The test ledger
 

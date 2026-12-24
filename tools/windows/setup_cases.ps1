@@ -372,7 +372,8 @@ function Run-Launcher([string]$exe, [string]$w, [string]$wd, [hashtable]$envs, [
   # APPDATA its own: the family settings and record a twin launcher writes never reach the player's. REKIT_OWN_TRAFFIC:
   # its fetch of the live catalog marked as ours (BT-143, docs/launcher.md, Counts).
   $all = @{ MW3_GAMES_API = (File-Url (Join-Path $w 'api')) + '/{repo}.json'; MW3_GAMES_DIR = (Join-Path $w 'games'); MW3_CATALOG_START = 'none'
-            MW3_NO_IMPORT = '1'; MW3_COUNTS_TO = 'http://127.0.0.1:9/hit'; APPDATA = (Join-Path $w 'appdata'); REKIT_OWN_TRAFFIC = '1' }
+            MW3_NO_IMPORT = '1'; MW3_COUNTS_TO = 'http://127.0.0.1:9/hit'; APPDATA = (Join-Path $w 'appdata'); REKIT_OWN_TRAFFIC = '1'
+            MW3_USUAL_FOLDER = (Join-Path $w 'usual\MechWarrior 3') }  # BT-201: a check run needs one; the games' folders are beside it
   foreach ($k in $envs.Keys) { $all[$k] = $envs[$k] }
   New-Item -ItemType Directory -Force $all['APPDATA'] | Out-Null
   $before = @{}
@@ -886,6 +887,7 @@ try {
             [IO.File]::WriteAllText((Join-Path $w 'none.json'), '[]', $Utf8)
             $envs = @{ MW3_LAUNCHER_APP_ID = $TL; MW3_LAUNCHER_FRAMES = '900'; SDL_VIDEO_DRIVER = 'dummy'; SDL_AUDIO_DRIVER = 'dummy'; MW3_CATALOG_START = 'none'
                        MW3_NO_IMPORT = '1'; MW3_COUNTS_TO = 'http://127.0.0.1:9/hit'; APPDATA = (Join-Path $w 'appdata'); REKIT_OWN_TRAFFIC = '1'
+                       MW3_USUAL_FOLDER = (Join-Path $w 'usual\MechWarrior 3')
                        MW3_GAMES_API = (File-Url (Join-Path $w 'none.json')); MW3_GAMES_DIR = (Join-Path $w 'games'); MW3_UPDATE_API = (File-Url (Join-Path $w 'none.json')) }
             $exe = Join-Path $dir 'mw3launcher.exe'
             $saved = @{}
@@ -960,6 +962,7 @@ try {
             [IO.File]::WriteAllText((Join-Path $w "api\$repo.json"), '[]', $Utf8) }
           $envs = @{ MW3_GAMES_API = (File-Url (Join-Path $w 'api')) + '/{repo}.json'; MW3_GAMES_DIR = (Join-Path $w 'games'); MW3_CATALOG_START = 'none'
                      MW3_NO_IMPORT = '1'; MW3_COUNTS_TO = 'http://127.0.0.1:9/hit'; APPDATA = (Join-Path $w 'appdata'); REKIT_OWN_TRAFFIC = '1'
+                     MW3_USUAL_FOLDER = (Join-Path $w 'usual\MechWarrior 3')
                      MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_APP_ID = $TL; MW3_STAGE_AS_VERSION = '9.0.0'
                      MW3_LAUNCHER_FRAMES = '300'; MW3_LAUNCHER_FRAMES_HOLD = 'checks,background'; SDL_VIDEO_DRIVER = 'dummy'; SDL_AUDIO_DRIVER = 'dummy' }
           $saved = @{}

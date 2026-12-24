@@ -90,7 +90,8 @@ def run(exe, work, catalog, sources, name):
     env = dict(os.environ, SDL_VIDEO_DRIVER='dummy', SDL_AUDIO_DRIVER='dummy', TMPDIR=str(tmp), MW3_NO_IMPORT='1',
                MW3_LAUNCHER_FRAMES='60', MW3_CATALOG_URL=catalog.as_uri(), MW3_SOURCES_FILE=str(sources),
                MW3_GAMES_API=(work / 'api').as_uri() + '/{repo}.json', MW3_GAMES_DIR=str(games),
-               MW3_UPDATE_API=(work / 'api' / 'launcher.json').as_uri(), MW3_COUNTS_TO='http://127.0.0.1:9/hit')
+               MW3_UPDATE_API=(work / 'api' / 'launcher.json').as_uri(), MW3_COUNTS_TO='http://127.0.0.1:9/hit',
+               MW3_USUAL_FOLDER=str(work / f'usual-{name}' / 'MechWarrior 3'), MW3_PREF_ROOT=str(work / f'pref-{name}'))
     log = work / f'{exe.parent.parent.parent.parent.name}-{name}.log'
     with open(log, 'wb') as out:
         r = subprocess.run([str(exe), '--write-dir', str(wd), '--window', '640x480', '--nosound', '--hidden'], env=env,
