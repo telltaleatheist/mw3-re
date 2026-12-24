@@ -1389,6 +1389,12 @@ the launcher stays open; the next part of the same press (a DOWNLOAD's original 
   has handed the update (or its removal) to its own Setup. The question then says it finishes by itself, and the button
   is QUIT; an open question changes as it happens. The launcher never ends that Setup: a quit only stops waiting for it.
   A game still at its `install` step is waited for, up to 10 minutes (30 s before it).
+- **Stopped too late** (BT-212, `finish_closing`): what was at its last step when the launcher closed (a download being
+  unpacked, a game's setup that no longer listens) may end well all the same. What it did is then kept: the folder the
+  player picked for it, the game files named in mw3.cfg, the note of the launcher's own update. Nothing is shown, asked
+  or started. An install or update that ends so isn't counted: the count would hold the quit up for the network.
+  Before, the next start didn't know a game in a folder the player had picked. Test:
+  `launcher_closing_keeps_an_install_that_ended_well`.
 - **Never held up: the computer shutting down, restarting or logging out** (`sdl_quit.h`).
   - The Mac: the quit event names its reason. AppKit passes SDL the quit once that event is over, so the launcher takes
     the event itself. SIGTERM and SIGINT are told apart too.

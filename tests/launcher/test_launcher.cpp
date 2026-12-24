@@ -10783,11 +10783,12 @@ class HeldServer {
 };
 
 // Game X (btx) of a test catalog, 0.2.0 out, its releases list and its download from `web`; installed at 0.1.0 when
-// asked. Its program runs until <dir>/stop is there. `launcher`: a 98.1.0 out too, its download nowhere.
+// asked. Its program runs until <dir>/stop is there. `launcher`: a 98.1.0 out too, its download nowhere. `pad`: zeros
+// beside its program in the download, so unpacking it takes a while.
 struct GameX {
   std::string dir, log;
   std::vector<std::pair<std::string, std::string>> env;
-  GameX(const std::string& d, const std::string& web, bool installed, bool launcher = false, bool good_sum = true) : dir(d), log(d + "/launcher.log") {
+  GameX(const std::string& d, const std::string& web, bool installed, bool launcher = false, bool good_sum = true, size_t pad = 0) : dir(d), log(d + "/launcher.log") {
     namespace fs = std::filesystem;
     std::error_code ec;
     for (const char* s : {"/api", "/games", "/wd/music", "/tmp", "/rel"}) fs::create_directories(dir + s, ec);
@@ -10820,6 +10821,17 @@ struct GameX {
     archive_write_header(z, e);
     archive_write_data(z, sh.data(), sh.size());
     archive_entry_free(e);
+    if (pad) {
+      archive_entry* more = archive_entry_new();
+      archive_entry_set_pathname(more, "pad.bin");
+      archive_entry_set_size(more, static_cast<la_int64_t>(pad));
+      archive_entry_set_filetype(more, AE_IFREG);
+      archive_entry_set_perm(more, 0644);
+      archive_write_header(z, more);
+      const std::string zeros(1 << 20, '\0');
+      for (size_t at = 0; at < pad; at += zeros.size()) archive_write_data(z, zeros.data(), std::min(zeros.size(), pad - at));
+      archive_entry_free(more);
+    }
     archive_write_close(z);
     archive_write_free(z);
     const std::string bytes = text_of(zip);
@@ -11625,6 +11637,61 @@ TEST(launcher_uninstall_forgets_only_the_files_it_removed) {
     std::printf("  %s: install=%s\n", files ? "with its files" : "without them", cfg_line(dir, "install").c_str());
     EXPECT(r.exited && has(r.log, "MechWarrior 3 was uninstalled") && !fs::exists(dir + "/games/mw3/mw3", ec) && fs::exists(dir + "/wd/install", ec) == !files);
     EXPECT(cfg_line(dir, "install") == (files ? std::string() : dir + "/wd/install") && cfg_line(dir, "volume") == "80");
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
+// Closed when it was too late to stop an install (unpacking; a game's own setup at its last step): what went in is kept
+// where the player wanted it, and the next start finds it there.
+TEST(launcher_closing_keeps_an_install_that_ended_well) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  {
+    const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_closing_game", to = dir + "/Picked";
+    fs::remove_all(dir, ec);
+    GameX x(dir, "file://" + dir, false, false, true, size_t{600} << 20);
+    GameX next = x;
+    x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "CHANGE FOLDER|DOWNLOAD"}), x.env.push_back({"MW3_LAUNCHER_PICKER", "path:" + to});
+    const pid_t pid = start_until_quit(x, "wait " + dir + "/over;close");
+    EXPECT(log_has(x.log, "work stage: Installing Game X", 30));
+    ::kill(pid, SIGTERM);
+    const std::string log = end_soon(x, pid, 40);
+    const bool in = fs::exists(to + "/btx", ec) && fs::exists(to + "/rebuild-game.txt", ec);
+    const std::string kept = cfg_line(dir, "games_btx");
+    next.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X SETTINGS"}), next.env.push_back({"MW3_LAUNCHER_FRAMES", "90"});
+    const std::string after = next.end(next.start());
+    std::printf("  a game's release: installed %d, games_btx=%s; the next start:\n", in, kept.c_str());
+    lines_with(log, {"launcher: quit:", "is installed.", "work: ", "work stage: ", "screen "}), lines_with(after, {"rebuild: GAME X"});
+    EXPECT(has(log, "told to by the system") && in && kept == to);
+    EXPECT(has(after, ("rebuild: GAME X | Version 0.2.0, up to date. | Linked: " + to).c_str()));
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+  for (const bool pm : {false, true}) {
+    const std::string name = std::string("launcher_closing_") + (pm ? "pm" : "mw3"), dir = std::string(MW3_TEST_TMP) + "/" + name, to = dir + "/Picked", bin = dir + "/bin/game";
+    fs::remove_all(dir, ec);
+    GameX x(dir, "file://" + dir, false);  // its folders and its environment
+    fs::create_directories(dir + "/bin"), fs::create_directories(dir + "/pmwd"), std::ofstream(dir + "/disc.iso") << "a disc";
+    std::ofstream(bin) << takes_a_disc(dir, pm, "  : > \"$R/begun\"; while [ ! -f \"$R/finish\" ]; do sleep 0.05; done\n" + kDiscGoesIn);
+    fs::permissions(bin, fs::perms::owner_all);
+    for (auto& e : x.env)
+      if (e.first == (pm ? "MW3_PM_BIN" : "MW3_GAME_BIN")) e.second = bin;
+    if (!pm) x.env.push_back({"MW3_GAME_BIN", bin});
+    for (const auto& [k, v] : std::vector<std::pair<std::string, std::string>>{
+             {"MW3_PM_WRITE_DIR", dir + "/pmwd"}, {"MW3_LAUNCHER_GO", "1"}, {"MW3_LAUNCHER_PICKER", "path:" + dir + "/disc.iso"}, {"MW3_LAUNCHER_FILES_TO", to},
+             {"MW3_CATALOG_URL", ""},
+             {"MW3_LAUNCHER_PRESS", std::string(pm ? "PIRATE'S MOON" : "MECHWARRIOR 3") + " SETTINGS"}, {"MW3_LAUNCHER_PRESS_THEN", "GAME FILES|PICK A FILE|INSTALL"}})
+      x.env.push_back({k, v});
+    const pid_t pid = start_until_quit(x, "wait " + dir + "/over;close");
+    for (int i = 0; i < 600 && !fs::exists(dir + "/begun", ec); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    EXPECT(fs::exists(dir + "/begun", ec));
+    ::kill(pid, SIGTERM);
+    EXPECT(log_has(x.log, "told to by the system", 10));
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    x.put("finish");
+    const std::string log = end_soon(x, pid), mine = cfg_line(dir, pm ? "pm_install" : "install");
+    std::printf("  %s: %s=%s, the folder holds %s\n", name.c_str(), pm ? "pm_install" : "install", mine.c_str(), held_in(to).c_str());
+    lines_with(log, {"launcher: quit:", "It is set up.", "work: ", "left as it was"});
+    EXPECT(mine == to + "/install" && has(held_in(to), "install|") && has(held_in(to), rekit::kGameFolderMark));
     if (!check::failures) fs::remove_all(dir, ec);
   }
 }
