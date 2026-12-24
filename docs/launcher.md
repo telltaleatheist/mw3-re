@@ -18,8 +18,8 @@ keeps what makes it the BattleTech launcher, and builds it with the kit's
   program's file name, the launcher's name, its window title, its older
   name in the update words), its addresses (the owner, the counts' site,
   the self-update repos and file stems), its names on the player's disk
-  (below), its name in the usage report (`report_name`; The report, below),
-  the Setup's AppId, the variables' prefix (`MW3_`: the code reads
+  (below), its name in the usage report and the counts (`report_name`; The
+  report, below), the Setup's AppId, the variables' prefix (`MW3_`: the code reads
   `sdlfe::family::env("GAMES_DIR")`) and the catalog's sources and keys (Where the launcher looks, below).
 - `src/upgrades/update/games.json`: the built-in catalog.
 - `src/battletech_family.cpp`: the hooks (`frontend/sdl/family_games.h`):
@@ -3312,8 +3312,11 @@ place by hand) through the setup kit (the kit's docs/counts.md), with the
 same fields.
 
 - **What is sent.** One request:
-  `GET <counts>?kind=install|update|self&game=<catalog key, or launcher>&from=<old
+  `GET <counts>?f=<family>&kind=install|update|self&game=<catalog key, or launcher>&from=<old
   version>&to=<new version>&launcher=<this launcher's version>&via=launcher|hand&src=github|mirror|none`.
+  `f` is family.json's `report_name` (`battletech`; BT-218, from 2.7.0), as in
+  the report: the site takes only the names it knows, and counts a request
+  without one (a launcher before 2.7.0, a game's own) as BattleTech's.
   An install's `from` is empty. `src` is the home the package actually came
   from (`Fetched::github`: GitHub's list, `Release::first_home`, served it),
   `none` when the launcher downloaded nothing. Each value is cut to the

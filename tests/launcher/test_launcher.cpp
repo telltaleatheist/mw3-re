@@ -7480,6 +7480,7 @@ TEST(launcher_original_leaves_a_slow_source_for_the_next) {
 // version is dropped); its own install (no version record, no launcher here before) and an update by hand (an older
 // record, no note) from launcher-version.txt, which keeps the highest version (an older launcher records nothing). A
 // check run without MW3_COUNTS_TO never sends to the catalog's address. Every curl_get says MW3-Rebuild-launcher/<version>.
+// Each count begins with the launcher's name, f=battletech (BT-218).
 TEST(sdl_program_launcher_counts_updates) {
   namespace fs = std::filesystem;
   std::error_code ec;
@@ -7544,13 +7545,13 @@ TEST(sdl_program_launcher_counts_updates) {
     bool site = false;            // no MW3_COUNTS_TO: the catalog's counts (the stand-in) used as a player's would be
     const char* left = "";        // launcher-version.txt's version after ("" not checked; "SELF" this build's)
   };
-  const std::string self = "kind=self&game=launcher&from=1.9.9&to=" + version + "&launcher=" + version + "&via=launcher&src=github";
-  const std::string upd = "kind=update&game=btech&from=0.1.0&to=0.2.0&launcher=" + version + "&via=launcher";
+  const std::string self = "f=battletech&kind=self&game=launcher&from=1.9.9&to=" + version + "&launcher=" + version + "&via=launcher&src=github";
+  const std::string upd = "f=battletech&kind=update&game=btech&from=0.1.0&to=0.2.0&launcher=" + version + "&via=launcher";
   const std::string want_github = upd + "&src=github", want_mirror = upd + "&src=mirror";
-  const std::string inst = "kind=install&game=btech&from=&to=0.2.0&launcher=" + version + "&via=launcher&src=github";
-  const std::string file = "kind=install&game=btech&from=&to=0.2.0&launcher=" + version + "&via=launcher&src=none";
-  const std::string own = "kind=install&game=launcher&from=&to=" + version + "&launcher=" + version + "&via=launcher&src=none";
-  const std::string hand = "kind=update&game=launcher&from=1.0.0&to=" + version + "&launcher=" + version + "&via=hand&src=none";
+  const std::string inst = "f=battletech&kind=install&game=btech&from=&to=0.2.0&launcher=" + version + "&via=launcher&src=github";
+  const std::string file = "f=battletech&kind=install&game=btech&from=&to=0.2.0&launcher=" + version + "&via=launcher&src=none";
+  const std::string own = "f=battletech&kind=install&game=launcher&from=&to=" + version + "&launcher=" + version + "&via=launcher&src=none";
+  const std::string hand = "f=battletech&kind=update&game=launcher&from=1.0.0&to=" + version + "&launcher=" + version + "&via=hand&src=none";
   const Case cases[] = {
       {"update", true, true, false, false, "", want_github.c_str()},
       {"mirror", true, true, false, true, "", want_mirror.c_str()},
@@ -7898,7 +7899,7 @@ TEST(sdl_program_launcher_updates_all) {
       EXPECT(ended.rfind(a_fail, 0) == 0 && has(ended, "; Game B 0.2.0: done; Game C 0.2.0: skipped: it's running; BattleTech launcher 98.1.0: not yet: it restarts"));
       EXPECT(at(log, "update all: Game A 0.2.0: failed") < at(log, "games: btb now btb-v0.2.0 at ") && !has(log, "games: bta now") && !has(log, "games: btc now"));
       EXPECT(has(log, ", UPDATE LAUNCHER, CLOSE\n"));
-      EXPECT(mine.size() == 1 && !mine.empty() && mine[0].rfind("GET /hit?kind=update&game=btb&from=0.1.0&to=0.2.0&launcher=", 0) == 0 &&
+      EXPECT(mine.size() == 1 && !mine.empty() && mine[0].rfind("GET /hit?f=battletech&kind=update&game=btb&from=0.1.0&to=0.2.0&launcher=", 0) == 0 &&
              has(mine[0], "&via=launcher&src=github HTTP/1.1"));  // one count, as B's own UPDATE's
       EXPECT(has(log, "job: Updates: game:bta ") && has(log, ", game:btb ") && !has(log, "game:btc ") && has(log, ", launcher 0.0 MB ("));  // one bar
       if (c.go_launcher)  // pressed: the launcher's own download (nowhere): its row failed, CLOSE alone
@@ -9006,9 +9007,13 @@ TEST(launcher_report_flags_and_addresses) {
   for (const char* v : {"1", "0", ""}) {
     setenv("REKIT_OWN_TRAFFIC", v, 1);
     const bool own = std::string(v) == "1";
-    const std::string lc = sdlfe::count_url(base, "update", "mw3", "1.0.0", "1.1.0", "launcher", "github");
+    const std::string lc = sdlfe::count_url(base, "battletech", "update", "mw3", "1.0.0", "1.1.0", "launcher", "github");
     const std::string kc = rekit::count_url(base, "update", "mw3", "1.0.0", "1.1.0", "game", "game", "github");
     EXPECT(ends(lc, "&src=github&own=1") == own && ends(kc, "&src=github&own=1") == own && ends(lc, "&src=github") != own);
+    // BT-218: the launcher's name, then what 2.6.2 sent, unchanged; the kit's (a game's) has no name.
+    const std::string sent_262 = "kind=update&game=mw3&from=1.0.0&to=1.1.0&launcher=" + sdlfe::own_version() + "&via=launcher&src=github" + (own ? "&own=1" : "");
+    EXPECT(lc == base + "?f=battletech&" + sent_262 && kc.rfind(base + "?kind=update&", 0) == 0);
+    EXPECT(sdlfe::count_url(base, "", "update", "mw3", "1.0.0", "1.1.0", "launcher", "github") == base + "?" + sent_262);
     EXPECT(ends(sdlfe::user_agent(), " own") == own && ends(rekit::kit_user_agent(), " own") == own);
     EXPECT(rekit::kit_user_agent().rfind("re-setup-kit/", 0) == 0 && rekit::kit_user_agent().find("unknown") == std::string::npos);
   }
