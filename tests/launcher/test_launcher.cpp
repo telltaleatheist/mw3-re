@@ -11785,20 +11785,46 @@ std::string until_told(const std::string& verb, const std::string& dir) {
          "echo '{\"done\": false, \"step\": \"download\", \"words\": \"At it\", \"fraction\": 0.1}'; : > '" + dir + "/begun'\n"
          "read a; echo \"$a\" > '" + dir + "/told'; echo '{\"done\": true, \"ok\": false, \"cancelled\": true}';;\n";
 }
-// A second game beside Game X, not installed: Game Y (bty), all of it as Game X's.
-void add_game_y(const GameX& x) {
-  const auto as_y = [](std::string s) {
-    for (const auto& [a, b] : {std::pair<std::string, std::string>{"btx", "bty"}, {"Game X", "Game Y"}, {"GAME X", "GAME Y"}, {"\"order\": 7", "\"order\": 8"}})
+// Another game beside Game X (Y, then Z), all of it as Game X's. `installed`: at 0.1.0, its program running until
+// <dir>/stop-<key>. `more`: added to its entry in the games list. `files`: its original files "missing" until
+// <dir>/<key>-in, its setup served.
+struct Other {
+  char letter = 'Y';
+  bool installed = false, good_sum = true;
+  std::string more;
+  bool files = false;
+};
+void add_game(const GameX& x, const Other& o) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string key = std::string("bt") + static_cast<char>(std::tolower(o.letter)), letter(1, o.letter), dir = x.dir;
+  const auto as = [&](std::string s) {
+    for (const auto& [a, b] : {std::pair<std::string, std::string>{"btx", key}, {"Game X", "Game " + letter}, {"GAME X", "GAME " + letter},
+                               {"\"order\": 7", "\"order\": " + std::to_string(7 + o.letter - 'X')}})
       for (size_t at = 0; (at = s.find(a, at)) != std::string::npos; at += b.size()) s.replace(at, a.size(), b);
     return s;
   };
-  const std::string zip = x.dir + "/rel/bty-v0.2.0-test.zip", sh = "#!/bin/sh\necho '{\"kit\": 1, \"game\": \"bty\", \"version\": \"0.2.0\", \"files\": {\"state\": \"ready\", \"where\": \"" + x.dir +
-                                                                  "\"}, \"first_run\": {\"pending\": []}, \"needs\": []}'\nexit 0\n";
+  const auto program = [&](const std::string& v) {
+    return "#!/bin/sh\nR='" + dir + "'\ncase \"$1 $2\" in\n'--status ') if [ -f \"$R/" + key + "-in\" ]; then S=ready; else S=" + (o.files ? "missing" : "ready") +
+           "; fi\n  echo '{\"kit\": 1, \"game\": \"" + key + "\", \"version\": \"" + v + "\", \"files\": {\"state\": \"'$S'\", \"where\": \"" + dir +
+           "\"}, \"first_run\": {\"pending\": []}, \"needs\": []" + (o.files ? ", \"setup\": 1" : "") + "}';;\n"
+           "'--setup --search') echo '{\"done\": true, \"ok\": true, \"path\": \"\"}';;\n"
+           "--*) exit 0;;\n*) : > \"$R/" + key + "-started\"; while [ ! -f \"$R/stop-" + key + "\" ]; do sleep 0.1; done;;\nesac\nexit 0\n";
+  };
+  if (o.installed) {
+    const std::string L = dir + "/games/Game " + letter;
+    fs::create_directories(L, ec);
+    std::ofstream(L + "/" + rekit::kGameFolderMark) << "game=" << key << "\n";
+    std::ofstream(L + "/rebuild-game.txt") << "game=" << key << "\ntag=" << key << "-v0.1.0\nfrom=github\n";
+    std::ofstream(L + "/" + key) << program("0.1.0");
+    fs::permissions(L + "/" + key, fs::perms::owner_all);
+  }
+  const std::string zip = dir + "/rel/" + key + "-v0.2.0-test.zip", sh = program("0.2.0");
   archive* z = archive_write_new();
   archive_write_set_format_zip(z);
   archive_write_open_filename(z, zip.c_str());
   archive_entry* e = archive_entry_new();
-  archive_entry_set_pathname(e, "bty");
+  archive_entry_set_pathname(e, key.c_str());
   archive_entry_set_size(e, static_cast<la_int64_t>(sh.size()));
   archive_entry_set_filetype(e, AE_IFREG);
   archive_entry_set_perm(e, 0755);
@@ -11808,16 +11834,18 @@ void add_game_y(const GameX& x) {
   archive_write_close(z);
   archive_write_free(z);
   const std::string bytes = text_of(zip);
-  std::ofstream(x.dir + "/rel/SHA256SUMS", std::ios::app) << rekit::sha256_hex(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()) << "  bty-v0.2.0-test.zip\n";
-  std::string api = as_y(text_of(x.dir + "/api/btx-re.json"));
+  std::ofstream(dir + "/rel/SHA256SUMS", std::ios::app) << (o.good_sum ? rekit::sha256_hex(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()) : std::string(64, '0'))
+                                                        << "  " << key << "-v0.2.0-test.zip\n";
+  std::string api = as(text_of(dir + "/api/btx-re.json"));
   const size_t size = api.find("\"size\": ") + 8;
   api.replace(size, api.find(',', size) - size, std::to_string(bytes.size()));
-  std::ofstream(x.dir + "/api/bty-re.json") << api;
-  std::string cat = text_of(x.dir + "/catalog.json");
-  const size_t from = cat.find("{\"key\": \"btx\""), to = cat.rfind("]}");
-  cat.insert(to, ", " + as_y(cat.substr(from, to - from)));
-  std::ofstream(x.dir + "/catalog.json") << cat;
+  std::ofstream(dir + "/api/" + key + "-re.json") << api;
+  std::string cat = text_of(dir + "/catalog.json");
+  const size_t from = cat.find("{\"key\": \"btx\""), end = cat.find("\"min_launcher\": \"1.5.2\"", from) + 23, to = cat.rfind("]}");
+  cat.insert(to, ", " + as(cat.substr(from, end - from)) + o.more + "}");
+  std::ofstream(dir + "/catalog.json") << cat;
 }
+void add_game_y(const GameX& x) { add_game(x, {}); }
 }  // namespace
 
 // CANCEL half way through each: the game's folder and its settings as they were, nothing of the download left, the game
@@ -12123,6 +12151,269 @@ TEST(launcher_installs_work_with_the_real_files_and_no_window) {
   EXPECT(pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
   if (!check::failures) fs::remove_all(dir, ec);
 }
+
+namespace {
+bool leftovers(const std::string& dir) {  // of a download, or of files on their way in or out
+  bool left = false;
+  for (const char* d : {"/tmp", "/games"})
+    for (const auto& [at, bytes] : files_under(dir + d))
+      if (has(at, ".zip") || has(at, ".part") || has(at, ".rebuild-part") || has(at, ".rebuild-old")) std::printf("    left: %s\n", at.c_str()), left = true;
+  return left;
+}
+std::string tag_in(const std::string& dir, const std::string& game) {
+  const std::string r = text_of(dir + "/games/" + game + "/rebuild-game.txt");
+  const size_t at = r.find("tag=");
+  return at == std::string::npos ? "-" : r.substr(at + 4, r.find('\n', at) - at - 4);
+}
+std::string all_ended(const std::string& log) {  // UPDATE ALL's last line: how each went
+  const size_t at = log.find("update all: ended: ");
+  return at == std::string::npos ? std::string() : log.substr(at + 19, log.find('\n', at) - at - 19);
+}
+}  // namespace
+
+// UPDATE ALL over three games, the middle one going wrong. "fails": the ones after it still go in, the launcher's own
+// waits. "cancel": what is done stays, the one at work is undone, the rest never begins. "quit": the same, and the next
+// start finds nothing half done.
+TEST(launcher_update_all_with_trouble_in_the_middle) {
+  namespace fs = std::filesystem;
+  for (const char* name : {"fails", "cancel", "quit"}) {
+    const std::string n = name, dir = std::string(MW3_TEST_TMP) + "/launcher_all_middle_" + n;
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    HeldServer web(dir, n == "fails" ? "nothing" : "bty-v0.2.0-test.zip");
+    GameX x(dir, web.url, true, true);
+    add_game(x, {'Y', true, n != "fails"}), add_game(x, {'Z', true});
+    const GameX next = x;
+    const Files y = files_under(dir + "/games/Game Y"), z = files_under(dir + "/games/Game Z");
+    x.env.push_back({"MW3_LAUNCHER_UPDATE_ALL", "1"});
+    if (n == "cancel") x.env.push_back({"MW3_LAUNCHER_CANCEL_AT", "game:bty"});
+    const pid_t pid = n == "quit" ? start_until_quit(x, "wait " + dir + "/coming;close;wait " + dir + "/asked;key Right;key Return") : x.start();
+    std::string log;
+    if (n == "quit") {
+      EXPECT(log_has(x.log, "update all: Game Y 0.2.0: at work", 40));
+      std::this_thread::sleep_for(std::chrono::milliseconds(300));  // half of it in
+      x.put("coming");
+      EXPECT(log_has(x.log, "asked: Your updates are still being installed. If you quit now, the one at work stops, and what is not updated yet keeps the version it has.", 10));
+      x.put("asked");
+      log = end_soon(x, pid);
+    } else {
+      log = x.end(pid);
+    }
+    const std::string ended = all_ended(log);
+    std::printf("  %s: %s | X %s, Y %s, Z %s\n", name, ended.c_str(), tag_in(dir, "Game X").c_str(), tag_in(dir, "Game Y").c_str(), tag_in(dir, "Game Z").c_str());
+    lines_with(log, {"update all: ", "work: ", "quit:"});
+    EXPECT(in_order(log, {"update all: Game X 0.2.0: at work", "Game X 0.2.0 is installed.", "update all: Game Y 0.2.0: at work"}));
+    EXPECT(tag_in(dir, "Game X") == "btx-v0.2.0" && same_files(y, files_under(dir + "/games/Game Y")) && !leftovers(dir));
+    if (n == "fails") {
+      EXPECT(ended.rfind("Game X 0.2.0: done; Game Y 0.2.0: failed: ", 0) == 0 && has(ended, "; Game Z 0.2.0: done; BattleTech launcher 98.1.0: not yet: it restarts"));
+      EXPECT(tag_in(dir, "Game Z") == "btz-v0.2.0");
+    } else {
+      EXPECT(times(log, "launcher: work: ") == 2 && same_files(z, files_under(dir + "/games/Game Z")));
+    }
+    if (n == "cancel")
+      EXPECT(ended == "Game X 0.2.0: done; Game Y 0.2.0: skipped: canceled; Game Z 0.2.0: skipped: canceled; BattleTech launcher 98.1.0: skipped: canceled");
+    if (n == "quit") {
+      web.go = true;
+      const std::string after = next.end(next.start());
+      EXPECT(has(after, "games: btx: installed btx-v0.2.0") && has(after, "games: bty: installed bty-v0.1.0") && !has(after, "work: ") && same_files(y, files_under(dir + "/games/Game Y")));
+    }
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
+// INSTALL ALL for a game that needs two others. "second": the first needed game is in and stays, the second fails: the
+// game that needs it is not installed. "originals": only the first one's original files fail: the rest goes on.
+TEST(launcher_a_needed_game_that_fails_stops_the_rest) {
+  namespace fs = std::filesystem;
+  for (const char* name : {"second", "originals"}) {
+    const std::string n = name, dir = std::string(MW3_TEST_TMP) + "/launcher_need_fails_" + n;
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    GameX x(dir, "file://" + dir, false);
+    const bool files = n == "originals";
+    std::ofstream(dir + "/disc.zip") << "not the disc";
+    add_game(x, {'Y', false, true, files ? ", \"original\": [{\"url\": \"file://" + dir + "/disc.zip\", \"sha256\": \"" + std::string(64, '0') + "\", \"size\": 12, \"name\": \"disc.zip\"}]" : "", files});
+    add_game(x, {'Z', false, files});
+    std::string cat = text_of(dir + "/catalog.json");
+    cat.insert(cat.find("\"min_launcher\""), "\"needs\": [\"bty\", \"btz\"], ");
+    std::ofstream(dir + "/catalog.json") << cat;
+    x.env.push_back({"MW3_LAUNCHER_GAME_INSTALL", "btx"}), x.env.push_back({"MW3_LAUNCHER_NEEDS_GO", "1"});
+    const std::string log = x.end(x.start());
+    std::printf("  %s: X %s, Y %s, Z %s\n", name, tag_in(dir, "Game X").c_str(), tag_in(dir, "Game Y").c_str(), tag_in(dir, "Game Z").c_str());
+    lines_with(log, {"needs: ", "work: ", "job: Game X: ", "original: bt", "is installed", "job: ended"});
+    EXPECT(tag_in(dir, "Game Y") == "bty-v0.2.0" && in_order(log, {"work: DOWNLOADING GAME Y", "Game Y 0.2.0 is installed.", "work: DOWNLOADING GAME Z"}));
+    if (files)
+      EXPECT(in_order(log, {"original: bty: not set up: ", "Game Z 0.2.0 is installed.", "work: DOWNLOADING GAME X", "Game X 0.2.0 is installed."}) && tag_in(dir, "Game X") == "btx-v0.2.0");
+    else
+      EXPECT(!has(log, "work: DOWNLOADING GAME X") && tag_in(dir, "Game Z") == "-" && tag_in(dir, "Game X") == "-");
+    EXPECT(!leftovers(dir));
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
+// Two UPDATEs waiting for two running games: each begins once its own has closed, never beside the other.
+TEST(launcher_two_updates_wait_for_two_games) {
+  namespace fs = std::filesystem;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_two_wait";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  HeldServer web(dir, "bty-v0.2.0-test.zip");
+  GameX x(dir, web.url, true);
+  add_game(x, {'Y', true});
+  x.env.push_back({"MW3_LAUNCHER_FRAMES", "900"}), x.env.push_back({"MW3_LAUNCHER_FRAMES_HOLD", "checks,background,running"});
+  x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "GAME X UPDATE|GAME Y COVER|GAME Y|GAME Y UPDATE"});
+  const pid_t pid = x.start();
+  EXPECT(log_has(x.log, "Game X updates when it closes.", 40) && log_has(x.log, "Game Y updates when it closes.", 40));
+  EXPECT(!has(text_of(x.log), "work: "));
+  x.put("stop-bty");
+  EXPECT(log_has(x.log, "work: UPDATING GAME Y", 40));
+  x.put("stop");  // Game X closes while Game Y's update is half in
+  EXPECT(log_has(x.log, "Game X exited (0)", 40));
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT(!has(text_of(x.log), "work: UPDATING GAME X") && tag_in(dir, "Game X") == "btx-v0.1.0");
+  web.go = true;
+  const std::string log = x.end(pid);
+  lines_with(log, {"pressed ", "updates when", "exited (", "work: ", "is installed"});
+  EXPECT(in_order(log, {"Game Y exited (0)", "work: UPDATING GAME Y", "Game Y 0.2.0 is installed.", "work: UPDATING GAME X", "Game X 0.2.0 is installed."}));
+  EXPECT(times(log, "launcher: work: ") == 2 && tag_in(dir, "Game X") == "btx-v0.2.0" && tag_in(dir, "Game Y") == "bty-v0.2.0" && !leftovers(dir));
+  if (!check::failures) fs::remove_all(dir, ec);
+}
+
+// Game X's update downloads in the background while the player installs Game Y. "beside": Y never waits for it. "cancel":
+// CANCEL ends Y's install alone; the background goes on.
+TEST(launcher_installs_beside_a_background_update) {
+  namespace fs = std::filesystem;
+  for (const char* name : {"beside", "cancel"}) {
+    const std::string n = name, dir = std::string(MW3_TEST_TMP) + "/launcher_beside_" + n;
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    HeldServer web(dir, n == "cancel" ? "-test.zip" : "btx-v0.2.0-test.zip");
+    GameX x(dir, web.url, true);
+    add_game(x, {});
+    x.env.push_back({"MW3_GAMES_AUTO_UPDATE", "1"}), x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME Y"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "DOWNLOAD"});
+    if (n == "cancel") x.env.push_back({"MW3_LAUNCHER_MOUSE", "wait " + dir + "/coming;key Escape"});
+    const pid_t pid = x.start();
+    EXPECT(log_has(x.log, "btx: btx-v0.2.0 downloads in the background", 40) && log_has(x.log, "work: DOWNLOADING GAME Y", 40));
+    if (n == "cancel") std::this_thread::sleep_for(std::chrono::milliseconds(300)), x.put("coming");  // half of it in
+    EXPECT(log_has(x.log, n == "cancel" ? "The download was canceled. Nothing was installed." : "Game Y 0.2.0 is installed.", 40));
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    EXPECT(!has(text_of(x.log), "background update:") && tag_in(dir, "Game X") == "btx-v0.1.0");
+    web.go = true;
+    const std::string log = x.end(pid);
+    std::printf("  %s: X %s, Y %s\n", name, tag_in(dir, "Game X").c_str(), tag_in(dir, "Game Y").c_str());
+    lines_with(log, {"pressed ", "background", "work: ", "is installed", "anceled"});
+    EXPECT(has(log, "btx: background update: Game X 0.2.0 is installed.") && tag_in(dir, "Game X") == "btx-v0.2.0" && !leftovers(dir));
+    EXPECT(tag_in(dir, "Game Y") == (n == "cancel" ? "-" : "bty-v0.2.0") && !has(log, "background update stopped"));
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
+// A background update that is putting files in place is finished, never cut off. "quit": the launcher told to quit as the
+// old copy's 8000 files are on their way out: the new copy is in, whole, nothing of the old one left. "file": the game puts
+// its update in itself (its helper at it 3 seconds more) as the player installs another file of the game: that begins after.
+TEST(launcher_finishes_a_background_update_being_put_in_place) {
+  namespace fs = std::filesystem;
+  for (const char* name : {"quit", "file"}) {
+    const std::string n = name, dir = std::string(MW3_TEST_TMP) + "/launcher_bg_put_" + n, L = dir + "/games/Game X";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    HeldServer web(dir, n == "quit" ? "-test.zip" : "nothing");
+    GameX x(dir, web.url, true);
+    const GameX next = x;
+    x.env.push_back({"MW3_GAMES_AUTO_UPDATE", "1"});
+    std::string log;
+    if (n == "quit") {
+      for (int i = 0; i < 8000; ++i) std::ofstream(L + "/" + std::to_string(10000 + i)) << i;
+      std::string why;
+      EXPECT(rekit::write_manifest(L, {}, nullptr, &why));  // the launcher's, so they go with the old copy
+      std::ofstream(L + "/mine.txt") << "mine";
+      const pid_t pid = start_until_quit(x, "still 1,1");
+      EXPECT(log_has(x.log, "btx: btx-v0.2.0 downloads in the background", 40));
+      web.go = true;
+      bool caught = false;
+      for (int i = 0; i < 40000 && !caught; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(1))) caught = fs::exists(L + "/.rebuild-old", ec);
+      const bool half = caught && fs::exists(L + "/17999", ec);
+      ::kill(pid, SIGTERM);
+      std::printf("  quit: told to %s\n", half ? "with the old copy half out" : caught ? "with the old copy out" : "TOO LATE");
+      EXPECT(half);
+      log = end_soon(x, pid, 60);
+      EXPECT(has(log, "quit: told to by the system: not asked"));
+    } else {
+      put_btx(L + "/btx", "0.1.0", dir, ", \"update\": 2",
+              "--update) : > '" + dir + "/helper'; : > '" + dir + "/begun'\n( sleep 3; echo back > '" + L + "/btx'; echo x > '" + dir + "/put'; rm '" + dir + "/helper' ) >/dev/null 2>&1 &\n"
+              "echo '{\"done\": true, \"ok\": true, \"pending\": \"folder\", \"helper\": \"" + dir + "/helper\"}';;\n");
+      x.env.push_back({"MW3_LAUNCHER_PICKER", "path:" + dir + "/rel/btx-v0.2.0-test.zip"}), x.env.push_back({"MW3_LAUNCHER_INSTALL_TO", L});
+      x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X SETTINGS"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "LOCATE THE REBUILD"}), x.env.push_back({"MW3_LAUNCHER_PRESS_WHEN", dir + "/begun"});
+      log = x.end(x.start());
+      lines_with(log, {"pressed ", "background", "work", "is installed"});
+      EXPECT(in_order(log, {"downloads in the background", "work: INSTALLING FROM A FILE", "work stage: Stopping its update", "Game X is installed from "}));
+      EXPECT(fs::exists(dir + "/put", ec) && !fs::exists(dir + "/helper", ec));  // its helper had ended
+    }
+    std::printf("  %s: X %s, its program %s\n", name, tag_in(dir, "Game X").c_str(), has(text_of(L + "/btx"), "\"version\": \"0.2.0\"") ? "the new one" : "NOT the new one");
+    const Files now = files_under(L);
+    EXPECT(has(text_of(L + "/btx"), "\"version\": \"0.2.0\"") && !leftovers(dir));
+    if (n == "quit") {
+      EXPECT(tag_in(dir, "Game X") == "btx-v0.2.0" && !fs::exists(L + "/10000", ec) && !fs::exists(L + "/17999", ec) && text_of(L + "/mine.txt") == "mine");
+      const std::string after = next.end(next.start());
+      EXPECT(has(after, "games: btx: installed btx-v0.2.0") && same_files(now, files_under(L)));
+    }
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
+#if defined(__APPLE__)
+// The disk fills up while UPDATE ALL unpacks the first of two games (a disk image of 8 MB; its new version needs 30): it
+// failed (the words, today's, don't name the disk), its old version stays whole, and the next game, a small one, still
+// goes in.
+TEST(launcher_update_all_with_a_full_disk) {
+  namespace fs = std::filesystem;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_full_disk";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  GameX x(dir, "file://" + dir, true, false, true, size_t{30} << 20);
+  add_game(x, {'Y', true});
+  const auto said = [](const std::string& command) {
+    std::string out;
+    if (FILE* f = ::popen((command + " 2>&1").c_str(), "r")) {
+      char buf[512];
+      while (std::fgets(buf, sizeof buf, f)) out += buf;
+      ::pclose(f);
+    }
+    return out;
+  };
+  struct Disk {  // attached with no window; detached by its own device however the test ends
+    std::string device, at;
+    std::function<std::string(const std::string&)> run;
+    ~Disk() {
+      for (int i = 0; i < 5 && !device.empty(); ++i, std::this_thread::sleep_for(std::chrono::milliseconds(500)))
+        if (has(run("/usr/bin/hdiutil detach " + device + (i == 4 ? " -force" : "")), "ejected")) std::printf("  %s detached\n", device.c_str()), device.clear();
+      if (!device.empty()) std::printf("  %s NOT detached\n", device.c_str()), ++check::failures;
+      std::error_code e;
+      if (!at.empty()) fs::remove(at, e);  // empty again: its mount point
+    }
+  } disk{"", "", said};
+  std::string at = (fs::temp_directory_path(ec) / "bt-full-disk-XXXXXX").string();  // macOS mounts nothing on an outside drive's folder
+  EXPECT(::mkdtemp(at.data()) != nullptr);
+  disk.at = at;
+  const std::string image = dir + "/disk.dmg";
+  const std::string made = said("/usr/bin/hdiutil create -size 8m -fs HFS+ -volname several " + image);
+  const std::string attached = said("/usr/bin/hdiutil attach -nobrowse -noautoopen -mountpoint '" + at + "' " + image);
+  if (const size_t dev = attached.find("/dev/disk"); dev != std::string::npos) disk.device = attached.substr(dev, attached.find_first_of(" \t\n", dev) - dev);
+  EXPECT(!disk.device.empty());
+  if (disk.device.empty()) return void(std::printf("  no disk: %s%s\n", made.c_str(), attached.c_str()));
+  fs::copy(dir + "/games", at + "/games", fs::copy_options::recursive, ec);
+  fs::remove_all(dir + "/games", ec), fs::create_directory_symlink(at + "/games", dir + "/games", ec);
+  for (auto& [k, v] : x.env)
+    if (k == "MW3_GAMES_DIR") v = at + "/games";
+  const Files old = files_under(at + "/games/Game X");
+  x.env.push_back({"MW3_LAUNCHER_UPDATE_ALL", "1"});
+  const std::string log = x.end(x.start()), ended = all_ended(log);
+  std::printf("  %s\n", ended.c_str());
+  EXPECT(ended.rfind("Game X 0.2.0: failed: ", 0) == 0 && has(ended, "could not unpack") && has(ended, "; Game Y 0.2.0: done"));
+  EXPECT(same_files(old, files_under(at + "/games/Game X")) && tag_in(dir, "Game Y") == "bty-v0.2.0" && !leftovers(dir));
+  if (!check::failures) fs::remove(dir + "/games", ec);
+}
+#endif
 
 #if defined(__APPLE__)
 // BT-196: the quit Apple event as macOS sends it, dispatched in this process (NSAppleEventManager): a shutdown, a restart
