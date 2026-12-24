@@ -11634,15 +11634,8 @@ TEST(launcher_a_data_move_stopped_changes_nothing) {
   }
 }
 
-// The launcher's own update canceled in UPDATE ALL's box, half of it in: nothing of it is kept, its row says so, and it is
-// there to press again.
-TEST(launcher_its_own_update_canceled) {
-  namespace fs = std::filesystem;
-  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_own_update_stopped";
-  std::error_code ec;
-  fs::remove_all(dir, ec);
-  HeldServer web(dir, "held.bin");
-  GameX x(dir, web.url, false, true);
+// The launcher's own newer version as a release's: its file is `web`'s held.bin, its signed sums beside it.
+static void own_release(const std::string& dir, const HeldServer& web) {
   std::string api = text_of(dir + "/api/launcher.json");
   api.replace(api.find("file:///nowhere/x"), 17, web.url + "/held.bin");
   const std::string file(1000, 'x'), at = "\"name\": \"", name = api.substr(api.find(at) + at.size(), api.find('"', api.find(at) + at.size()) - api.find(at) - at.size());
@@ -11652,6 +11645,18 @@ TEST(launcher_its_own_update_canceled) {
   std::ofstream(dir + "/SHA256SUMS") << rekit::sha256_hex(reinterpret_cast<const uint8_t*>(file.data()), file.size()) << "  " << name << "\n";
   sign_fixture(dir + "/SHA256SUMS", {1});
   std::ofstream(dir + "/api/btx-re.json") << "[]";
+}
+
+// The launcher's own update canceled in UPDATE ALL's box, half of it in: nothing of it is kept, its row says so, and it is
+// there to press again.
+TEST(launcher_its_own_update_canceled) {
+  namespace fs = std::filesystem;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_own_update_stopped";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  HeldServer web(dir, "held.bin");
+  GameX x(dir, web.url, false, true);
+  own_release(dir, web);
   x.env.push_back({"MW3_LAUNCHER_PRESS", "UPDATE ALL (1)"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "UPDATE ALL"});
   const pid_t pid = start_until_quit(x, "wait " + dir + "/coming;key Escape;wait " + dir + "/over;key Escape;close");
   EXPECT(log_has(x.log, "work: DOWNLOADING THE UPDATE", 30));
@@ -11663,6 +11668,29 @@ TEST(launcher_its_own_update_canceled) {
   const std::string log = end_soon(x, pid);
   lines_with(log, {"pressed ", "work", "update", "screen "});
   EXPECT(log.find("UPDATE ALL (1)", log.find("update all: ended")) != std::string::npos);
+  if (!check::failures) fs::remove_all(dir, ec);
+}
+
+// The same begun with the box closed, as a page may ask for it: its download on the work screen; it can't be put in place
+// (a launcher run from a build), so the main screen again with why on the status line, and UPDATE ALL (1) there to try again.
+TEST(launcher_its_own_update_fails_on_the_main_screen) {
+  namespace fs = std::filesystem;
+  const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_own_update_alone";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  HeldServer web(dir, "none");
+  GameX x(dir, web.url, false, true);
+  own_release(dir, web);
+  x.env.push_back({"MW3_LAUNCHER_UPDATE_ALONE", "1"}), x.env.push_back({"MW3_LAUNCHER_STATE", dir + "/state.jsonl"});
+  const std::string log = x.end(x.start());
+  lines_with(log, {"work", "update", "job", "screen "});
+  const std::string why = "cannot replace itself";
+  const size_t work = log.find("screen work: CANCEL"), failed = log.rfind(why), main = log.find("screen main: ", failed);
+  EXPECT(work != std::string::npos && failed != std::string::npos && work < failed && main != std::string::npos);
+  EXPECT(has(log.substr(std::min(main, log.size())), "UPDATE ALL (1)") && !has(log, "screen update") && !fs::exists(dir + "/wd/launcher-updated.txt", ec));
+  std::string state = text_of(dir + "/state.jsonl");
+  state = state.substr(state.rfind("\n{") == std::string::npos ? 0 : state.rfind("\n{"));
+  EXPECT(has(state, why.c_str()) && has(state, "\"98.1.0\"") && has(state, "\"available\""));
   if (!check::failures) fs::remove_all(dir, ec);
 }
 

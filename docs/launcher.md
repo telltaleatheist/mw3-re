@@ -2281,8 +2281,7 @@ program files are replaced.
    that check has answered. Test:
    `sdl_program_launcher_offers_its_own_update_at_start` (newer: the footer
    line, the button in the main screen's list after QUIT, reached by the keys,
-   never opening anything by itself, pressed: the UPDATE screen and its notes,
-   nothing downloaded; the same version and a failed check: the footer kept,
+   never opening anything by itself, nothing downloaded; the same version and a failed check: the footer kept,
    the verdict in the log; a hidden run: nothing asked).
    **CHECK FOR UPDATES (2026-11-24: for a launcher left open for days; was UPDATES):** asks again for the launcher
    and for every game, in place (`recheck`, collected by `recheck_done`; the main screen stays). Games with a newer
@@ -2330,21 +2329,12 @@ program files are replaced.
    unticked: the launcher straight on; CANCEL during a slow download; a game started outside the launcher, updated
    under it), `sdl_program_launcher_update_box_lists_flush_left`
    (the rows read from a shot), `sdl_program_launcher_checks_for_updates`.
-2. **The notes and the question**: an UPDATE screen with the release's notes
-   (its body, wrapped and paged, the markdown's `#` and `-` shown plainly),
-   "Update the launcher to 1.2.0?" (was "Download and install MechWarrior 3 Rebuild 1.2.0?"), UPDATE and BACK
-   (2026-11-23: two buttons, no paging arrows; long notes scroll with the wheel). Tests: the screen's text from a fixture release.
-   **Done (2026-11-10):** a newer release opens the UPDATE screen
-   (`Launcher::show_update`): "BATTLETECH LAUNCHER 1.2.0", its notes as
-   plain lines (`upgrades::update::notes_lines`: headings without #, items as
-   bullets, **, * and ` marks dropped, links as their text) wrapped to 500 px
-   and paged with < and >, the question with "Your mods, pilots, saves and
-   settings are kept.", UPDATE (sitting 3) and BACK. Same or
-   older: the main screen's status line, as sitting 1. `--launcher-screen
-   update` shoots it (with `MW3_UPDATE_API`). Tests:
-   `update_notes_as_plain_lines`, `sdl_program_launcher_checks_for_updates`
-   (the screen's plates and notes; none for same, older or broken). Break:
-   no screen for a newer release: caught.
+2. **The notes and the question**: an UPDATE screen, from 2026-11-10 until BT-214. UPDATE ALL's box took its place on
+   2026-11-30; the release's notes are still written to the log as its update begins ("update notes: ..."). An update
+   that fails with the box closed, as a page's `update_launcher` can, goes back to the main screen: its words are on the
+   status line and UPDATE ALL (N) is there to try again (`MW3_LAUNCHER_UPDATE_ALONE=1` begins it that way in a check;
+   test: `launcher_its_own_update_fails_on_the_main_screen`). Tests: `update_notes_as_plain_lines`,
+   `sdl_program_launcher_checks_for_updates`.
 3. **The download and its check**: the platform's asset
    (`MW3-Rebuild-Setup-<v>.exe`, `MW3-Rebuild-<v>-mac.dmg`,
    `MW3-Rebuild-<v>-x86_64.AppImage`, the packaging's names) and the

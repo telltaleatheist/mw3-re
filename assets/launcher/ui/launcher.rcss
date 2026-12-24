@@ -371,12 +371,4 @@ btn.flat.tab.current { border-color: #f0a020; color: #ffb84d; }
 .notes .holder .paragraphs { position: relative; top: 0; left: 0; }
 .notes .holder .status { width: 480dp; line-height: 21dp; }
 
-.update fit.title { top: 12dp; font-size: 22dp; }
-#update_notes { position: absolute; top: 43dp; left: 70dp; width: 500dp; height: 182dp; overflow: hidden auto; text-align: left; padding-right: 10dp; }
-#update_notes p { min-height: 10dp; }
-#update_more { display: none; position: absolute; top: 218dp; right: 78dp; font-size: 11dp; color: #787c82; }
-#update_more.on { display: block; }
-.update .words { position: absolute; top: 231dp; left: 70dp; width: 500dp; font-size: 13dp; color: #ffb040; }
-.update .words.bad { color: #f0beb4; }
-
 #picker { position: absolute; bottom: 10dp; left: 50%; margin-left: -151dp; width: 302dp; height: 32dp; border: 1dp #8c6432; background: #0a0c0e; text-align: center; font-size: 13dp; line-height: 30dp; color: #ffb040; }

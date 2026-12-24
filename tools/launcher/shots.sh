@@ -27,7 +27,7 @@ clear_ours "$O"; clear_ours "$S"
 mkdir -p "$S/usual/MechWarrior 3" "$S/pref"
 export MW3_USUAL_FOLDER="$S/usual/MechWarrior 3" MW3_PREF_ROOT="$S/pref"
 export MW3_LAUNCHER_PULSE_MS=1000  # UPDATE ALL's color breathes by the clock: held, so the same build draws the same picture
-SCREENS="main setup pick files notes disc pmnotes pmdisc data found place nomusic update updatebox chifiles copies pmcopies work needs"
+SCREENS="main setup pick files notes disc pmnotes pmdisc data found place nomusic updatebox chifiles copies pmcopies work needs"
 for k in mw3 pm mw1 mw1r chi chirm chr mcg; do SCREENS="$SCREENS game:$k game:$k:uninstall game:$k:notes place:$k"; done
 # Setup A: games on demand against stand-in releases (an update for PM, MW1 Rebuild out, Inception not, its remake out).
 A=$S/A; mkdir -p $A/api $A/games/pm $A/games/mw1 $A/wd/music $A/pmwd; printf x > $A/wd/music/track02.wav

@@ -180,14 +180,6 @@
       <div class="col disc" buttons="disc"/>
       <div class="foot" buttons="foot"/>
     </div>
-
-    <div class="part update" data-if="screen == 'update'">
-      <fit class="title" data-attr-text="title"/>
-      <div id="update_notes"><p data-for="n : notes">{{n}}</p></div>
-      <div id="update_more">Scroll  for  more</div>
-      <div class="words" data-attr-class="'words ' + status_kind">{{words}}</div>
-      <div class="foot" buttons="foot"/>
-    </div>
   </div>
 
   <!-- Any way out while something installs (BT-196): over every screen, which goes on behind it -->
