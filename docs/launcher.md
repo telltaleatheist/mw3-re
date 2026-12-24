@@ -325,7 +325,7 @@ never more than counted.
 | area | where | lines |
 |---|---|---|
 | top | the games' top line, right of BATTLETECH (a hovered card's tip too) | 3 |
-| find words / find | the find screen's box (a kit game's own words) / the slot above FIND THE GAME | 3 / 2 |
+| find words / find | the find screen's box (a kit game's own words; it grows past 3 lines) / the slot above the buttons | 6 (3 with ADD FROM MY DISC) / 2 |
 | data | under the plates | 2 (1 with two plates: it moves under the second) |
 | ask, ask words | an ask's status, then its question, in what is left above its buttons | by room |
 | game page | grows up from BACK's row line | 3 (1 under WHAT'S NEW's box) |
@@ -1280,7 +1280,8 @@ DOWNLOADED FILE, where THE REBUILD is now.)
   picker. A kit game that does not
   serve its setup shows the row alone: PLAY asks. One that does: with files
   in use it has PICK A FILE and PICK A FOLDER and no FIND THE GAME, as the
-  search finds the copy in use, which is no answer.
+  search finds the copy in use, which is no answer. A game that takes no folder
+  has no PICK A FOLDER.
 - The tabs (BT-112): SETTINGS and WHAT'S NEW, centered as words above the page, the open one amber with a 3 dp amber
   underline, a thin rule beneath. WHAT'S NEW starts with the catalog's `credit` and its `credit_url` (shown without
   https://; the launcher opens no links) when a game has one: the MechWarrior 1 Rebuild and Revenge credit Elthial's
@@ -2155,6 +2156,16 @@ FILES CHANGE, open the same screens without starting it (`open_kit_files`,
 the screens are). A game without it is started plain, its own setup opening as
 before. The recipe stays the game's. `--launcher-screen chifiles` draws it.
 Check: `sdl_program_launcher_sets_a_kit_game_up` (a stand-in).
+
+**The find screen's room (2.7.0, BT-237, BT-243).** `launcher.rcss` places its rows for three lines of words and one
+big button. The kit's `LauncherUi::make_room` (`launcher_ui.cpp`) fits the rest in: the words' box grows to six lines
+and moves what is under it down, and a row that would lie on the one above moves down to clear it (through 2.6.2
+FIND THE GAME lay under PICK A FILE and PICK A FOLDER when DOWNLOAD THE GAME FILES was over it). Rows that would then
+reach BACK take the empty room under the words first, then lose height, and their second lines where those no longer
+fit. "In use: ..." is one line, cut in its middle with the last name of the path kept whole (`rekit/name_kept.h`). A
+game whose `--describe` says `"folders": false` has no PICK A FOLDER. Checks: the kit's `one_family_tests`, built with
+this repo's assets (`one_family_find_screen_no_button_over_another`: every mix of buttons, words and status, in four
+window sizes); a shot of the screen logs where its box, its status and its buttons are drawn (`box .find ...`).
 
 ## Open
 

@@ -34,6 +34,10 @@
     list when it decides what to delete.
   - Setting up a game's original files again, and a Mac game updating itself, will keep yours too, as I update each
     game.
+- **FIND THE GAME is no longer covered.** When the launcher offered to download a game's files, PICK A FILE and PICK A
+  FOLDER lay over most of that button. Every button on that screen is now clear of the others.
+- **A long folder path stays readable.** On the same screen, the folder in use is shortened in its middle, so you can
+  still read its last name, and a game's instructions are shown whole.
 - **A stopped install leaves nothing behind.** If you stop an install, or it fails, the folder you picked is left as it
   was. Before, two small files stayed behind in it.
 - **The launcher's log on Windows includes its error messages.** Before, they were lost in a normal start, so a log sent
