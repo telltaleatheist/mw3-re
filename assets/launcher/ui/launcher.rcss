@@ -192,8 +192,6 @@ btn.seg.off .divider { background: #5a616a; }
 #head .names.with .name { font-size: 38dp; line-height: 44dp; }
 #head .names.with .name { margin-bottom: 22dp; }
 #head .game { position: absolute; left: 0; top: 46dp; width: 500dp; font-size: 15dp; line-height: 22dp; color: #ffb040; padding-left: 2dp; }
-#head .names.own .name { font-size: 36dp; margin-left: 4dp; }
-#head .names.own.long .name { font-size: 30dp; }
 
 .part { position: absolute; top: 97dp; bottom: 49dp; left: 50%; width: 640dp; margin-left: -320dp; text-align: center; line-height: 1.57; word-break: break-word; }
 .part fit.title { position: absolute; left: 0; right: 0; color: #ffb040; font-size: 20dp; line-height: 30dp; }

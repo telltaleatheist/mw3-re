@@ -20,6 +20,11 @@ clear_ours() {  # an empty or missing folder, or one with our marker: cleared an
   rm -rf "$1"; mkdir -p "$1"; : > "$1/.launcher-shots"
 }
 clear_ours "$O"; clear_ours "$S"
+# The player's own data folder and its pointer are never reached (BT-194): on macOS and Windows SDL's pref path ignores
+# HOME, so a scratch HOME alone does not keep a run out of them.
+mkdir -p "$S/usual/MechWarrior 3" "$S/pref"
+export MW3_USUAL_FOLDER="$S/usual/MechWarrior 3" MW3_PREF_ROOT="$S/pref"
+export MW3_LAUNCHER_PULSE_MS=1000  # UPDATE ALL's color breathes by the clock: held, so the same build draws the same picture
 SCREENS="main setup pick files notes disc pmnotes pmdisc data found place nomusic update updatebox chifiles copies pmcopies work needs"
 for k in mw3 pm mw1 mw1r chi chirm chr mcg; do SCREENS="$SCREENS game:$k game:$k:uninstall game:$k:notes place:$k"; done
 # Setup A: games on demand against stand-in releases (an update for PM, MW1 Rebuild out, Inception not, its remake out).

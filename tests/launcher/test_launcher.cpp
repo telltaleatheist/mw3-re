@@ -10023,6 +10023,36 @@ TEST(launcher_uninstall_refused_while_the_game_runs) {
   if (!check::failures) fs::remove_all(dir, ec);
 }
 
+// A copy the player linked (BT-194): its row says why the launcher could not remove it whole, or nothing where it could;
+// UNLINK forgets it, remembers it was unlinked and deletes nothing.
+TEST(launcher_linked_copy_says_why_and_unlinks) {
+  namespace fs = std::filesystem;
+  struct Case {
+    const char *name, *at, *beside, *why;  // the program; another game's beside it; what the row says after the version
+  };
+  for (const Case& c : {Case{"loose", "/linked/btx", nullptr, " It is in a folder of its own: delete that yourself."},
+                        Case{"app", "/linked/Game X.app/Contents/MacOS/btx", nullptr, ""},
+                        Case{"package", "/linked/Games.app/Contents/MacOS/btx", "mw3", " It is in one package with MechWarrior 3."}}) {
+    const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_linked_" + c.name, prog = dir + c.at;
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    GameX x(dir, "file://" + dir, true);
+    fs::create_directories(fs::path(prog).parent_path(), ec);
+    fs::rename(dir + "/games/Game X/btx", prog, ec), fs::remove_all(dir + "/games/Game X", ec);
+    if (c.beside) std::ofstream(fs::path(prog).parent_path() / c.beside) << "x";
+    std::ofstream(dir + "/wd/mw3.cfg") << "link_btx=" << prog << "\n";
+    const std::string before = text_of(prog);
+    x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X SETTINGS"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "UNLINK"});
+    const std::string log = x.end(x.start()), cfg = "\n" + text_of(dir + "/wd/mw3.cfg");
+    lines_with(log, {"rebuild: GAME X", "pressed ", "unlinked "});
+    EXPECT(has(log, (std::string("rebuild: GAME X | Version 0.1.0, linked.") + c.why + " | Linked: ").c_str()) && has(log, " | LOCATE UNLINK\n"));
+    EXPECT(has(log, ("games: btx: unlinked " + prog + "\n").c_str()) && has(log, "rebuild: GAME X | Not installed."));
+    EXPECT(has(cfg, ("\nunlinked_btx=" + prog + "\n").c_str()) && !has(cfg, "\nlink_btx=/"));
+    EXPECT(!before.empty() && text_of(prog) == before);
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
 namespace {
 // A launcher whose steps wait for files of the test's (GameX::put); no frame limit, so it ends only by its own quit.
 pid_t start_until_quit(GameX& x, const std::string& mouse, const std::string& pad = "") {

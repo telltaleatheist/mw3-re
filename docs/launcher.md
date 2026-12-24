@@ -123,7 +123,7 @@ anything else linked; while LOCATE is grayed, linked only.
 **NO MUSIC ADDED (2026-11-24, confirm 8).** A pick with no CD audio in it was
 shown as an error. It is a question now: PLAY WITHOUT MUSIC (first), PICK
 A FILE, PICK A FOLDER, BACK; what else the disc gave (sounds, movies) is kept
-and said. Check: `sdl_program_launcher_game_files_pirates_moon`'s end.
+and said.
 
 **BEFORE YOU PLAY is laid out by measure (2026-11-11, the playtest W3).**
 The status line ("No disc in a drive. Pick its image ...") was drawn at a
@@ -241,12 +241,14 @@ pointing at a copy elsewhere still works; re-picking moves it in.
 
 Keys and a pad (`nav`): the arrows, Tab or the d-pad step through the
 plates (QUIT included), Enter, Space, A or Start press,
-Escape, B or Back go back. MW3_LAUNCHER_NAV (checks) feeds them as a list.
+Escape, B or Back go back. MW3_LAUNCHER_NAV (checks) feeds them as a list. What the checks press for a
+player (MW3_LAUNCHER_NAV, _MOUSE, _VPAD, _PRESS, _PICK, ...) is all in the
+kit's `launcher_checks.inl`.
 
 Gone in v1.0: the old Setup screen, "A folder instead", "Search
 again", "Apply the 1.2 patch" (the patch is built in, patch12.h, so a 1.0
-install needs nothing; `setup::apply_patch` and the launcher's kPatch pick
-are kept but unreachable). The installer has no "MechWarrior 3 (no
+install needs nothing; the launcher's pick for its zip went with BT-194). The
+installer has no "MechWarrior 3 (no
 launcher)" shortcut any more; mw3.exe is still installed.
 
 Each screen logs its plates ("mw3: launcher: screen find: FIND THE GAME,
@@ -355,11 +357,7 @@ single-game packages stay. One sitting each, each with its tests:
    holds the game, and saves what it finds. Tests: a fake HOME with prefixes
    and bottles (each game found in its own, an MW3 folder never taken as
    PM's, the saved one first); Windows' registry part by the mingw build.
-   **Done (2026-11-09):** `install_candidates(pirates_moon)`, `Launcher::find_pm`;
-   `sdl_program_launcher_finds_pirates_moon` (MW3's data under PM's folder
-   name in the prefix searched first, never taken; PM in a CrossOver bottle
-   found, saved as pm_install= and started there). Breaks: the game check
-   dropped, the bottles dropped, PM's folder name changed: each caught.
+   **Done (2026-11-09):** `install_candidates(pirates_moon)`, `Launcher::find_pm`.
    MechWarrior 3's search is a superset of what it was (the bottles added).
 2. **Installed from the disc or an image** (.iso, .cue/.bin, a zip or 7z of
    either) into the rebuild's own folder, as MW3's SETUP does, music from
@@ -434,10 +432,6 @@ single-game packages stay. One sitting each, each with its tests:
    Checks: `MW3_LAUNCHER_FILES=pm` (GAME FILES on PM), `MW3_LAUNCHER_ADD`
    (ADD FROM MY DISC's pick), and `--launcher-pm` with `MW3_LAUNCHER_PICK`
    and none found (its find screen, the pick installed, then started).
-   `sdl_program_launcher_game_files_pirates_moon` runs install, MW3 picked,
-   add, move, and the start from the moved folder. Breaks: the wanted game
-   ignored, the install into MW3's folder, PM's add dropped, PM's move not
-   followed: each caught.
    **MechWarrior 3 too (2026-11-10, lead):** the check is `setup::start_check(dir, write_dir, game)`, both games'.
    MW3's folders are c1-c4, c4b ("operation 4's second part") and t1 ("training"); measured on copies of
    game/mw3-1.2 the same two files stop it starting. MW3's PLAY (`Launcher::mw3_ready`) shows its new notes once
@@ -1179,14 +1173,11 @@ DOWNLOADED FILE, where THE REBUILD is now.)
   names the first two and how many more; they go to `kept files`. With no
   list the button isn't there and a line says the files stay (BT-193).
 - A linked copy has UNLINK (forgotten, `unlinked_<key>=`, so it is not linked
-  again by itself; nothing is deleted) and UNINSTALL (logged UNINSTALL
-  LINKED), with the same confirm (`removal_of`, `remove_linked`): a Mac .app
-  or a Linux AppImage is moved to the trash whole; on Windows its own Setup's
-  uninstaller (unins*.exe with its .dat beside the program) runs silently,
-  Windows asking for an administrator where its Setup did. None for a
+  again by itself; nothing is deleted). The launcher no longer uninstalls one
+  (its button went when the page got its rows; the code with BT-194). Its row
+  still says why some copies could not be removed whole (`removal_of`): a
   program loose in a folder (what else is in there is not ours to say), one
-  in a package with another game of ours or with this launcher; the row says
-  so. Asked again at the removal; the answer is whether the program is gone.
+  in a package with another game of ours or with this launcher.
 - LOCATE's link (until 2.5.3 LINK A COPY ALREADY INSTALLED): the picker; the game's
   program in what was picked (the program, its folder, a .app, an AppImage;
   `program_of_pick`), checked as above, a development build allowed. Not the
@@ -1217,10 +1208,7 @@ DOWNLOADED FILE, where THE REBUILD is now.)
 `--launcher-screen game:<key>` and `game:<key>:uninstall` draw it. Checks:
 `sdl_games_finds_a_setups_copy_in_a_picked_folder` (Windows: every game's
 uninstall entry, in a stand-in registry),
-`sdl_program_launcher_links_and_uninstalls` (found by its record, a
-development build not linked, a wrong pick, LINK, UNLINK, every uninstall and
-`removal_of`'s answers; the game files there are links to game/pm, which
-stays whole). `MW3_LAUNCHER_TRASH=<dir>` is the checks' trash.
+`launcher_linked_copy_says_why_and_unlinks` (`removal_of`'s reasons on the row, UNLINK).
 
 ### Keys and a pad (BT-164, 2026-12-21)
 
@@ -1438,8 +1426,7 @@ the 1280x720 mockup at two thirds on the 854x480 canvas.
   "entry MECHWARRIOR 1 ORIGINAL: <port> | needs Elthial's port".
 - `--launcher-mw1` (checks) presses PLAY REMAKE, or PLAY ORIGINAL when
   there is no remake. Checks: `sdl_program_launcher_screens` (the hover's
-  edge), `sdl_program_launcher_starts_mechwarrior_1` (both programs: the
-  original's button starts the port, not the remake).
+  edge).
 - The other screens (find, notes, data, updates, working) keep their
   metal-band look for now.
 
@@ -1478,10 +1465,7 @@ shown when `mw1` (`mw1.exe`) is beside the launcher or installed by it
 - Its line is "Ready: <MW1 folder>" ("Ready, mw1-v1.0.0: <MW1 folder>" when its
   file holds a version, read as mw3pm's is), also on the log's programs line;
   the launcher stays open while it runs (While a game runs), then its status is asked again.
-- Checks: `sdl_program_launcher_starts_mechwarrior_1` (a stand-in `mw1`: an
-  older one's arguments, the needs, an older one without `mw1_game=`, a served
-  one's status and start, its setup through the launcher's screens, GAME
-  FILES), `sdl_program_launcher_offers_an_older_remake_its_update` (PLAY on an
+- Checks: `sdl_program_launcher_offers_an_older_remake_its_update` (PLAY on an
   older one with a newer release known: its UPDATE). `MW3_LAUNCHER_FILES=mw1`
   opens its GAME FILES; `MW3_LAUNCHER_PICK` with `--launcher-mw1` answers its
   picker.
@@ -1621,8 +1605,7 @@ named install or `--install-from`/`--patch`; `--no-launcher` skips it):
 
 The launcher stays open beside the games it starts (the owner, 2026-11-26: "just keep the launcher open. if they
 want it closed they can close it."; no setting: a `game_start=` line an earlier build wrote to mw3.cfg is ignored).
-A game's own setup (mw3 or mw3pm started alone, `setup_only`) is not the launcher and still closes once its game is
-up.
+A game's own setup (mw3 or mw3pm started alone) is not the launcher: it is the game's own, and closes once its game is up.
 
 - Each game started is a run of its own (`Launcher::Run`, one a game): its panel's PLAY says RUNNING, grayed, until
   its process exits; the other games start as usual. MechWarrior 3 and Pirate's Moon count as running from their
@@ -1801,8 +1784,8 @@ anything is opened or made (2026-11-11: a package check wants all three programs
   Windows: over ssh the game gets no swapchain (windows.md), so the gap is
   to be measured in a desktop session.
 - `mw3` started alone: straight into the game when an install is found;
-  the setup screen alone otherwise (`setup_only`, in the same window into
-  the game). `--launcher`, `--launcher-shot`, `--launcher-play` and
+  the game's own setup screen otherwise (the game's code, no longer this
+  launcher's: `setup_only` went with BT-194). `--launcher`, `--launcher-shot`, `--launcher-play` and
   `--launcher-mw1` are mw3launcher's now.
 - Tests: `sdl_program_launcher_starts_mw3_as_its_own_program` (a stand-in
   game keeps its arguments and writes the ready file: the install, the
@@ -3256,8 +3239,7 @@ the movies again, once, there.
   by MW1's lead in the shared lookups): Pirate's Moon's `<its folder>/install` (`games_pm=`), then its
   user folder's `install`, before `pm_install=`; MW1's `mw1/game` in the write dir before `mw1_game=`.
   Ours found, mw3.cfg follows it ("<game> in our folder X, not Y: ours in use"); with none of ours, the
-  setting is used as before. Tests: `sdl_program_launcher_starts_pirates_moon`,
-  `sdl_program_launcher_starts_mechwarrior_1` (their own-copy-first parts).
+  setting is used as before.
 - **Whose folder.** A picked folder is the game's when it is empty or carries
   this game's mark (`rebuild-game-folder.txt`, `game=<key>`), else a folder
   named for the game inside it (`MechWarrior 3`, `Pirate's Moon`,

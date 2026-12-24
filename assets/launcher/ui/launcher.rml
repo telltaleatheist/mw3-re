@@ -77,7 +77,6 @@
       <img class="emblem" data-if="head == 'launcher' &amp;&amp; game == ''" src="emblem.png?72"/>
       <img class="emblem small" data-if="head == 'launcher' &amp;&amp; game != '' &amp;&amp; badge == ''" src="emblem.png?66"/>
       <img class="emblem small cover" data-if="head == 'launcher' &amp;&amp; game != '' &amp;&amp; badge != ''" data-attr-src="badge"/>
-      <img class="emblem cover" data-if="head == 'game' &amp;&amp; badge != ''" data-attr-src="badge"/>
       <div data-attr-class="'names ' + heading_kind">
         <div class="name">{{heading}}</div>
         <div class="game" data-if="game != ''">{{game}}</div>
