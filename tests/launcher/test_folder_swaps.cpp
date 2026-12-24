@@ -13,6 +13,7 @@
 #include "check.h"
 #include "frontend/sdl/family_games.h"
 #include "frontend/sdl/sdl_games.h"
+#include "rekit/folder_update.h"
 #include "rekit/game_folder.h"
 #include "rekit/hash.h"
 #include "rekit/manifest.h"
@@ -403,6 +404,106 @@ TEST(game_folder_mends_what_an_older_launcher_left) {
   mend();
   EXPECT(tree(L) == before);
   std::printf("what 2.6.0 left: %d states mended\n", states);
+  if (!check::failures) fs::remove_all(base, ec);
+}
+
+namespace {
+// The game's own update (BT-250, rekit/folder_update.h) from kOld to kMid in L, the launcher's copy.
+const Files kMid{{kProgram, "own program"}, {"lib/a.so", "own a"}, {"lib/own.so", "only its own update's"}, {"assets/x/one.txt", "own one"}, {"data.bin", "own data"}};
+const std::string kMidRecord = "game=mw3\ntag=v1.8.2.1\nfrom=github\n";
+void own_update_prepared(const fs::path& L) {
+  old_copy(L);
+  std::string error;
+  const std::string fresh = rekit::stage_folder_update(L.string(), &error);
+  put_all(fresh, kMid);
+  EXPECT(!fresh.empty() && rekit::write_manifest(fresh, {}, nullptr, &error));
+  EXPECT(rekit::prepare_folder_update(L.string(), kProgram, {"install"}, kMidRecord, "rebuild-game.txt", &error));
+}
+// Its swap and what follows it, stopped before change `stop`; how many changes. `swapped`: the new program is in.
+int own_update_stopped(const fs::path& L, int stop, bool* swapped) {
+  own_update_prepared(L);
+  std::string error;
+  const int n = run([&] { if (rekit::swap_folder_update(L.string(), &error)) rekit::mend_folder_update(L.string()); }, stop);
+  *swapped = read(L / kProgram) == "own program";
+  return n;
+}
+bool whole_mid(const fs::path& L) { return read(L / "rebuild-game.txt") == kMidRecord && same_files(L, kMid) && none_of(L, kOld, kMid); }
+}  // namespace
+
+// An uninstall and an update of a copy whose own update stopped, before each of its changes: mended first, then done.
+TEST(game_folder_mends_the_games_own_stopped_update) {
+  const fs::path base = fs::path(MW3_TEST_TMP) / "swap_own", L = base / "MechWarrior 3";
+  std::error_code ec;
+  const std::string zip = new_zip(base / "dl");
+  std::string error;
+  g::Done d;
+  bool ok = false, swapped = false;
+  auto mend = [&] { g::mend(L.string(), mw3()); };
+  auto uninstall = [&] { ok = g::uninstall(L.string(), mw3(), &error); };
+  auto update = [&] { d = g::install_file((base / "games").string(), [&](g::u::Game) { return L.string(); }, zip, "", nullptr), ok = d.ok; };
+  auto mended = [&] { return (whole_old(L) || whole_mid(L)) && player_whole(L, true) && no_working_folders(L); };
+  auto gone = [&] { return removed(L) && none_of(L, kMid, {}) && player_whole(L, true) && no_working_folders(L); };
+  auto fresh = [&] { return whole_new(L) && none_of(L, kMid, kNew) && player_whole(L, true) && no_working_folders(L); };
+  int bad = 0, back = 0, on = 0, stops = 0;
+  auto look = [&](bool good_now, const std::string& at) {
+    if (!good_now && ++bad < 4) show(at.c_str(), L);
+  };
+  const int all = own_update_stopped(L, -1, &swapped);
+  EXPECT(all > 10 && whole_mid(L) && player_whole(L, true));
+  for (int k = 0; k < all; ++k) {
+    const std::string at = "its own update stopped at " + std::to_string(k);
+    own_update_stopped(L, k, &swapped);
+    if (fs::exists(L / rekit::kUpdateStage)) ++(swapped ? on : back);
+    mend();
+    look(mended() && (swapped ? whole_mid(L) : whole_old(L)), at + ", a mend");
+    own_update_stopped(L, k, &swapped), ok = false, uninstall();
+    look(ok && gone(), at + ", an uninstall");
+    own_update_stopped(L, k, &swapped), ok = false, update();
+    look(ok && fresh(), at + ", an update");
+  }
+  EXPECT(bad == 0 && back > 3 && on > 3);
+  // One stop with the program still the old one, one with the new one in: the launcher's own work stopped, or a file
+  // held, at each change of the mend and of what follows it.
+  int at_back = -1, at_on = -1;
+  for (int k = 0; k < all; ++k) {
+    own_update_stopped(L, k, &swapped);
+    if (!swapped) at_back = k;
+    else if (at_on < 0) at_on = k;
+  }
+  EXPECT(at_back > 0 && at_on > at_back);
+  for (const int k : {at_back, at_on})
+    for (const bool removing : {true, false}) {
+      const std::string at = std::string(k == at_back ? "not swapped" : "swapped") + (removing ? ", an uninstall" : ", an update");
+      auto work = [&] { removing ? uninstall() : update(); };
+      own_update_stopped(L, k, &swapped);
+      const int n = run(work, -1);
+      for (int m = 0; m < n && bad < 4; ++m, ++stops) {
+        own_update_stopped(L, k, &swapped), run(work, m), run(mend, -1);
+        look(mended() || (removing ? gone() : fresh()), at + " stopped at " + std::to_string(m));
+        own_update_stopped(L, k, &swapped), ok = false, run(work, -1, m, m);
+        if (!ok) run(work, -1);
+        run(mend, -1);  // what could not go yet of the update's own folder goes at the next start
+        look(ok && (removing ? gone() : fresh()), at + ", a file held at " + std::to_string(m) + ", and again");
+      }
+    }
+  EXPECT(bad == 0);
+  // The game at it now: nothing is touched, and the player is told.
+  for (const int k : {at_back, at_on}) {
+    own_update_stopped(L, k, &swapped);
+    bool busy = false;
+    auto lock = rekit::FolderLock::take(L.string(), &busy);
+    EXPECT(lock != nullptr);
+    auto files = [&] { Files f = tree(L); f.erase(rekit::kUpdateLock); return f; };
+    const Files before = files();
+    error.clear(), uninstall();
+    EXPECT(!ok && error.find("close the game and try again") != std::string::npos && files() == before);
+    update();
+    EXPECT(!ok && d.words.find("close the game and try again") != std::string::npos && files() == before);
+    lock.reset();
+    uninstall();
+    EXPECT(ok && gone());
+  }
+  std::printf("the game's own update: %d stops not swapped, %d swapped; %d stops and held files after them\n", back, on, stops);
   if (!check::failures) fs::remove_all(base, ec);
 }
 
