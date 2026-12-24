@@ -11627,7 +11627,7 @@ TEST(launcher_a_data_move_stopped_changes_nothing) {
     const std::string log = text_of(at);
     std::printf("  %s: the new holds %s; %s\n", name, held_in(to).c_str(), text_of(old + "/mw3.cfg").c_str());
     lines_with(log, {"pressed ", "work", "Stopped", "quit:"});
-    EXPECT(!has(log, "Your data is now") && (n == "quit" ? has(log, "quit: QUIT AND STOP") : has(log, "Stopped. Nothing was changed.") && has(log, "screen data")));
+    EXPECT(!has(log, "Your data is now") && (n == "quit" ? has(log, "quit: QUIT AND STOP") : log.find("screen data", log.find("Stopped. Nothing was changed.")) != std::string::npos));
     EXPECT(fs::is_empty(to, ec) && rekit::data_folder::resolve(old, sdlfe::own::data_game()).dir == old && !fs::exists(old + "/" + rekit::data_folder::kPointer, ec));
     EXPECT(std::distance(fs::directory_iterator(old + "/saves"), fs::directory_iterator()) == 9000 && has(text_of(old + "/mw3.cfg"), ("install=" + old + "/install\n").c_str()));
     if (!check::failures) fs::remove_all(dir, ec);
@@ -11660,10 +11660,14 @@ TEST(launcher_its_own_update_canceled) {
   x.env.push_back({"MW3_LAUNCHER_PRESS", "UPDATE ALL (1)"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "UPDATE ALL"});
   const pid_t pid = start_until_quit(x, "wait " + dir + "/coming;key Escape;wait " + dir + "/over;key Escape;close");
   EXPECT(log_has(x.log, "work: DOWNLOADING THE UPDATE", 30));
-  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));  // some of it here
   x.put("coming");
   EXPECT(log_has(x.log, "update all: ended: BattleTech launcher 98.1.0: skipped: canceled", 20));
-  EXPECT(held_in(dir + "/tmp").find("held.bin") == std::string::npos && held_in(dir + "/wd").find("held.bin") == std::string::npos);
+  std::string parts;  // of the download, anywhere
+  for (const auto& e : fs::recursive_directory_iterator(dir, ec))
+    if (e.path().extension() == ".part" || e.path().filename().string().find("98.1.0") != std::string::npos) parts += e.path().string() + "\n";
+  std::printf("%s", parts.c_str());
+  EXPECT(parts.empty());
   x.put("over");
   const std::string log = end_soon(x, pid);
   lines_with(log, {"pressed ", "work", "update", "screen "});
