@@ -1294,7 +1294,8 @@ DOWNLOADED FILE, where THE REBUILD is now.)
   record (`sdlfe::games::uninstall`, moved aside first so a running game is
   refused whole). The game files go only for MechWarrior 3 and Pirate's
   Moon, only when the copy going is the last one (none unlinked but still
-  there, none beside, no MechWarrior 1 Remake, which plays them), and only a
+  there, none beside, no other game here that needs it by the games list, so
+  plays them too: MechWarrior 1 Remake), and only a
   folder our copying made (its mw3-install.txt) in the user folder's or the
   game's folder's `install` (`own_files`): never a copy of the original the
   player pointed at. Pilots, saves, settings and mods always stay. When
@@ -1389,7 +1390,7 @@ the launcher stays open; the next part of the same press (a DOWNLOAD's original 
   has handed the update (or its removal) to its own Setup. The question then says it finishes by itself, and the button
   is QUIT; an open question changes as it happens. The launcher never ends that Setup: a quit only stops waiting for it.
   A game still at its `install` step is waited for, up to 10 minutes (30 s before it).
-- **Stopped too late** (BT-212, `finish_closing`): what was at its last step when the launcher closed (a download being
+- **Stopped too late** (BT-212, `Jobs::close`): what was at its last step when the launcher closed (a download being
   unpacked, a game's setup that no longer listens) may end well all the same. What it did is then kept: the folder the
   player picked for it, the game files named in mw3.cfg, the note of the launcher's own update. Nothing is shown, asked
   or started. An install or update that ends so isn't counted: the count would hold the quit up for the network.
@@ -2104,7 +2105,7 @@ saying only "no answer". Now:
     PLAY.").
   - A game that failed at its start is asked first; its game files are
     offered then, unless the player has moved on.
-  - Work that changed a game's files (`work_settled`) ends once the game has
+  - Work that changed a game's files (`Jobs::finish`) ends once the game has
     answered, its bar up until then.
   - An install, an update, an uninstall or the data folder's move first stops
     that game's ask, by the program's own handle. One that won't end within
@@ -3363,7 +3364,7 @@ same fields.
   The site keeps counts only.
 - **When.**
   - A game's UPDATE (UPDATE ALL's too) and DOWNLOAD, installed and checked:
-    `kind=update` or `kind=install`, from `finish_work` (`count_kind_`). A
+    `kind=update` or `kind=install`, from `game_work_ended`. A
     linked copy updated by its own `--update` is counted by the game (the
     kit, `via=launcher`), not here.
   - INSTALL FROM A DOWNLOADED FILE: `kind=install&src=none`, the version

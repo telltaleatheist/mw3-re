@@ -11641,6 +11641,38 @@ TEST(launcher_uninstall_forgets_only_the_files_it_removed) {
   }
 }
 
+// Another game here plays these game files too (its catalog entry needs this one): they stay, and the question says whose
+// they are.
+TEST(launcher_uninstall_leaves_the_files_another_game_here_plays) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string name = "launcher_uninstall_shared", dir = std::string(MW3_TEST_TMP) + "/" + name;
+  const auto lay = [&](const std::string& d) {
+    no_releases(d);
+    for (const char* n : {"/games/mw3", "/games/mw1", "/wd/install"}) fs::create_directories(d + n);
+    std::ofstream(d + "/games/mw3/mw3") << "#!/bin/sh\n" << kAsksAsMw3 << "exit 0\n" << kVersionLine;
+    std::ofstream(d + "/games/mw1/mw1") << "#!/bin/sh\nexit 0\n" << kVersionLine;
+    for (const char* g : {"mw3", "mw1"}) {
+      fs::permissions(d + "/games/" + g + "/" + g, fs::perms::owner_all);
+      std::ofstream(d + "/games/" + g + "/rebuild-game.txt") << "# x\ngame=" << g << "\ntag=v1.8.1\nfile=x\nsha256=x\nfrom=github\n";
+    }
+    std::ofstream(d + "/games/rebuild-games.txt") << "# x\n";
+    for (const char* f : {"Mech3.exe", "mw3-install.txt"}) std::ofstream(d + "/wd/install/" + f) << "the game's " << f;
+    std::string why;
+    EXPECT(rekit::write_manifest(d + "/wd/install", {}, nullptr, &why));
+    std::ofstream(d + "/wd/mw3.cfg") << "install=" << d << "/wd/install\n";
+  };
+  const LauncherRun r = run_launcher_with(name, "exit 0", nullptr,
+                                          {{"MW3_GAME_BIN", ""}, {"MW3_GAMES_API", "file://" + dir + "/api/{repo}.json"}, {"MW3_GAMES_DIR", dir + "/games"},
+                                           {"MW3_LAUNCHER_FRAMES", "400"}, {"MW3_LAUNCHER_PRESS", "MECHWARRIOR 3 SETTINGS"}, {"MW3_LAUNCHER_STATE", dir + "/state.jsonl"},
+                                           {"MW3_LAUNCHER_PRESS_THEN", "UNINSTALL|UNINSTALL"}},
+                                          lay, false);
+  const std::string state = text_of(dir + "/state.jsonl");
+  EXPECT(r.exited && has(r.log, "MechWarrior 3 was uninstalled") && !fs::exists(dir + "/games/mw3/mw3", ec) && fs::exists(dir + "/wd/install/Mech3.exe", ec));
+  EXPECT(!has(r.log, "UNINSTALL AND REMOVE GAME FILES") && has(state, "MechWarrior 1 Remake plays these game files too, so they stay."));
+  if (!check::failures) fs::remove_all(dir, ec);
+}
+
 // Closed when it was too late to stop an install (unpacking; a game's own setup at its last step): what went in is kept
 // where the player wanted it, and the next start finds it there.
 TEST(launcher_closing_keeps_an_install_that_ended_well) {
