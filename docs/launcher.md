@@ -588,6 +588,8 @@ that port; mech1-re credits it). The cards' tabs are gone (an old `tab_<card>=` 
 - Its log (run_log.cpp) sets stdout and stderr unbuffered once they are the
   pipe: buffered, a crash lost the lines still waiting (the report above kept
   only the crash handler's).
+  On Windows, started without a console, both go to the log file (BT-222):
+  its error lines were lost before.
 
 The two sections below are the layouts before it; the game states, the COMING
 SOON rule and the kit's contract are unchanged.
@@ -3479,7 +3481,9 @@ the movies again, once, there.
   loose. Before anything goes in, the folder is claimed
   (`sdlfe::games::claim_game_folder`): made when missing, given the games
   folder's mark and the game's; one holding anything else is refused and
-  nothing is written. `game_folder_in` and `claim_game_folder` are in
+  nothing is written. An install that stops or fails takes both marks away
+  again, and the folder if it made it (BT-227: `expect_claim`, `undo_claim`,
+  `keep_claim`). `game_folder_in` and `claim_game_folder` are in
   `sdl_games`; they move to the setup kit with the setup screen.
 - **The headers.** Each setup screen names the game it sets up, with its badge
   (`kHeaderNames`: MECHWARRIOR 3, MECHWARRIOR 3: PIRATE'S MOON, MECHWARRIOR 1
