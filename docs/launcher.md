@@ -3298,7 +3298,7 @@ DOWNLOAD on a game whose catalog `needs` names a game that is not installed
 (the MechWarrior 1 Remake: MechWarrior 3 and Pirate's Moon) asks once, in
 the launcher's usual box: "MechWarrior 1 Remake needs MechWarrior 3 and
 Pirate's Moon. Install all three? Up to N MB.", INSTALL ALL or CANCEL
-(confirm 9, `ask_needs`). Only DOWNLOAD asks; the panels and PLAY say what
+(the question `needs`, `ask_needs`). Only DOWNLOAD asks; the panels and PLAY say what
 is missing as before (MechWarrior 1, above).
 
 - **Which needs.** Each key in `needs` whose game has no program here (not
@@ -3467,9 +3467,9 @@ install's music write there. A rip the player put in the user folder's
 `music` still counts. Moving an install into a game's folder later converts
 the movies again, once, there.
 
-- **A card's first DOWNLOAD** asks where (confirm 7: CHANGE FOLDER, then
+- **A card's first DOWNLOAD** asks where (the question `where`: CHANGE FOLDER, then
   DOWNLOAD, large, amber and focused in the middle, then BACK; INSTALL of the
-  game files is laid out the same, `add_go`, 2026-11-24), the default being the games folder above. The program went under
+  game files is laid out the same, `add_choices`, 2026-11-24), the default being the games folder above. The program went under
   the picked folder as under the games folder (`<folder>/<key>`; from 2.3.0
   directly in `<folder>/<Game>`, The game's folder below), and the
   folder is kept in mw3.cfg as `games_<key>=` (every catalog game, kit games included; the owner, 2026-12-17: "i want
@@ -3478,7 +3478,7 @@ the movies again, once, there.
   folder inside it (`game_folder_in`), and one that holds someone else's files is refused (`claim_game_folder`).
   The main screen's INSTALL FROM A DOWNLOADED FILE still installs into the games folder and forgets a picked one (its
   unpacking is staged inside the games folder, and a rename does not cross drives). The page's LOCATE with a release's
-  file (BT-117) asks where (confirm 7 with INSTALL, "INSTALL <GAME> FROM <FILE>?"), stages inside the picked folder and
+  file (BT-117) asks where (`where` with INSTALL, "INSTALL <GAME> FROM <FILE>?"), stages inside the picked folder and
   keeps it as `games_<key>=`.
 - **A files row's DOWNLOAD** (BT-117) asks where the original files go the same way ("DOWNLOAD <FILES' NAME>?"), the
   default beside the game (its folder); the kit's `--setup --install <file> --folder <it>` puts them in its
