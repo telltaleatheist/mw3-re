@@ -11736,6 +11736,290 @@ TEST(launcher_closing_keeps_an_install_that_ended_well) {
   }
 }
 
+// Installing, updating, uninstalling, a picked file and a linked copy (BT-213, docs/plan-launcher-core.md, 2.2): what a
+// stop half way leaves, what each end does and in which order.
+namespace {
+using Files = std::map<std::string, std::string>;
+Files files_under(const std::string& dir) {  // each file by its path in it, with its bytes; a folder's path ends with "/"
+  std::error_code ec;
+  Files all;
+  for (auto it = std::filesystem::recursive_directory_iterator(dir, ec); it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+    if (ec) break;
+    const std::string at = std::filesystem::relative(it->path(), dir, ec).string();
+    if (it->is_directory(ec)) all[at + "/"] = "";
+    else all[at] = text_of(it->path().string());
+  }
+  return all;
+}
+bool same_files(const Files& was, const Files& now) {
+  for (const auto& [at, bytes] : was)
+    if (!now.count(at) || now.at(at) != bytes) std::printf("    %s: %s\n", at.c_str(), now.count(at) ? "changed" : "gone");
+  for (const auto& [at, bytes] : now)
+    if (!was.count(at)) std::printf("    %s: new\n", at.c_str());
+  return was == now;
+}
+// Each of `lines` in the log, in that order, from the first one on.
+bool in_order(const std::string& log, const std::vector<std::string>& lines) {
+  size_t at = 0;
+  for (const std::string& l : lines) {
+    const size_t next = log.find(l, at);
+    if (next == std::string::npos) return std::printf("    not there, or not after the one before: %s\n", l.c_str()), false;
+    at = next + 1;
+  }
+  return true;
+}
+// Game X's program at `at`, saying `more` in its --status and answering `other` (the arms of a case on "$1").
+void put_btx(const std::string& at, const std::string& version, const std::string& where, const std::string& more, const std::string& other = "") {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  fs::create_directories(fs::path(at).parent_path(), ec);
+  std::ofstream(at) << "#!/bin/sh\ncase \"$1\" in\n--status) echo '{\"kit\": 1, \"game\": \"btx\", \"version\": \"" << version
+                    << "\", \"files\": {\"state\": \"ready\", \"where\": \"" << where << "\"}, \"first_run\": {\"pending\": []}, \"needs\": []" << more << "}';;\n"
+                    << other << "esac\nexit 0\n";
+  fs::permissions(at, fs::perms::owner_all, ec);
+}
+// Its answer to --update or --uninstall: at work (<dir>/begun) until told to stop. Asked again: refused at once.
+std::string until_told(const std::string& verb, const std::string& dir) {
+  return verb + ") if [ -f '" + dir + "/begun' ]; then echo '{\"done\": true, \"ok\": false, \"why\": \"Not again.\"}'; exit 0; fi\n"
+         "echo '{\"done\": false, \"step\": \"download\", \"words\": \"At it\", \"fraction\": 0.1}'; : > '" + dir + "/begun'\n"
+         "read a; echo \"$a\" > '" + dir + "/told'; echo '{\"done\": true, \"ok\": false, \"cancelled\": true}';;\n";
+}
+// A second game beside Game X, not installed: Game Y (bty), all of it as Game X's.
+void add_game_y(const GameX& x) {
+  const auto as_y = [](std::string s) {
+    for (const auto& [a, b] : {std::pair<std::string, std::string>{"btx", "bty"}, {"Game X", "Game Y"}, {"GAME X", "GAME Y"}, {"\"order\": 7", "\"order\": 8"}})
+      for (size_t at = 0; (at = s.find(a, at)) != std::string::npos; at += b.size()) s.replace(at, a.size(), b);
+    return s;
+  };
+  const std::string zip = x.dir + "/rel/bty-v0.2.0-test.zip", sh = "#!/bin/sh\necho '{\"kit\": 1, \"game\": \"bty\", \"version\": \"0.2.0\", \"files\": {\"state\": \"ready\", \"where\": \"" + x.dir +
+                                                                  "\"}, \"first_run\": {\"pending\": []}, \"needs\": []}'\nexit 0\n";
+  archive* z = archive_write_new();
+  archive_write_set_format_zip(z);
+  archive_write_open_filename(z, zip.c_str());
+  archive_entry* e = archive_entry_new();
+  archive_entry_set_pathname(e, "bty");
+  archive_entry_set_size(e, static_cast<la_int64_t>(sh.size()));
+  archive_entry_set_filetype(e, AE_IFREG);
+  archive_entry_set_perm(e, 0755);
+  archive_write_header(z, e);
+  archive_write_data(z, sh.data(), sh.size());
+  archive_entry_free(e);
+  archive_write_close(z);
+  archive_write_free(z);
+  const std::string bytes = text_of(zip);
+  std::ofstream(x.dir + "/rel/SHA256SUMS", std::ios::app) << rekit::sha256_hex(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()) << "  bty-v0.2.0-test.zip\n";
+  std::string api = as_y(text_of(x.dir + "/api/btx-re.json"));
+  const size_t size = api.find("\"size\": ") + 8;
+  api.replace(size, api.find(',', size) - size, std::to_string(bytes.size()));
+  std::ofstream(x.dir + "/api/bty-re.json") << api;
+  std::string cat = text_of(x.dir + "/catalog.json");
+  const size_t from = cat.find("{\"key\": \"btx\""), to = cat.rfind("]}");
+  cat.insert(to, ", " + as_y(cat.substr(from, to - from)));
+  std::ofstream(x.dir + "/catalog.json") << cat;
+}
+}  // namespace
+
+// CANCEL half way through each: the game's folder and its settings as they were, nothing of the download left, the game
+// told to stop where it does the work itself. "update": the next UPDATE goes through. "file": its words, an error's, are
+// today's behavior, not what they should be (a story of its own).
+TEST(launcher_stopped_half_way_leaves_the_game_as_it_was) {
+  namespace fs = std::filesystem;
+  struct Case {
+    const char *name, *press, *then, *going, *says;  // going: at work now
+  };
+  const char* const kCanceled = "The download was canceled. Nothing was installed.";
+  for (const Case& c : {Case{"install", "GAME X", "CHANGE FOLDER|DOWNLOAD", "work: DOWNLOADING GAME X", kCanceled},
+                        Case{"update", "GAME X UPDATE", "GAME X UPDATE", "work: UPDATING GAME X", kCanceled},
+                        Case{"linked", "GAME X UPDATE", "", "work: UPDATING GAME X", kCanceled},
+                        Case{"linked_itself", "GAME X UPDATE", "", "work stage: At it", "launcher: Canceled."},
+                        Case{"uninstall_itself", "GAME X SETTINGS", "UNINSTALL|UNINSTALL", "work stage: At it", "Nothing was removed: Canceled."},
+                        Case{"uninstall_behind_an_update", "GAME X SETTINGS", "UNINSTALL|UNINSTALL", "work stage: Stopping its update", "Canceled. Nothing was removed."},
+                        Case{"file", "GAME X SETTINGS", "LOCATE THE REBUILD", "work stage: Unpacking", "Nothing was installed: canceled."}}) {
+    const std::string n = c.name, dir = std::string(MW3_TEST_TMP) + "/launcher_stopped_" + n, L = dir + "/games/Game X", to = dir + "/Picked", linked = dir + "/linked/btx";
+    const bool installs = n == "install" || n == "file", link = n.rfind("linked", 0) == 0, asked = n == "linked_itself" || n.rfind("uninstall", 0) == 0;
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    HeldServer web(dir, asked || n == "file" ? "nothing" : ".zip");
+    GameX x(dir, web.url, !installs && !link, false, true, n == "file" ? size_t{600} << 20 : 0);
+    if (link) {
+      put_btx(linked, "0.1.0", dir, asked ? ", \"update\": 1" : "", asked ? until_told("--update", dir) : "");
+      std::ofstream(dir + "/wd/mw3.cfg") << "link_btx=" << linked << "\n";
+    }
+    if (n == "uninstall_itself") put_btx(L + "/btx", "0.1.0", dir, ", \"uninstall\": 1", until_told("--uninstall", dir));
+    if (n == "uninstall_behind_an_update") {
+      put_btx(L + "/btx", "0.1.0", dir, ", \"update\": 2", until_told("--update", dir));
+      x.env.push_back({"MW3_GAMES_AUTO_UPDATE", "1"}), x.env.push_back({"MW3_LAUNCHER_PRESS_WHEN", dir + "/begun"});
+    }
+    if (n == "install") x.env.push_back({"MW3_LAUNCHER_PICKER", "path:" + to});
+    if (n == "file") x.env.push_back({"MW3_LAUNCHER_PICKER", "path:" + dir + "/rel/btx-v0.2.0-test.zip"}), x.env.push_back({"MW3_LAUNCHER_INSTALL_TO", to});
+    x.env.push_back({"MW3_LAUNCHER_PRESS", c.press}), x.env.push_back({"MW3_LAUNCHER_MOUSE", "wait " + dir + "/coming;key Escape"});
+    if (*c.then) x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", c.then});
+    const Files games = files_under(dir + "/games"), theirs = files_under(dir + "/linked");
+    const pid_t pid = x.start();
+    const bool at_it = log_has(x.log, c.going, 40);
+    if (n != "file") std::this_thread::sleep_for(std::chrono::milliseconds(400));  // half of it in
+    x.put("coming");
+    const bool said = log_has(x.log, c.says, 40);
+    if (n == "update") EXPECT(log_has(x.log, "pressed GAME X UPDATE", 10));
+    std::printf("  %s:\n", c.name);
+    const bool same = same_files(games, files_under(dir + "/games")), linked_same = same_files(theirs, files_under(dir + "/linked"));
+    const std::string picked = held_in(to);
+    web.go = true;
+    const std::string log = x.end(pid);
+    lines_with(log, {"pressed ", "work: ", "anceled", "background update", "is installed", "games: btx now "});
+    std::printf("    the picked folder holds %s, games_btx=%s, link_btx=%s\n", picked.c_str(), cfg_line(dir, "games_btx").c_str(), cfg_line(dir, "link_btx").c_str());
+    EXPECT(at_it && said && same && linked_same && picked == "none" && cfg_line(dir, "games_btx") == "-");
+    EXPECT(cfg_line(dir, "link_btx") == (link ? linked : "-"));
+    if (asked) EXPECT(text_of(dir + "/told") == "cancel\n");
+    if (n == "update") {
+      EXPECT(times(log, "work: UPDATING GAME X") == 2 && has(text_of(L + "/rebuild-game.txt"), "tag=btx-v0.2.0"));
+    } else {
+      EXPECT(!has(log, "games: btx now ") && !has(log, "counts: install btx") && !has(log, "counts: update btx"));
+    }
+    bool left = false;
+    for (const auto& [at, bytes] : files_under(dir + "/tmp")) left = left || has(at, ".zip") || has(at, ".part");
+    EXPECT(!left);
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
+// Two games asked about in turn. "each": each into the folder picked for it. "back": the folder picked for the first,
+// left with BACK, is not the second's, nor the first's own when it is asked about again.
+TEST(launcher_installs_each_game_into_its_own_folder) {
+  namespace fs = std::filesystem;
+  for (const char* name : {"each", "back"}) {
+    const std::string n = name, dir = std::string(MW3_TEST_TMP) + "/launcher_two_games_" + n, drive = dir + "/Drive";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    GameX x(dir, "file://" + dir, false);
+    add_game_y(x);
+    fs::create_directories(drive), std::ofstream(drive + "/mine.txt") << "mine";  // so each game's own folder in it
+    x.env.push_back({"MW3_LAUNCHER_FRAMES", "900"}), x.env.push_back({"MW3_LAUNCHER_PICKER", "path:" + drive}), x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X"});
+    x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", n == "each" ? "CHANGE FOLDER|DOWNLOAD|GAME Y COVER|GAME Y|CHANGE FOLDER|DOWNLOAD"
+                                                             : "CHANGE FOLDER|BACK|GAME Y COVER|GAME Y|DOWNLOAD|GAME X COVER|GAME X|DOWNLOAD"});
+    const std::string log = x.end(x.start());
+    std::printf("  %s: in the drive %s, in the games folder %s, games_btx=%s, games_bty=%s\n", name, held_in(drive).c_str(), held_in(dir + "/games").c_str(),
+                cfg_line(dir, "games_btx").c_str(), cfg_line(dir, "games_bty").c_str());
+    lines_with(log, {"pressed ", "goes into", "work: ", "is installed", " now bt"});
+    const std::string base = n == "each" ? drive : dir + "/games", other = n == "each" ? dir + "/games" : drive;
+    for (const auto& [folder, key] : {std::pair<std::string, std::string>{"Game X", "btx"}, {"Game Y", "bty"}}) {
+      EXPECT(fs::exists(base + "/" + folder + "/" + key, ec) && has(text_of(base + "/" + folder + "/rebuild-game.txt"), ("game=" + key).c_str()));
+      EXPECT(!fs::exists(other + "/" + folder, ec));
+      const std::string kept = cfg_line(dir, ("games_" + key).c_str());
+      EXPECT(n == "each" ? kept == drive + "/" + folder : kept == "-" || kept.empty());
+    }
+    EXPECT(text_of(drive + "/mine.txt") == "mine");
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
+// LOCATE's pick that is no release's file: linked when it is this game's, whichever copy is the newer one plays; refused,
+// and nothing kept, when it isn't or when it is the launcher's own.
+TEST(launcher_links_the_copy_picked) {
+  namespace fs = std::filesystem;
+  struct Case {
+    const char *name, *version, *says, *plays;  // the picked copy's version; the words; what the launcher then finds
+  };
+  for (const Case& c : {Case{"newer", "0.3.0", "Linked 0.3.0: PLAY starts it.", "games: btx: linked "},
+                        Case{"older", "0.0.9", "Linked 0.0.9. The launcher's own copy is newer, so PLAY starts that one.", "games: btx: installed btx-v0.1.0"},
+                        Case{"another", "", "That isn't the rebuilt Game X. For your own copy of the original game, use GAME FILES.", ""},
+                        Case{"ours", "", "That is a copy the launcher installed: there is nothing to link.", ""}}) {
+    const std::string n = c.name, dir = std::string(MW3_TEST_TMP) + "/launcher_link_" + n, state = dir + "/state.jsonl";
+    std::string pick = dir + "/mine/btx";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    GameX x(dir, "file://" + dir, true);
+    if (n == "ours") pick = dir + "/games/Game X/btx";
+    else if (n == "another") fs::create_directories(dir + "/mine"), std::ofstream(pick) << "a letter to a friend";
+    else put_btx(pick, c.version, dir, "");
+    const Files games = files_under(dir + "/games"), theirs = files_under(dir + "/mine");
+    x.env.push_back({"MW3_LAUNCHER_PICKER", "path:" + pick}), x.env.push_back({"MW3_LAUNCHER_STATE", state});
+    x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X SETTINGS"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "LOCATE THE REBUILD"});
+    const std::string log = x.end(x.start());
+    const size_t link = log.find("games: btx: link ");
+    const bool linked = *c.version, says = has(text_of(state), c.says);
+    std::printf("  %s: said %d, link_btx=%s\n", c.name, says, cfg_line(dir, "link_btx").c_str());
+    lines_with(log, {"pressed ", "games: btx: "});
+    EXPECT(says && link != std::string::npos && cfg_line(dir, "link_btx") == (linked ? pick : "-"));
+    if (linked) EXPECT(link != std::string::npos && log.find(c.plays, link) != std::string::npos);
+    EXPECT(same_files(games, files_under(dir + "/games")) && same_files(theirs, files_under(dir + "/mine")));
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
+// UPDATE while the game runs: said, and made once the game has closed. The launcher quit first: forgotten, the game left
+// as it is, at the next start too. The game's folder deleted while it ran: dropped and said in the log, never put back.
+TEST(launcher_updates_a_running_game_once_it_closes) {
+  namespace fs = std::filesystem;
+  for (const char* name : {"closes", "quit", "removed"}) {
+    const std::string n = name, dir = std::string(MW3_TEST_TMP) + "/launcher_update_waits_" + n, record = dir + "/games/Game X/rebuild-game.txt";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    GameX x(dir, "file://" + dir, true);
+    const GameX next = x;
+    x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "GAME X UPDATE"});
+    if (n != "quit") x.env.push_back({"MW3_LAUNCHER_FRAMES_HOLD", "checks,background,running"});
+    const pid_t pid = n == "quit" ? start_until_quit(x, "wait " + dir + "/over;close") : x.start();
+    EXPECT(log_has(x.log, "Game X updates when it closes.", 40));
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    EXPECT(!has(text_of(x.log), "work: ") && has(text_of(record), "tag=btx-v0.1.0"));
+    std::printf("  %s:\n", name);
+    if (n == "quit") {
+      x.put("over");
+      const std::string log = end_soon(x, pid);
+      x.put("stop");
+      std::this_thread::sleep_for(std::chrono::milliseconds(500));
+      const std::string after = next.end(next.start());
+      lines_with(log + after, {"pressed ", "updates when", "quit:", "work: "});
+      EXPECT(!has(log, "work: ") && !has(after, "work: ") && has(text_of(record), "tag=btx-v0.1.0"));
+    } else if (n == "removed") {
+      fs::remove_all(dir + "/games/Game X", ec);
+      x.put("stop");
+      const std::string log = x.end(pid);
+      lines_with(log, {"pressed ", "updates when", "exited (", "work: ", "is installed", "waiting update"});
+      EXPECT(in_order(log, {"Game X exited (0)", "games: btx: its waiting update is dropped: its program is not there"}));
+      EXPECT(!has(log, "work: ") && held_in(dir + "/games") == "rebuild-games.txt|");
+    } else {
+      x.put("stop");
+      const std::string log = x.end(pid);
+      lines_with(log, {"pressed ", "updates when", "exited (", "work: ", "is installed"});
+      EXPECT(in_order(log, {"Game X updates when it closes.", "Game X exited (0)", "work: UPDATING GAME X", "Game X 0.2.0 is installed."}));
+      EXPECT(times(log, "launcher: work: ") == 1 && has(text_of(record), "tag=btx-v0.2.0"));
+    }
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
+// What follows each one that ended well, in its order.
+TEST(launcher_work_on_a_game_ends_in_its_order) {
+  namespace fs = std::filesystem;
+  const std::string fetched = "catalog: fetched again (an install or update)", summary = "launcher: Game X 0.2.0 is installed";
+  struct Case {
+    const char *name, *press, *then;
+    std::vector<std::string> order;
+  };
+  for (const Case& c : {Case{"install", "GAME X", "DOWNLOAD", {"work: DOWNLOADING GAME X", summary, fetched, "counts: install btx  to 0.2.0", "games: btx now btx-v0.2.0 at "}},
+                        Case{"update", "GAME X UPDATE", "", {"work: UPDATING GAME X", summary, fetched, "counts: update btx 0.1.0 to 0.2.0", "games: btx now btx-v0.2.0 at "}},
+                        Case{"file", "GAME X SETTINGS", "LOCATE THE REBUILD", {"work: CHECKING THE FILE", "matches its SHA256SUMS line", "work: INSTALLING FROM A FILE", "launcher: Game X is installed from ",
+                                                                               fetched, "games: btx now ", "counts: install btx  to "}},
+                        Case{"uninstall", "GAME X SETTINGS", "UNINSTALL|UNINSTALL", {"work: UNINSTALLING GAME X", "launcher: Game X was uninstalled.", "games: btx: not installed", "screen game: "}}}) {
+    const std::string n = c.name, dir = std::string(MW3_TEST_TMP) + "/launcher_order_" + n;
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    GameX x(dir, "file://" + dir, n == "update" || n == "uninstall");
+    for (auto& [k, v] : x.env)
+      if (k == "MW3_COUNTS_TO") v.clear();  // a check run: said, not sent
+    if (n == "file") x.env.push_back({"MW3_LAUNCHER_PICKER", "path:" + dir + "/rel/btx-v0.2.0-test.zip"}), x.env.push_back({"MW3_LAUNCHER_INSTALL_TO", dir + "/Picked"});
+    x.env.push_back({"MW3_LAUNCHER_PRESS", c.press});
+    if (*c.then) x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", c.then});
+    const std::string log = x.end(x.start());
+    std::printf("  %s:\n", c.name);
+    lines_with(log, {"pressed ", "work: ", "is installed", "was uninstalled", "catalog: fetched again", "counts: ", "games: btx"});
+    EXPECT(in_order(log, c.order));
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
+
 #if defined(__APPLE__)
 // BT-196: the quit Apple event as macOS sends it, dispatched in this process (NSAppleEventManager): a shutdown, a restart
 // and a log-out carry their reason; the Dock's Quit none. A quit outside an event (Cmd+Q): the player's.
