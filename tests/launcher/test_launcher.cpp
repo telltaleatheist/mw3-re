@@ -8002,6 +8002,31 @@ TEST(sdl_games_finds_a_renamed_games_copy) {
   if (!check::failures) fs::remove_all(dir, ec);
 }
 
+// The mark a game's Windows Setup writes ends its lines with a carriage return too: its folder is the game's all the
+// same, to the launcher and to the kit (BT-204; "another game's folder" before). Another game's stays another's.
+TEST(sdl_games_takes_the_folder_a_setup_marked) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path root = fs::path(MW3_TEST_TMP) / "setup_marked", L = root / "Pirate's Moon", theirs = root / "MechWarrior 3";
+  fs::remove_all(root, ec);
+  const upgrades::update::Game pm = upgrades::update::game_at(sdlfe::kPmAt), mw3 = upgrades::update::game_at(sdlfe::kMw3At);
+  for (const auto& [dir, key] : {std::pair<fs::path, const char*>{L, "pm"}, {theirs, "mw3"}}) {
+    fs::create_directories(dir / "install", ec);
+    std::ofstream(dir / "install" / "mine.txt") << "x";  // left after an uninstall
+    std::ofstream(dir / rekit::kGameFolderMark, std::ios::binary) << "# A game's folder\r\ngame=" << key << "\r\n";
+  }
+  std::string why, error;
+  const bool can = sdlfe::games::can_place(L.string(), pm, &why), claimed = sdlfe::games::claim_game_folder(L.string(), pm, &error);
+  std::printf("can_place %d (%s), claim %d (%s), in %s\n", can, why.c_str(), claimed, error.c_str(), sdlfe::games::place_in(root.string(), pm).c_str());
+  EXPECT(can && claimed && sdlfe::games::game_folder_in(L.string(), pm) == L.string());
+  EXPECT(sdlfe::games::folders_with(root.string(), rekit::kGameFolderMark, pm) == std::vector<std::string>{L.string()});
+  EXPECT(rekit::claim_game_folder(L.string(), "pm", &error) && rekit::game_folder_in(L.string(), "pm", "Pirate's Moon") == L.string());
+  EXPECT(!sdlfe::games::can_place(theirs.string(), pm, &why) && !sdlfe::games::claim_game_folder(theirs.string(), pm, &error));
+  EXPECT(sdlfe::games::can_place(theirs.string(), mw3, &why) && !rekit::claim_game_folder(theirs.string(), "pm", &error));
+  EXPECT(rekit::mark_names("game=pm", "pm") && !rekit::mark_names("game=pmx\r\n#game=pm\n", "pm") && !rekit::mark_names("", "pm"));
+  if (!check::failures) fs::remove_all(root, ec);
+}
+
 #if !defined(_WIN32)
 // The same through the launcher itself: an earlier name's copy is used, and a game's record is read from a user folder
 // of an earlier name (every game but the family's first two, whose user folders have fixed names).
