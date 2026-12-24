@@ -1410,7 +1410,8 @@ three versions behind sees all three. Not installed: the newest's.
   drafts or prereleases, one a tag, the first home with words). No new requests.
   Each check's notes are cached in `<write dir>/whats-new/<key>.json` (a releases
   list's JSON, read back by `parse_releases`) for an offline start; with no
-  cache, "Notes need a connection."
+  cache, "Notes need a connection." The kit's `launcher/src/core/notes.h` keeps
+  this and `seen.txt` (below).
 - **The Markdown, done simply** (`whats_new_lines`): headings, items (nested ones
   indented), a paragraph's or item's wrapped lines joined, marks dropped, a link
   as its text. A line of # signs alone is a blank line (BT-175; it ended the program,

@@ -176,7 +176,8 @@ key's name, default, range, unit and line. The loader clamps by it, the
 shipped file is its text (`shipped_text()`), and
 `launcher_settings_shipped_file_is_the_table` fails when the file and the
 table differ (`MW3_WRITE_SETTINGS=1` rewrites the file from the table). The
-defaults are today's values.
+defaults are today's values. The switches a player sees, their words and what
+a press saves are the kit's `launcher/src/core/setting_rows.h`.
 
 The rules: out of range, the nearest end, with a line; a whole-number key
 given a fraction is rounded, with a line; a wrong type, the default, with a
