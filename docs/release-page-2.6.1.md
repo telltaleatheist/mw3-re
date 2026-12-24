@@ -12,8 +12,8 @@ keeps them up to date.
 ## Before you install
 
 - **Upgrading:** launcher 2.5.4 or later updates itself as you close it or at its next start, unless you turned that
-  off. From an older one, or from a Windows install for all users, press UPDATE AVAILABLE in your launcher, or install
-  over it. Your pilots, saves, settings, mods and games are kept.
+  off. From an older one, a portable copy older than 2.6.1, or a Windows install for all users, press UPDATE AVAILABLE in
+  your launcher, or install over it. Your pilots, saves, settings, mods and games are kept.
 - **Windows:** the Setup installs just for you by default, in a BattleTech folder.
 - **Mac:** signed and notarized by Apple, so it opens like any other app.
 - **Linux:** make the AppImage executable, then run it.
@@ -35,6 +35,14 @@ Fixes, the most important one for the files you keep in a game's folder.
   running: the launcher asks you to close it first.
 - **UPDATE ALL works while a game is updating in the background.** It said that game's update had failed, and the
   launcher's own update was held back. Now it waits for the background update, then goes on.
+- **The launcher opens again after it updates itself.** On a Mac or Linux, the new version closed as soon as it started,
+  and you had to open it a second time. That's fixed from this version on, the update to it included.
+- **The portable launcher updates itself.** It downloaded each new version, then deleted it at its next start and
+  downloaded it again, so it only ever updated when you pressed the button. An older portable copy needs UPDATE
+  AVAILABLE pressed once more to get this version. After that it keeps itself up to date.
+- **An update that can't be installed isn't downloaded again at every start.** The launcher now waits a day before it
+  tries that version again, and longer each time, up to a week. I also gave a new version more time to answer when it's
+  checked, for slower Macs.
 - **A full disk is called a full disk.** A download that ran out of room told you to check your internet connection,
   and a completely full Mac disk was taken for one with plenty of room. Now the launcher says there is no room, or that
   the folder can't be written.
