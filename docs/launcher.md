@@ -1214,8 +1214,8 @@ uninstall entry, in a stand-in registry),
 
 The arrows, the d-pad and the left stick go to the nearest button that way as drawn (within 45 degrees of it; none:
 the next or previous in order); Tab and Shift+Tab step in order. Held, the d-pad and the stick repeat (400 ms, then
-every 120 ms) and stop at a row's end. A or Start presses, B or Back goes back, LB and RB switch a page's tabs. On
-WHAT'S NEW, up and down scroll the notes (held: on), left and right move along the buttons. A page opened by keys or a
+every 120 ms) and stop at a row's end. A or Start presses, B or Back goes back, LB and RB switch a page's tabs. A and
+B are the ones printed so on the controller pressed (BT-198; the kit's docs/controls.md). On WHAT'S NEW, up and down scroll the notes (held: on), left and right move along the buttons. A page opened by keys or a
 pad focuses its main button (the rebuild's DOWNLOAD when lit, else the open tab); by the mouse, nothing. A pad is
 ignored while another window has the focus (a game it started). The system file pickers still want a mouse: the find
 screen's PICK A FILE and PICK A FOLDER, GAME FILES' copies list (PICK A FILE), INSTALL FROM A DOWNLOADED FILE, ADD FROM
@@ -1238,6 +1238,10 @@ Since BT-175 (2026-12-23):
   `launcher_click_without_a_move_presses`, `launcher_keeps_the_picked_button_when_redrawn`,
   `launcher_shoulders_pick_the_tab_they_open`, `launcher_download_canceled_by_a_pad_or_the_keys`,
   `launcher_pad_plugged_in_during_a_start_works`.
+- A and B as printed (BT-198): `MW3_LAUNCHER_VPAD_IDS=057e:2009` makes the checks' pad a Switch Pro (SDL knows a
+  controller's print by its vendor and product); `MW3_LAUNCHER_VPAD`'s `south`, `east` and `west` stay places. Tests:
+  `launcher_pad_accepts_and_goes_back_as_printed`, `launcher_keyboard_setup_stopped_by_the_printed_b`, and the Switch
+  Pro's cases of `launcher_download_canceled_by_a_pad_or_the_keys`.
 
 ### Quitting while something installs (BT-196, 2026-12-23)
 

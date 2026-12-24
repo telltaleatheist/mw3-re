@@ -9378,6 +9378,26 @@ TEST(launcher_pad_ignored_without_the_focus) {
   EXPECT(!has(r.log, "Update the launcher automatically"));
 }
 
+// BT-198: A and B by the letter printed on the controller (LAUNCHER_VPAD_IDS: its vendor and product): on the top bar's
+// gear, A opens the settings' panel and B puts it away; a GameCube's X, at the right, does neither.
+TEST(launcher_pad_accepts_and_goes_back_as_printed) {
+  const struct {
+    const char *name, *ids, *steps;
+    int same;  // how many steps the panel stays
+  } cases[] = {{"xbox", "045e:0b13", "down,right,up,south,east", 1}, {"playstation", "054c:0ce6", "down,right,up,south,east", 1},
+               {"switch", "057e:2009", "down,right,up,east,south", 1}, {"gamecube", "057e:0337", "down,right,up,south,east,west", 2}};
+  for (const auto& c : cases) {
+    const LauncherRun r = run_launcher_with((std::string("launcher_pad_print_") + c.name).c_str(), "exit 0", nullptr,
+                                            {{"MW3_LAUNCHER_FRAMES", "200"}, {"MW3_LAUNCHER_VPAD", c.steps}, {"MW3_LAUNCHER_VPAD_IDS", c.ids}, {"MW3_LAUNCHER_PAD_BACKGROUND", "1"}}, nullptr, false);
+    const std::vector<std::string> f = pad_focus(r.log);
+    std::printf("  %s: %s\n", c.name, joined(f).c_str());
+    EXPECT(r.exited && f.size() == static_cast<size_t>(c.same) + 4);
+    if (f.size() != static_cast<size_t>(c.same) + 4) continue;
+    for (int k = 0; k < c.same; ++k) EXPECT(f[3 + k].rfind("Update the launcher automatically", 0) == 0);
+    EXPECT(f[2] == "LAUNCHER SETTINGS" && f.back().rfind("Update the launcher automatically", 0) != 0);
+  }
+}
+
 // The keys' arrows go by what is drawn too (MW3_LAUNCHER_NAV's up, down, left, right are the arrows'); Tab's next in
 // order.
 TEST(launcher_arrows_move_by_what_is_drawn) {
@@ -9516,6 +9536,22 @@ TEST(launcher_controllers_page_sets_a_pad_up) {
   const LauncherRun g2 = controls_run(run, "launcher_ctl_running_run", "down,down,right,right,south,south,right,south,down,down,south,down,south");
   said_lines(g2.log, {"screen game", "screen controls", "controls:", "pad focus", "card INCEPTION"});
   EXPECT(g2.exited && has(g2.log, "controls: SET UP greyed: the game is running\n") && !has(g2.log, "controls: set up "));
+}
+
+// The keyboard set up there: a controller's B stops it, by the letter printed (BT-198: a Switch Pro's at the bottom), and
+// its A doesn't.
+TEST(launcher_keyboard_setup_stopped_by_the_printed_b) {
+  const std::string root = std::string(MW3_TEST_TMP) + "/launcher_ctl_b";
+  controls_stand_in(root, true);
+  setenv("MW3_LAUNCHER_VPAD_IDS", "057e:2009", 1);
+  // By Start to the page and the keyboard's SET UP, then a Switch Pro's A (east: nothing) and its B (south).
+  const LauncherRun r = controls_run(root, "launcher_ctl_b_run", "down,down,right,right,start,right,start,down,down,down,start,start,east,south");
+  unsetenv("MW3_LAUNCHER_VPAD_IDS");
+  said_lines(r.log, {"screen controls", "controls:", "pad focus", "pad step"});
+  const size_t set = r.log.find("controls: set up "), stopped = r.log.find("a controller's B");
+  EXPECT(r.exited && set != std::string::npos && stopped != std::string::npos && set < stopped);
+  const std::string between = set < stopped && stopped != std::string::npos ? r.log.substr(set, stopped - set) : "";
+  EXPECT(has(between, "pad step east\n") && has(between, "pad step south\n"));
 }
 
 // CONTROLLERS with a joystick SDL has no layout for (BT-164): its layout asked first (the kit's generic pass: the hat
@@ -9871,14 +9907,15 @@ TEST(launcher_shoulders_pick_the_tab_they_open) {
 }
 
 // A download canceled without a mouse (its screen heard no pad or key): B or Escape; A or Enter, the first press picking
-// CANCEL; the d-pad or the stick, then A; a pad plugged in meanwhile.
+// CANCEL; the d-pad or the stick, then A; a pad plugged in meanwhile. On a Switch Pro, A and B as printed (BT-198).
 TEST(launcher_download_canceled_by_a_pad_or_the_keys) {
   struct Case {
     const char* name;
     bool pad;
     const char* steps;
+    const char* ids = "";
   };
-  for (const Case& c : {Case{"b", true, ",east"}, Case{"a", true, ",south,south"}, Case{"dpad", true, ",down,south"}, Case{"stick", true, ",stick:down,south"}, Case{"replug", true, ",unplug,east"},
+  for (const Case& c : {Case{"b", true, ",east"}, Case{"b_switch", true, ",south", "057e:2009"}, Case{"a_switch", true, ",east,east", "057e:2009"}, Case{"a", true, ",south,south"}, Case{"dpad", true, ",down,south"}, Case{"stick", true, ",stick:down,south"}, Case{"replug", true, ",unplug,east"},
                         Case{"escape", false, ";key Escape"}, Case{"enter", false, ";key Return;key Return"}}) {
     const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_cancel_" + c.name;
     std::error_code ec;
@@ -9888,6 +9925,7 @@ TEST(launcher_download_canceled_by_a_pad_or_the_keys) {
     x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "DOWNLOAD"});
     x.env.push_back(c.pad ? std::pair<std::string, std::string>{"MW3_LAUNCHER_VPAD", "wait:" + dir + "/coming" + c.steps}
                           : std::pair<std::string, std::string>{"MW3_LAUNCHER_MOUSE", "wait " + dir + "/coming" + c.steps});
+    if (*c.ids) x.env.push_back({"MW3_LAUNCHER_VPAD_IDS", c.ids});
     const pid_t pid = x.start();
     const bool work = log_has(x.log, "screen work: CANCEL", 30);
     std::this_thread::sleep_for(std::chrono::milliseconds(500));  // half of it in
@@ -9897,6 +9935,7 @@ TEST(launcher_download_canceled_by_a_pad_or_the_keys) {
     const std::string log = x.end(pid);
     std::printf("  %s:\n", c.name);
     lines_with(log, {"pad step", "pad focus", "launcher: key", "screen work", "anceled", "is installed"});
+    if (std::string(c.name) == "a_switch") EXPECT(has(log, "pad focus CANCEL"));  // picked first, not canceled at once
     EXPECT(work && canceled && !has(log, "is installed.") && !std::filesystem::exists(dir + "/games/Game X/btx", ec));
     EXPECT(log.find("launcher: screen main", log.find("screen work")) != std::string::npos);
     if (!check::failures) std::filesystem::remove_all(dir, ec);
