@@ -18,6 +18,12 @@
 # Case 23 (BT-129) builds 2.5.3's Setup from the checkout's v2.5.3 commit (e7086289f).
 # Case 24 (the normal-user check) runs the launcher of an all-users install under restricted.ps1's token (a standard
 # user's, no account: Administrators deny-only, Medium integrity), on its own desktop, headless.
+# Case 25 (BT-207, a Setup stopped part way) updates -Prev, the package folder of an earlier release (-PrevVersion), to
+# -New, both real packages of different versions; it builds the last Setup before BT-207 from its commit (0708526db).
+# No launcher here sees the games installed on this computer (BT-207: a twin found the player's own MechCommander Gold
+# and asked it for its state): each runs with --hidden, the one a Setup opens too, which reads no registry and no family
+# folder, and every launcher's log is looked through at the end. Cases 18 to 20 need their window: refused where a game
+# is installed.
 #   setup_cases.ps1 -Work <empty scratch folder> -New <package folder: ...\BattleTech-Launcher-<v>-win64\BattleTech>
 #                   -Version <v> [-Cases 1,2,...] [-Mw3Setup <MechWarrior 3 alone's Setup (mech3-re) built with
 #                   /DStem=MW3-alone /DSharedAppId=<$TS below> /DAloneAppId=<-Mw3AppId>> -Mw3AppId <its stand-in>]
@@ -39,7 +45,10 @@ param(
   [string]$Mw3Dir,
   [string]$Iscc = 'iscc',
   [string]$AloneIss,  # MechWarrior 3 alone 1.8.2's installer.iss, where the checkout has no v1.8.2 tag (mech3-re's)
-  [string]$KitStub    # case 20's stand-in kit game (kit_stub.exe)
+  [string]$KitStub,   # case 20's stand-in kit game (kit_stub.exe)
+  [string]$Prev,      # case 25's earlier package folder
+  [string]$PrevVersion,
+  [switch]$Quick      # case 25: only for me, whole and stopped after the first file, no break
 )
 $ErrorActionPreference = 'Stop'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -58,6 +67,16 @@ New-Item -ItemType Directory -Force $Work | Out-Null
 $TwinDir = Join-Path $Work 'twin'                # Twin-Iss -ByMode: the twins' Start menus, desktops, %APPDATA%, swap folder
 $StandIns = @($TL, $TS, $Mw3AppId)
 $WatchAll = Watch-Lines $StandIns               # the whole run's: before anything
+# What every launcher started here has, the ones a Setup opens too, whatever a case sets: nothing sent to the site (a
+# case 21 launcher opened with no MW3_REPORT_TO reported a start there), no folder of the player's (a check run won't
+# start without a usual folder, BT-201; the games' are beside it); and %TEMP% is this run's.
+$RunEnv = @{ MW3_REPORT_TO = 'http://127.0.0.1:9/report'; MW3_COUNTS_TO = 'http://127.0.0.1:9/hit'; REKIT_OWN_TRAFFIC = '1'; MW3_NO_IMPORT = '1'
+             MW3_CATALOG_START = 'none'; MW3_USUAL_FOLDER = (Join-Path $Work 'env\usual\MechWarrior 3'); MW3_PREF_ROOT = (Join-Path $Work 'env\pref')
+             MW3_GAMES_DIR = (Join-Path $Work 'env\games'); TEMP = (Join-Path $Work 'temp'); TMP = (Join-Path $Work 'temp') }
+$RunEnvWas = @{}
+foreach ($k in $RunEnv.Keys) {
+  if ($k -ne 'TMP' -and $RunEnv[$k] -like "$Work*") { New-Item -ItemType Directory -Force $RunEnv[$k] | Out-Null }
+  $RunEnvWas[$k] = [Environment]::GetEnvironmentVariable($k, 'Process'); [Environment]::SetEnvironmentVariable($k, $RunEnv[$k], 'Process') }
 $PF = Join-Path $Work 'pf'                       # stand-in parent of the old installs
 $OldDefault = Join-Path $PF 'MechWarrior 3 Rebuild'  # the old default folder's name, never the real one
 $Chosen = Join-Path $PF 'Chosen Folder'
@@ -77,6 +96,13 @@ if (-not $OnlyOwnFolders) { Guard-Folders @($NewAll, $NewMe) }
 # Case 12's MechWarrior 3 Setup comes built: not a twin_safe twin (its Start menu, desktop and record would be the
 # real ones), so it is not run until it is built here through Twin-Iss.
 if ($Cases -contains 12 -and $Mw3Setup) { throw 'case 12: -Mw3Setup is built outside this script, so it is not a twin_safe twin: not run' }
+if (@($Cases | Where-Object { $_ -ge 18 -and $_ -le 20 }).Count) {
+  $games = @(foreach ($r in 'HKLM:\SOFTWARE', 'HKLM:\SOFTWARE\WOW6432Node', 'HKCU:\SOFTWARE') {
+    Get-ChildItem "$r\Microsoft\Windows\CurrentVersion\Uninstall" -ErrorAction SilentlyContinue | ForEach-Object { "$($_.GetValue('DisplayName'))" } |
+      Where-Object { $_ -match "MechWarrior|MechCommander|Pirate's Moon|Crescent Hawk" } })
+  $games += @($RealAll, $RealMe | Where-Object { Test-Path $_ } | ForEach-Object { Get-ChildItem -LiteralPath $_ -Directory } | Where-Object { $_.Name -match 'Mech|Moon|Crescent' } | ForEach-Object { $_.FullName })
+  if ($games.Count) { throw "cases 18 to 20 open a launcher with its window, which would find the games installed here: $($games -join ', ')" }
+}
 # The break: the define ignored (the twins' folders the real ones), the same guard stops on a real launcher there.
 $realThere = @($RealAll, $RealMe | Where-Object { Test-Path $_ })
 $GuardBreak = if ($realThere.Count) { try { Guard-Folders @($RealAll, $RealMe); 'NOT caught' } catch { 'caught' } } else { 'not shown (no real launcher folder here)' }
@@ -85,6 +111,7 @@ foreach ($g in $TL, $TS) {
 }
 
 function Log([string]$s) { Write-Host $s; Add-Content -LiteralPath (Join-Path $Work 'cases.log') -Value $s }
+Log "every program started here has: $((& cmd /c 'set' | Where-Object { $_ -match '^(MW3_|REKIT_|TEMP=|TMP=)' }) -join '; ')"
 
 # --- The real install, compared at the end -------------------------------------------------------------
 function Real-State() {
@@ -187,15 +214,21 @@ function Twin-Names([string]$text) {
     Replace('#define Shortcut "MechWarrior 3"', "#define Shortcut `"MechWarrior 3 $Twin`"").Replace('MechWarrior 3.lnk', "MechWarrior 3 $Twin.lnk").
     Replace('MechWarrior 3 Rebuild - Read me', "MechWarrior 3 Rebuild $Twin - Read me")
 }
+# An earlier .iss's launcher opened again by its Setup: hidden, as this one's twin (installer.iss, ReopenHidden).
+function Reopen-Hidden([string]$text) {
+  $page = 'Filename: "{app}\mw3launcher.exe"; Description:'
+  if (-not $text.Contains($page)) { throw 'Reopen-Hidden: no [Run] line that opens the launcher' }
+  return $text.Replace($page, 'Filename: "{app}\mw3launcher.exe"; Parameters: "--hidden --nosound"; Description:').Replace('"--after-update"', '"--after-update --hidden --nosound"')
+}
 function From-Git([string]$ref, [string]$to) {
   $ErrorActionPreference = 'Continue'
   $text = & git -C $Repo show "${ref}:tools/windows/installer.iss"
   $ErrorActionPreference = 'Stop'
   if ($LASTEXITCODE) { throw "git show ${ref} failed" }
-  (Twin-Iss (Twin-Names ($text -join "`r`n")) $TwinDir -ByMode) | Set-Content -LiteralPath $to -Encoding UTF8
+  (Twin-Iss (Twin-Names (Reopen-Hidden ($text -join "`r`n"))) $TwinDir -ByMode) | Set-Content -LiteralPath $to -Encoding UTF8
 }
 From-Git 'cf38b1c2a' (Join-Path $Iss 'old-launcher.iss')
-if ($AloneIss) { (Twin-Iss (Twin-Names (Get-Content -Raw -LiteralPath $AloneIss)) $TwinDir -ByMode) | Set-Content -LiteralPath (Join-Path $Iss 'alone.iss') -Encoding UTF8 }
+if ($AloneIss) { (Twin-Iss (Twin-Names (Reopen-Hidden (Get-Content -Raw -LiteralPath $AloneIss))) $TwinDir -ByMode) | Set-Content -LiteralPath (Join-Path $Iss 'alone.iss') -Encoding UTF8 }
 else { From-Git 'v1.8.2' (Join-Path $Iss 'alone.iss') }
 
 # Package folders: the new one as built; the old launcher's (the same files: a real program for --version);
@@ -237,21 +270,72 @@ if ($Cases -contains 22) {
 }
 if ($Cases -contains 23) {
   # 2.5.3's Setup, the twin of its own text, over a package that still ships assets\launcher\sources.json; and the
-  # break: this Setup without its [InstallDelete] line for that file.
+  # break: this Setup without its RemoveEarlierFiles line for that file.
   $ErrorActionPreference = 'Continue'
   $text253 = & git -C $Repo show 'e7086289f:tools/windows/installer.iss'
   $ErrorActionPreference = 'Stop'
   if ($LASTEXITCODE) { throw 'git show e7086289f failed' }
-  [IO.File]::WriteAllText((Join-Path $Iss 'v253.iss'), (Twin-Iss ($text253 -join "`r`n") $TwinDir -ByMode))
+  [IO.File]::WriteAllText((Join-Path $Iss 'v253.iss'), (Twin-Iss (Reopen-Hidden ($text253 -join "`r`n")) $TwinDir -ByMode))
   $Dist253 = Dist '253' @()
   [IO.File]::WriteAllText((Join-Path $Dist253 'assets\launcher\sources.json'), '{"stand-in": "2.5.3 shipped this file"}', (New-Object Text.UTF8Encoding $false))
   $Setup253 = Build 'v253.iss' "$S\v253" @('/DAppVersion=2.5.3', "/DDist=$Dist253", "/DLauncherAppId=$TL", "/DSharedAppId=$TS", "/DTwin=$Twin", "/DFamilyRootStandIn=$FamilyRoot")
   $newText = [IO.File]::ReadAllText((Join-Path $Iss 'new.iss'))
-  $delLine = 'Type: files; Name: "{app}\assets\launcher\sources.json"'
+  $delLine = "DeleteFile(App + 'assets\launcher\sources.json');"
   if (-not $newText.Contains($delLine)) { throw "new.iss has no line: $delLine" }
   [IO.File]::WriteAllText((Join-Path $Iss 'nodelete.iss'), $newText.Replace($delLine, ''))
   $SetupNoDelete = Build 'nodelete.iss' "$S\nodelete" @("/DAppVersion=$Version", "/DDist=$New", "/DLauncherAppId=$TL", "/DSharedAppId=$TS", "/DTwin=$Twin", "/DFamilyRootStandIn=$FamilyRoot")
   Log "built: $Setup253, $SetupNoDelete (case 23)"
+}
+$Fault25 = @(); $Gone25 = @()
+if ($Cases -contains 25) {
+  # Setups that stop dead after the file named by /STOPAFTER (as a shutdown would end them), logging each file as it is in:
+  # this one, and the last before BT-207 (its launcher in the middle, the files it removes first).
+  function Stop-Iss([string]$text, [string]$to) {
+    $n = 0
+    $lines = foreach ($l in $text -split "`r?`n") {
+      if ($l -match '^Source: .*; Flags: ignoreversion' ) { $n++; "$l; AfterInstall: FileDone" } else { $l }
+    }
+    if (-not $n) { throw 'Stop-Iss: no [Files] line' }
+    $code = @"
+function TheProcess: THandle; external 'GetCurrentProcess@kernel32.dll stdcall';
+function EndProcess(H: THandle; Code: Cardinal): Boolean; external 'TerminateProcess@kernel32.dll stdcall';
+procedure FileDone();
+var
+  Name: String;
+begin
+  Name := ExpandConstant(CurrentFilename);
+  Name := Copy(Name, Length(ExpandConstant('{app}')) + 2, Length(Name));
+  Log('file done: ' + Name);
+  if CompareText(Name, ExpandConstant('{param:STOPAFTER|}')) = 0 then EndProcess(TheProcess(), 7);
+end;
+
+"@
+    $joined = $lines -join "`r`n"
+    $at = [regex]::Match($joined, '(?im)^procedure FailForTest\(\);')
+    if (-not $at.Success) { throw 'Stop-Iss: no FailForTest to go before' }
+    [IO.File]::WriteAllText($to, $joined.Insert($at.Index, ($code -replace "`r?`n", "`r`n")))
+  }
+  Stop-Iss ([IO.File]::ReadAllText((Join-Path $Iss 'new.iss'))) (Join-Path $Iss 'stop.iss')
+  $ErrorActionPreference = 'Continue'
+  $textBefore = & git -C $Repo show '0708526db:tools/windows/installer.iss'
+  $ErrorActionPreference = 'Stop'
+  if ($LASTEXITCODE) { throw 'git show 0708526db failed' }
+  $textBefore = Twin-Iss (Reopen-Hidden ($textBefore -join "`r`n")) $TwinDir -ByMode
+  [IO.File]::WriteAllText((Join-Path $Iss 'before.iss'), $textBefore)
+  Stop-Iss $textBefore (Join-Path $Iss 'stop-before.iss')
+  $d25 = @("/DLauncherAppId=$TL", "/DSharedAppId=$TS", "/DTwin=$Twin", "/DFamilyRootStandIn=$FamilyRoot")
+  $SetupPrev = Build 'before.iss' "$S\prev" (@("/DAppVersion=$PrevVersion", "/DDist=$Prev") + $d25)
+  # -New with files no earlier version has, in the program's folder and below it: what a stopped Setup misses.
+  $New25 = Dist '25' @()
+  foreach ($f in 'assets\new\page.html', 'licenses\new\LICENSE', 'zz-new.dll') {
+    New-Item -ItemType Directory -Force (Split-Path (Join-Path $New25 $f)) | Out-Null; [IO.File]::WriteAllText((Join-Path $New25 $f), "$Version $f") }
+  $Setup25 = Build 'new.iss' "$S\whole25" (@("/DAppVersion=$Version", "/DDist=$New25") + $d25)
+  $SetupStop = Build 'stop.iss' "$S\stop" (@("/DAppVersion=$Version", "/DDist=$New25") + $d25)
+  $SetupStopBefore = Build 'stop-before.iss' "$S\stopbefore" (@("/DAppVersion=$Version", "/DDist=$New25") + $d25)
+  $DistBig = Join-Path $Work 'dist-big'; Copy-Item -Recurse $New25 $DistBig
+  $bytes = New-Object byte[] (300MB); (New-Object Random 25).NextBytes($bytes); [IO.File]::WriteAllBytes((Join-Path $DistBig 'assets\big.bin'), $bytes); $bytes = $null
+  $SetupBig = Build 'new.iss' "$S\big" (@("/DAppVersion=$Version", "/DDist=$DistBig") + $d25)
+  Log "built: $SetupPrev, $SetupStop, $SetupStopBefore, $SetupBig (case 25)"
 }
 
 # --- Running and cleaning ----------------------------------------------------------------------------------
@@ -362,9 +446,10 @@ function Update-Fixture([string]$w, [string]$tag, [string[]]$names) {
   [IO.File]::WriteAllText((Join-Path $w 'sources.json'), (ConvertTo-Json -InputObject $src -Depth 4), $Utf8)
   return [pscustomobject]@{ Api = (File-Url (Join-Path $w 'update.json')); Sources = (Join-Path $w 'sources.json') }
 }
-# The launcher started with its window (--write-dir wd), the games' lists empty fixtures, no catalog fetched, counts to
+# The launcher started hidden, or with its window (-Window: cases 18 to 20), --write-dir wd,
+# the games' lists empty fixtures, no catalog fetched, counts to
 # a closed port, plus `envs`; stopped by its id after `secs`. Its log: <wd>\mw3launcher.log.
-function Run-Launcher([string]$exe, [string]$w, [string]$wd, [hashtable]$envs, [int]$secs) {
+function Run-Launcher([string]$exe, [string]$w, [string]$wd, [hashtable]$envs, [int]$secs, [switch]$Window) {
   New-Item -ItemType Directory -Force $wd, (Join-Path $w 'api'), (Join-Path $w 'games') | Out-Null
   foreach ($repo in 'mech3-re', 'mech3-pm-re', 'mech1-remake-re', 'mech1-re', 'inception-re', 'inception-remake-re', 'revenge-re') {
     [IO.File]::WriteAllText((Join-Path $w "api\$repo.json"), '[]', $Utf8)
@@ -372,15 +457,15 @@ function Run-Launcher([string]$exe, [string]$w, [string]$wd, [hashtable]$envs, [
   # APPDATA its own: the family settings and record a twin launcher writes never reach the player's. REKIT_OWN_TRAFFIC:
   # its fetch of the live catalog marked as ours (BT-143, docs/launcher.md, Counts).
   $all = @{ MW3_GAMES_API = (File-Url (Join-Path $w 'api')) + '/{repo}.json'; MW3_GAMES_DIR = (Join-Path $w 'games'); MW3_CATALOG_START = 'none'
-            MW3_NO_IMPORT = '1'; MW3_COUNTS_TO = 'http://127.0.0.1:9/hit'; APPDATA = (Join-Path $w 'appdata'); REKIT_OWN_TRAFFIC = '1'
-            MW3_USUAL_FOLDER = (Join-Path $w 'usual\MechWarrior 3') }  # BT-201: a check run needs one; the games' folders are beside it
+            MW3_NO_IMPORT = '1'; MW3_COUNTS_TO = 'http://127.0.0.1:9/hit'; APPDATA = (Join-Path $w 'appdata'); REKIT_OWN_TRAFFIC = '1' }
+  if (-not $Window) { $all['LOCALAPPDATA'] = (Join-Path $w 'local') }
   foreach ($k in $envs.Keys) { $all[$k] = $envs[$k] }
   New-Item -ItemType Directory -Force $all['APPDATA'] | Out-Null
   $before = @{}
   foreach ($k in $all.Keys) { $before[$k] = [Environment]::GetEnvironmentVariable($k, 'Process'); [Environment]::SetEnvironmentVariable($k, $all[$k], 'Process') }
   $timedOut = $false
   try {
-    $p = Start-Process -FilePath $exe -ArgumentList "--write-dir `"$wd`" --window 640x480 --nosound" -PassThru
+    $p = Start-Process -FilePath $exe -ArgumentList "--write-dir `"$wd`" $(if ($Window) { '--window 640x480' } else { '--hidden' }) --nosound" -PassThru
     $null = $p.Handle  # the exit code kept
     if (-not $p.WaitForExit($secs * 1000)) { Stop-Process -Id $p.Id -Force; $timedOut = $true }
   } finally { foreach ($k in $all.Keys) { [Environment]::SetEnvironmentVariable($k, $before[$k], 'Process') } }
@@ -394,6 +479,16 @@ function Run-Launcher([string]$exe, [string]$w, [string]$wd, [hashtable]$envs, [
 function Defender-Since([datetime]$t) {
   try { return @(Get-MpThreatDetection -ErrorAction Stop | Where-Object { $_.InitialDetectionTime -gt $t }).Count } catch { return -1 }
 }
+# Case 25: a folder's files and sums, the Setup's own (unins*) and the zip's mark left out; and what of `want` is not in `have`.
+function Tree-Of([string]$dir) {
+  $root = (Get-Item -LiteralPath $dir).FullName.TrimEnd('\'); $files = @{}
+  foreach ($f in Get-ChildItem -LiteralPath $root -Recurse -Force -File) {
+    $rel = $f.FullName.Substring($root.Length + 1)
+    if ($rel -notmatch '^(unins\d+\..*|portable\.txt)$') { $files[$rel] = (Get-FileHash -LiteralPath $f.FullName).Hash }
+  }
+  return $files
+}
+function Tree-Diff([hashtable]$want, [hashtable]$have) { return @($want.Keys | Where-Object { $have[$_] -ne $want[$_] }) }
 # Case 22 (BT-136): the at-exit Setup started by `r` is waited for, a start made while it runs, then its end and the
 # launcher it opens (MW3_USUAL_FOLDER: the same write folder) waited for.
 function Start-During-Setup([string]$w, [string]$wd, [string]$exe, [string]$staged, [hashtable]$envs, [string]$key) {
@@ -572,7 +667,7 @@ try {
           foreach ($nm in $names) { Copy-Item $SetupNew (Join-Path $w "pkg\$nm") }
           $fx = Update-Fixture $w 'v9.0.0' $names
           $slog = Join-Path $Work 'setup-w18.log'
-          $r = Run-Launcher (Join-Path $OldDefault 'mw3launcher.exe') $w (Join-Path $w 'wd') @{
+          $r = Run-Launcher -Window (Join-Path $OldDefault 'mw3launcher.exe') $w (Join-Path $w 'wd') @{
             MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_UPDATE_GO = '1'; MW3_LAUNCHER_NAV = 'next,prev,prev,press'
             MW3_UPDATE_SETUP_ARGS = "/VERYSILENT`n/SUPPRESSMSGBOXES`n/NORESTART`n/LOG=$slog" } 120
           $setupDone = Wait-For { (Test-Path -LiteralPath $slog) -and (Select-String -LiteralPath $slog -SimpleMatch 'Log closed.' -Quiet) } 240
@@ -615,7 +710,7 @@ try {
             'break: no new file before' = -not (Test-Path -LiteralPath (Join-Path $copy 'update-marker.txt'))
             'break: no aside before' = -not (Test-Path -LiteralPath "$exe.update-old")
             'break: no list before' = -not (Test-Path -LiteralPath $list) }
-          $r = Run-Launcher $exe $w (Join-Path $w 'wd') @{
+          $r = Run-Launcher -Window $exe $w (Join-Path $w 'wd') @{
             MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_UPDATE_GO = '1'; MW3_LAUNCHER_NAV = 'next,prev,prev,press'
             MW3_UPDATE_NO_RESTART = '1'; MW3_LAUNCHER_FRAMES = '900' } 120
           $listed = if (Test-Path -LiteralPath $list) { Get-Content -LiteralPath $list } else { @() }
@@ -632,7 +727,7 @@ try {
             'break: the aside was not there before' = $before['break: no aside before']
             'break: the list was not there before' = $before['break: no list before'] }) $r.Log
           # The next start (no update asked, another write dir): the listed asides go, nothing else.
-          $r2 = Run-Launcher $exe $w (Join-Path $w 'wd2') @{ MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_FRAMES = '120' } 90
+          $r2 = Run-Launcher -Window $exe $w (Join-Path $w 'wd2') @{ MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_FRAMES = '120' } 90
           $leftAsides = @(Get-ChildItem -LiteralPath $copy -Recurse -File -Filter '*.update-old*' | Where-Object { $_.FullName -notlike "$game\*" })
           Expect-All '19 the next start' ([ordered]@{
             'started and ended' = -not $r2.TimedOut
@@ -648,7 +743,7 @@ try {
             $wd = Join-Path $w "wd$fails"
             New-Item -ItemType Directory -Force (Join-Path $wd 'music') | Out-Null
             [IO.File]::WriteAllText((Join-Path $wd 'music\track02.wav'), 'x', $Utf8)
-            $r = Run-Launcher (Join-Path $New 'mw3launcher.exe') $w $wd @{
+            $r = Run-Launcher -Window (Join-Path $New 'mw3launcher.exe') $w $wd @{
               MW3_CHI_BIN = $KitStub; MW3_LAUNCHER_FRAMES = '400'; MW3_LAUNCHER_PRESS = 'INCEPTION ORIGINAL'; KIT_STUB_FAILS = "$fails"
               MW3_UPDATE_API = (File-Url (Join-Path $w 'none.json')) } 90
             $out = Join-Path $wd 'chi-output.log'
@@ -822,7 +917,7 @@ try {
             $wd = Join-Path $w 'wd'
             $staged = Join-Path $wd "staged-setup\$name"
             $note = Join-Path $wd 'launcher-staged.txt'
-            $envs = @{ MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_APP_ID = $TL; MW3_STAGE_AS_VERSION = '9.0.0'; MW3_USUAL_FOLDER = $wd  # the launcher the Setup opens: no --write-dir
+            $envs = @{ MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_APP_ID = $TL; MW3_STAGE_AS_VERSION = '9.0.0'; MW3_UPDATE_STAGE = '1'; MW3_USUAL_FOLDER = $wd  # the launcher the Setup opens: no --write-dir
                        MW3_LAUNCHER_FRAMES = '300'; MW3_LAUNCHER_FRAMES_HOLD = 'checks,background'; SDL_VIDEO_DRIVER = 'dummy'; SDL_AUDIO_DRIVER = 'dummy' }
             $key = "${hive}:\$Uninstall\{$TL}_is1"
             $r = Run-Launcher $exe $w $wd $envs 120
@@ -867,7 +962,7 @@ try {
           $exe = Join-Path $dir 'mw3launcher.exe'
           $wd = Join-Path $w 'wd'
           $staged = Join-Path $wd "staged-setup\$name"
-          $envs = @{ MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_APP_ID = $TL; MW3_STAGE_AS_VERSION = '9.0.0'; MW3_USUAL_FOLDER = $wd
+          $envs = @{ MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_APP_ID = $TL; MW3_STAGE_AS_VERSION = '9.0.0'; MW3_UPDATE_STAGE = '1'; MW3_USUAL_FOLDER = $wd
                      MW3_LAUNCHER_FRAMES = '300'; MW3_LAUNCHER_FRAMES_HOLD = 'checks,background'; SDL_VIDEO_DRIVER = 'dummy'; SDL_AUDIO_DRIVER = 'dummy' }
           $r = Run-Launcher $exe $w $wd $envs 120
           $got = Start-During-Setup $w $wd $exe $staged $envs "HKCU:\$Uninstall\{$TL}_is1"
@@ -887,12 +982,11 @@ try {
             [IO.File]::WriteAllText((Join-Path $w 'none.json'), '[]', $Utf8)
             $envs = @{ MW3_LAUNCHER_APP_ID = $TL; MW3_LAUNCHER_FRAMES = '900'; SDL_VIDEO_DRIVER = 'dummy'; SDL_AUDIO_DRIVER = 'dummy'; MW3_CATALOG_START = 'none'
                        MW3_NO_IMPORT = '1'; MW3_COUNTS_TO = 'http://127.0.0.1:9/hit'; APPDATA = (Join-Path $w 'appdata'); REKIT_OWN_TRAFFIC = '1'
-                       MW3_USUAL_FOLDER = (Join-Path $w 'usual\MechWarrior 3')
                        MW3_GAMES_API = (File-Url (Join-Path $w 'none.json')); MW3_GAMES_DIR = (Join-Path $w 'games'); MW3_UPDATE_API = (File-Url (Join-Path $w 'none.json')) }
             $exe = Join-Path $dir 'mw3launcher.exe'
             $saved = @{}
             foreach ($k in $envs.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k, 'Process'); [Environment]::SetEnvironmentVariable($k, $envs[$k], 'Process') }
-            try { $lp = Start-Process -FilePath $exe -ArgumentList "--write-dir `"$(Join-Path $w 'wd')`" --window 640x480 --nosound" -PassThru }
+            try { $lp = Start-Process -FilePath $exe -ArgumentList "--write-dir `"$(Join-Path $w 'wd')`" --hidden --nosound" -PassThru }
             finally { foreach ($k in $envs.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k], 'Process') } }
             Start-Sleep -Seconds 3
             $runningThen = -not $lp.HasExited
@@ -962,12 +1056,11 @@ try {
             [IO.File]::WriteAllText((Join-Path $w "api\$repo.json"), '[]', $Utf8) }
           $envs = @{ MW3_GAMES_API = (File-Url (Join-Path $w 'api')) + '/{repo}.json'; MW3_GAMES_DIR = (Join-Path $w 'games'); MW3_CATALOG_START = 'none'
                      MW3_NO_IMPORT = '1'; MW3_COUNTS_TO = 'http://127.0.0.1:9/hit'; APPDATA = (Join-Path $w 'appdata'); REKIT_OWN_TRAFFIC = '1'
-                     MW3_USUAL_FOLDER = (Join-Path $w 'usual\MechWarrior 3')
-                     MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_APP_ID = $TL; MW3_STAGE_AS_VERSION = '9.0.0'
+                     MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_APP_ID = $TL; MW3_STAGE_AS_VERSION = '9.0.0'; MW3_UPDATE_STAGE = '1'
                      MW3_LAUNCHER_FRAMES = '300'; MW3_LAUNCHER_FRAMES_HOLD = 'checks,background'; SDL_VIDEO_DRIVER = 'dummy'; SDL_AUDIO_DRIVER = 'dummy' }
           $saved = @{}
           foreach ($k in $envs.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k, 'Process'); [Environment]::SetEnvironmentVariable($k, $envs[$k], 'Process') }
-          try { $code = Start-Restricted $exe @('--write-dir', $wd, '--window', '640x480', '--nosound') $w 'launcher' 180 }
+          try { $code = Start-Restricted $exe @('--write-dir', $wd, '--hidden', '--nosound') $w 'launcher' 180 }
           finally { foreach ($k in $envs.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k], 'Process') } }
           Start-Sleep -Seconds 5
           $log = Join-Path $wd 'mw3launcher.log'
@@ -983,6 +1076,118 @@ try {
             'no Setup started' = -not $text.Contains('Setup started silently at exit')
             'nothing in {app} changed' = ((& $listing) -eq $appBefore)
             'still its version' = ((Get-ItemProperty $key).DisplayVersion -eq $Version) }) $text }
+      25 { Log "case 25: a Setup stopped part way (BT-207), updating $PrevVersion to $Version`: this Setup writes the launcher last, so the old one is whole enough to open and update again, or the new one is all in; break: the Setup before BT-207"
+          if (-not $Prev -or -not $PrevVersion) { throw 'case 25: -Prev and -PrevVersion, the earlier package' }
+          $treeNew = Tree-Of $New25
+          foreach ($mode in $(if ($Quick) { 'CURRENTUSER' } else { 'CURRENTUSER', 'ALLUSERS' })) {
+            foreach ($which in $(if ($Quick) { 'new' } else { 'new', 'before' })) {
+              if ($which -eq 'before' -and $mode -eq 'ALLUSERS') { continue }
+              $order = @()
+              foreach ($at in $(if ($Quick) { 'none', 'first' } elseif ($which -eq 'new') { 'none', 'first', 'middle', 'last but one', 'last' } else { 'none', 'first', 'launcher' })) {
+                Uninstall-All
+                $tag = "25 $which $mode, stopped after $at"
+                $dir = Join-Path $PF "l25-$which-$mode-$($at.Replace(' ', ''))"
+                Run-Setup $SetupPrev $mode $dir | Out-Null
+                # What an earlier version left: files this one removes, a stopped Setup's, and look-alikes that stay.
+                $gone = @('assets\launcher\sources.json', 'mw3import.exe', 'is-0A1B2C3D4E.tmp', 'assets\launcher\is-ZZZZZZZZZZ.tmp')
+                $stay = @('is-mine.tmp', 'A Game\is-0A1B2C3D4E.tmp', 'A Game\mw3import.exe')
+                foreach ($f in $gone + $stay) { New-Item -ItemType Directory -Force (Split-Path (Join-Path $dir $f)) | Out-Null; [IO.File]::WriteAllText((Join-Path $dir $f), 'x') }
+                $after = switch ($at) { 'none' { '' } 'first' { $order[0] } 'middle' { $order[[int]($order.Count / 2)] } 'launcher' { 'mw3launcher.exe' } 'last but one' { $order[-2] } 'last' { $order[-1] } }
+                $slog = Join-Path $Work "l25-$which-$mode-$($at.Replace(' ', '')).log"
+                $p = Start-Process -FilePath $(if ($which -eq 'new') { $SetupStop } else { $SetupStopBefore }) -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /$mode /DIR=`"$dir`" /LOG=`"$slog`" `"/STOPAFTER=$after`""
+                $text = Get-Content -Raw -LiteralPath $slog
+                if ($at -eq 'none') {
+                  $order = @([regex]::Matches($text, 'file done: ([^\r\n]+)') | ForEach-Object { $_.Groups[1].Value })
+                  Log "    $which, $mode`: $($order.Count) files, the last $($order[-1]); the launcher is number $([array]::IndexOf($order, 'mw3launcher.exe') + 1)"
+                  $now = Tree-Of $dir
+                  Expect-All $tag ([ordered]@{
+                    'the new version all in' = -not (Tree-Diff $treeNew $now).Count
+                    'files removed since: gone' = -not @($gone | Where-Object { Test-Path -LiteralPath (Join-Path $dir $_) } | Where-Object { $which -eq 'new' -or $_ -notlike '*is-*' }).Count
+                    'look-alikes and a game''s files stay' = @($stay | Where-Object { Test-Path -LiteralPath (Join-Path $dir $_) }).Count -eq $stay.Count
+                    "a stopped Setup's files gone (break: kept before BT-207)" = (Test-Path -LiteralPath (Join-Path $dir $gone[2])) -eq ($which -eq 'before')
+                    'Restart Manager: nothing asked, no restart' = $p.ExitCode -eq 0 -and -not ($text -match 'Need to restart Windows\? Yes') }) $text
+                  continue
+                }
+                $now = Tree-Of $dir; $v = (Get-Item -LiteralPath (Join-Path $dir 'mw3launcher.exe')).VersionInfo.ProductVersion.TrimStart('v')
+                $left = @(Tree-Diff $treeNew $now); $kept = Test-Path -LiteralPath (Join-Path $dir $gone[0])
+                Log "    stopped after $after (exit $($p.ExitCode)): the launcher is $v; $($left.Count) of the new version's $($treeNew.Count) files missing or old; sources.json there: $kept"
+                if ($which -eq 'before') {
+                  # The break: somewhere the Setup before BT-207 leaves the new launcher without its other files, or the old one without what it reads.
+                  if ($v -eq $Version -and $left.Count) { $script:Fault25 += "after $after`: $($left.Count) files" }
+                  if ($v -ne $Version -and -not $kept) { $script:Gone25 += $after }
+                  if ($at -ne 'launcher') { continue }
+                }
+                # The next start: an older launcher finds the update, and its Setup (this one, whole) puts it in at the exit.
+                $w = Join-Path $Work "w25-$which-$mode-$($at.Replace(' ', ''))"
+                New-Item -ItemType Directory -Force (Join-Path $w 'pkg') | Out-Null
+                $name = "BattleTech-Launcher-Setup-v$Version.exe"
+                Copy-Item $Setup25 (Join-Path $w "pkg\$name")
+                $fx = Update-Fixture $w "v$Version" @($name)
+                $exe = Join-Path $dir 'mw3launcher.exe'; $wd = Join-Path $w 'wd'
+                $envs = @{ MW3_UPDATE_API = $fx.Api; MW3_SOURCES_FILE = $fx.Sources; MW3_LAUNCHER_APP_ID = $TL; MW3_UPDATE_STAGE = '1'
+                           MW3_LAUNCHER_FRAMES = '300'; MW3_LAUNCHER_FRAMES_HOLD = 'checks,background'; SDL_VIDEO_DRIVER = 'dummy'; SDL_AUDIO_DRIVER = 'dummy' }
+                $r = Run-Launcher $exe $w $wd $envs 120
+                $staged = Join-Path $wd "staged-setup\$name"
+                $null = Wait-For { -not @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -ieq $staged }).Count } 120
+                $r2 = Run-Launcher $exe $w $wd $envs 120
+                $now = Tree-Of $dir
+                $checks = [ordered]@{
+                  'the launcher opened after it' = (-not $r.TimedOut) -and $r.Code -eq 0 -and $r.Log.Contains('first frame')
+                  'and at the next start' = (-not $r2.TimedOut) -and $r2.Code -eq 0 -and $r2.Log.Contains('first frame')
+                  'no game of this computer seen' = -not (($r.Log + $r2.Log) -match 'games: \S+: (found|linked) ') }
+                if ($mode -eq 'CURRENTUSER') {
+                  $checks['the new version all in'] = -not (Tree-Diff $treeNew $now).Count
+                  if ($v -ne $Version) { $checks['by its own update'] = $r.Log.Contains("v$Version's Setup started silently at exit") }
+                } elseif ($v -ne $Version) { $checks['UPDATE offered (all users: never by itself)'] = $r.Log.Contains("UPDATE AVAILABLE $Version") }
+                if ($at -ne 'last' -and $mode -eq 'CURRENTUSER') {
+                  $checks['files removed since, and the stopped Setup''s: gone'] = -not @($gone | Where-Object { Test-Path -LiteralPath (Join-Path $dir $_) }).Count
+                  $checks['look-alikes and a game''s files stay'] = @($stay | Where-Object { Test-Path -LiteralPath (Join-Path $dir $_) }).Count -eq $stay.Count
+                }
+                if ($which -eq 'new') {
+                  $checks['the old launcher until the last file'] = ($v -eq $Version) -eq ($at -eq 'last')
+                  $checks['nothing old removed before it'] = $kept
+                }
+                if ($which -eq 'new' -or $v -ne $Version) { Expect-All $tag $checks $r.Log }
+                else { $script:results += [pscustomobject]@{ Case = "$tag (break): never repaired"; Ok = [bool](Tree-Diff $treeNew $now).Count }
+                       Log "    two starts later: $((Tree-Diff $treeNew $now).Count) files still missing or old, the launcher says: $(@($r2.Log -split "`n" | Select-String 'This is the newest')[0])" }
+              }
+            }
+          }
+          if ($Quick) { continue }
+          $results += [pscustomobject]@{ Case = '25 break: the Setup before BT-207 leaves the new launcher without its files'; Ok = [bool]$Fault25.Count }
+          $results += [pscustomobject]@{ Case = '25 break: and an old one without the files it reads'; Ok = [bool]$Gone25.Count }
+          Log "    before BT-207: $($Fault25 -join '; '); sources.json already gone when stopped after: $($Gone25 -join ', ')"
+          # Stopped by force in the middle of a file (a large one added): its is-*.tmp is there, and the next Setup removes it.
+          Uninstall-All
+          $dir = Join-Path $PF 'l25-force'
+          Run-Setup $SetupPrev 'CURRENTUSER' $dir | Out-Null
+          $sp = Start-Process -FilePath $SetupBig -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR=`"$dir`"" -PassThru
+          $half = { @(Get-ChildItem -LiteralPath $dir -Recurse -Force -File -Filter 'is-*.tmp' -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 1MB }) }
+          for ($i = 0; $i -lt 3000 -and -not (& $half).Count; $i++) { Start-Sleep -Milliseconds 5 }
+          Get-CimInstance Win32_Process -Filter "ParentProcessId = $($sp.Id)" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Stop-Process -Id $sp.Id -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 1
+          $names = @((& $half) | ForEach-Object { $_.Name })
+          $v = (Get-Item -LiteralPath (Join-Path $dir 'mw3launcher.exe')).VersionInfo.ProductVersion.TrimStart('v')
+          $r = Run-Setup $Setup25 'CURRENTUSER' $dir
+          Expect-All '25 stopped by force in the middle of a file' ([ordered]@{
+            "its half file was there ($($names -join ', '))" = $names.Count -gt 0
+            'the old launcher still there' = $v -eq $PrevVersion
+            'the next Setup removed it' = -not @(Get-ChildItem -LiteralPath $dir -Recurse -Force -File -Filter 'is-*.tmp').Count
+            'the new version all in' = -not (Tree-Diff $treeNew (Tree-Of $dir)).Count }) ''
+          # And the uninstaller removes one (a Setup stopped, then the launcher uninstalled); break: the one before BT-207.
+          foreach ($which in 'new', 'before') {
+            Uninstall-All
+            $dir = Join-Path $PF "l25-uninstall-$which"
+            Run-Setup $(if ($which -eq 'new') { $Setup25 } else { $SetupPrev }) 'CURRENTUSER' $dir | Out-Null
+            foreach ($f in 'is-0A1B2C3D4E.tmp', 'assets\launcher\is-ZZZZZZZZZZ.tmp', 'A Game\is-0A1B2C3D4E.tmp') { New-Item -ItemType Directory -Force (Split-Path (Join-Path $dir $f)) | Out-Null; [IO.File]::WriteAllText((Join-Path $dir $f), 'x') }
+            Start-Process -FilePath (Get-ChildItem -LiteralPath $dir -Filter 'unins*.exe')[0].FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+            $null = Wait-For { -not (Test-Path -LiteralPath (Join-Path $dir 'mw3launcher.exe')) -and -not (Test-Path "HKCU:\$Uninstall\{$TL}_is1") } 60
+            $left = (@(Get-ChildItem -LiteralPath $dir -Recurse -Force -File | ForEach-Object { $_.FullName.Substring($dir.Length + 1) }) | Sort-Object) -join ', '
+            Expect-All "25 uninstalled ($which)" ([ordered]@{
+              "files left: $left" = $(if ($which -eq 'new') { $left -eq 'A Game\is-0A1B2C3D4E.tmp' } else { $left.Contains('assets\launcher\is-ZZZZZZZZZZ.tmp') }) }) ''
+          }
+        }
       # A number with no case (2026-11-28: "-File ... -Cases 18,19,20" reaches PowerShell 5.1 as one number, 181920,
       # and the run said "0 cases, 0 failed"): a failure, never a silent skip.
       default { Log "case ${c}: no such case (a list given through -File arrives as one number: call the script with &)"
@@ -1007,6 +1212,14 @@ try {
   if ($whole.Count) { $bad += "real places ($($whole.Count) lines)"; Log 'REAL PLACES CHANGED OVER THE RUN:'; $whole | ForEach-Object { Log "  $_" } }
   else { Log "real places unchanged over the run ($($WatchAll.Count) lines)" }
   if ($bad.Count) { Log "SHORTCUTS NOT PUT BACK: $($bad -join ', ') (copies in $Saved)" } else { Log "shortcuts put back: $($SavedList.Count), byte for byte" }
+  # Every launcher's log of the run, the ones a Setup opened too: none found or linked a game outside -Work.
+  $logs = @(Get-ChildItem -LiteralPath $Work -Recurse -File -Filter 'mw3launcher*.log' -ErrorAction SilentlyContinue)
+  $seen = @($logs | Select-String -Pattern 'games: \S+: (found|the linked|link) ' | Where-Object { -not $_.Line.Contains($Work) })
+  if ($seen.Count) { $bad += "games of this computer seen ($($seen.Count) lines)"; $seen | ForEach-Object { Log "  GAME SEEN: $($_.Path): $($_.Line)" } }
+  else { Log "no game of this computer seen in $($logs.Count) launcher logs" }
+  $sent = @($logs | Select-String -Pattern 'report: sent |counts?: .*http' | Where-Object { -not $_.Line.Contains('http://127.0.0.1:9/') })
+  if ($sent.Count) { $bad += "sent to the site ($($sent.Count) lines)"; $sent | ForEach-Object { Log "  SENT: $($_.Path): $($_.Line)" } }
+  foreach ($k in $RunEnvWas.Keys) { [Environment]::SetEnvironmentVariable($k, $RunEnvWas[$k], 'Process') }
   $RealAfter = Real-State
   if (Compare-Object @($RealBefore) @($RealAfter)) { Log 'THE REAL INSTALL CHANGED:'; Compare-Object @($RealBefore) @($RealAfter) | ForEach-Object { Log "  $($_.SideIndicator) $($_.InputObject)" } }
   else { Log "the real install unchanged ($($RealBefore.Count) lines)" }

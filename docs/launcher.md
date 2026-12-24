@@ -2482,6 +2482,27 @@ all users (the old AppId, above) is still taken over from a just-me Setup, throu
 Setup's log (`SetupLogging`, `%TEMP%\Setup Log <date>.txt`, or `/LOG=<file>`). A failure while installing rolls back
 before any of this runs, so a working launcher stays in the old place, and the log says why.
 
+**A Setup stopped part way (BT-207).** Windows shutting down, a power cut or Task Manager ends a Setup where it is:
+nothing is rolled back. Until 2.6.1 the launcher's program was the third of the files written, so a stop after it left
+the new launcher without the new version's other files, saying it was the newest: it never repaired itself. And
+`[InstallDelete]` ran before any file, so a stop left the old launcher without what the new version drops. Now:
+
+- `mw3launcher.exe` is the last file written (its own `[Files]` entry, after all the others). Stopped before it, the old
+  launcher opens beside some of the new version's files and updates again: at its next exit, a day later when the
+  launcher itself saw the update fail (`launcher-update-failed.txt`, above), or at once with UPDATE. So a new version's
+  files must never keep the launcher before it from opening.
+- What earlier versions had and this one doesn't is removed after that (`RemoveEarlierFiles`, `ssPostInstall`), never by
+  `[InstallDelete]`. A stop between the two leaves those files until the next update; the launcher reads none of them.
+- Inno's half-written files (`is-<5 to 10 letters and digits>.tmp`) that a stopped Setup left are removed by the next one before
+  it writes any, and by the uninstaller: in the launcher's own folder, `assets` and `licenses`, never in a game's
+  (`RemoveStoppedFiles`). Its unpacked copy in `%TEMP%\is-*.tmp` stays: its name doesn't say whose Setup it was.
+- Stopped after the last file but before the end, everything is in; Windows' list of apps shows the old version
+  number until the next update.
+
+`setup_cases.ps1` case 25 stops this Setup after its first, middle, last but one and last file, for one user and all
+users, and by force in the middle of a file, over a real earlier package: the launcher opens and is whole again after its own
+update. Break: the Setup before BT-207, stopped after its launcher.
+
 **Pins (2026-11-30).** The Setup can point only the pins of the account it runs as. One started by another
 account's administrator (over the shoulder) leaves the starting user's pins alone, so a launcher that moved between
 Program Files and `AppData\Local\Programs` has pins going to the removed copy. At each start, the launcher that

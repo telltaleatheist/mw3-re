@@ -62,6 +62,7 @@
   #define OldReadmeShortcut "MechWarrior 3 Rebuild " + Twin + " - Read me"
   #define RootRecordName "battletech-root-" + Twin + ".txt"
   #define UpdateFolder "MW3-Rebuild-update-" + Twin
+  #define ReopenHidden "--hidden --nosound"
 #else
   #define Shortcut "BattleTech"
   #define ReadmeShortcut "BattleTech - Read me"
@@ -71,6 +72,7 @@
   #define RootRecordName "battletech-root.txt"
   ; Where every launcher downloads its update's Setup before starting it (sdl_update.cpp)
   #define UpdateFolder "MW3-Rebuild-update"
+  #define ReopenHidden ""
 #endif
 #define ShortcutComment "MechWarrior 3, Pirate's Moon and MechWarrior 1, rebuilt"
 ; The same in [Code]'s Pascal strings (the apostrophe doubled).
@@ -114,37 +116,12 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 ; Never portable: the zip's portable.txt (and any user-data) stays out of the Setup (rekit/portable.h).
-Source: "{#Dist}\*"; DestDir: "{app}"; Excludes: "\portable.txt,\user-data"; Flags: ignoreversion recursesubdirs createallsubdirs
+; BT-207: the launcher itself last, so a Setup stopped part way (a shutdown) leaves the old one, which updates again.
+Source: "{#Dist}\*"; DestDir: "{app}"; Excludes: "\portable.txt,\user-data,\mw3launcher.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
 #ifdef FailForTest
 Source: "{#Dist}\README.txt"; DestDir: "{app}"; DestName: "fail-for-test.txt"; BeforeInstall: FailForTest
 #endif
-
-[InstallDelete]
-; An earlier version's shortcuts: named MechWarrior 3 before the combined package became BattleTech, and the read-me's
-; under the old name.
-Type: files; Name: "{autoprograms}\{#OldShortcut}.lnk"; Check: not AloneShortcutsKept
-Type: files; Name: "{autodesktop}\{#OldShortcut}.lnk"; Check: not AloneShortcutsKept
-Type: files; Name: "{autoprograms}\{#OldReadmeShortcut}.lnk"; Check: not AloneShortcutsKept
-; The launcher alone over an earlier package that carried the games (1.2.4 and before, or MW3 alone): their
-; programs go, so the launcher does not start an old copy beside it; it downloads each game into its own folder
-; (docs/launcher.md, Games on demand). Settings, pilots, saves, mods and the copied game files are in %APPDATA% and
-; stay.
-; sources.json, read by launchers before BT-94 and no longer shipped (BT-129).
-Type: files; Name: "{app}\assets\launcher\sources.json"
-Type: files; Name: "{app}\mw3.exe"
-Type: files; Name: "{app}\mw3import.exe"
-Type: files; Name: "{app}\mw3indeo.exe"
-Type: files; Name: "{app}\mw3pm.exe"
-Type: files; Name: "{app}\mw1.exe"
-Type: filesandordirs; Name: "{app}\mw1data"
-; Elthial's MechWarrior (1989) port, which earlier packages could carry (opt-in): no package carries it now
-; (launcher split b5), so this folder and THIRD-PARTY-MW1989.txt below are removed only for older installs.
-Type: filesandordirs; Name: "{app}\MechWarrior1989"
-Type: files; Name: "{app}\README-MW1.txt"
-Type: files; Name: "{app}\THIRD-PARTY-MW1.txt"
-Type: files; Name: "{app}\THIRD-PARTY-MW1989.txt"
-Type: files; Name: "{app}\av*.dll"
-Type: files; Name: "{app}\sw*.dll"
+Source: "{#Dist}\mw3launcher.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 ; The launcher is the shortcut (each game is its own download, docs/launcher.md, Games on demand).
@@ -153,11 +130,12 @@ Name: "{autoprograms}\{#ReadmeShortcut}"; Filename: "{app}\README.txt"
 Name: "{autodesktop}\{#Shortcut}"; Filename: "{app}\mw3launcher.exe"; WorkingDir: "{app}"; Comment: "{#ShortcutComment}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\mw3launcher.exe"; Description: "{cm:LaunchProgram,{#Shortcut}}"; Flags: nowait postinstall skipifsilent
+; ReopenHidden: a twin's launcher is hidden, as one with its window looks for the games installed on this computer (BT-207).
+Filename: "{app}\mw3launcher.exe"; Parameters: "{#ReopenHidden}"; Description: "{cm:LaunchProgram,{#Shortcut}}"; Flags: nowait postinstall skipifsilent
 ; The launcher's own update (2026-11-29): it runs this Setup with /SILENT /RELAUNCH, so no page and no Launch box; the
 ; launcher opens again here, as the user who started the update (an all-users Setup runs elevated). The Setup a
 ; launcher starts at its exit (BT-136) opens it only when a start came while it ran (/REOPENIF, that start's note).
-Filename: "{app}\mw3launcher.exe"; Parameters: "--after-update"; Flags: nowait postinstall runasoriginaluser; Check: OpenAgain
+Filename: "{app}\mw3launcher.exe"; Parameters: "--after-update {#ReopenHidden}"; Flags: nowait postinstall runasoriginaluser; Check: OpenAgain
 
 [UninstallDelete]
 ; Only what the installer put in {app}: the games' own subfolders there (each game's program and install\, put by
@@ -555,7 +533,7 @@ begin
   end;
 end;
 
-{ MechWarrior 3 alone's shortcuts are its own Setup's to remove: kept here (InstallDelete), only repointed. }
+{ MechWarrior 3 alone's shortcuts are its own Setup's to remove: kept here (RemoveEarlierFiles), only repointed. }
 function AloneShortcutsKept(): Boolean;
 begin
   Result := OldFound and (OldShape = 'alone');
@@ -568,7 +546,7 @@ begin
 end;
 
 { Not into MechWarrior 3 alone's folder or one of another shape: this install would remove their programs
-  (InstallDelete). }
+  (RemoveEarlierFiles). }
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
   Dir: String;
@@ -631,6 +609,86 @@ begin
 #ifdef Twin
   Result := TwinRefuses();
 #endif
+end;
+
+{ BT-207: a file a stopped Setup left half written: Inno's own name for one, is-<5 to 10 letters and digits>.tmp. }
+function StoppedName(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if (Length(Name) < 12) or (Length(Name) > 17) or (Copy(Name, 1, 3) <> 'is-') or (Copy(Name, Length(Name) - 3, 4) <> '.tmp') then exit;
+  for I := 4 to Length(Name) - 4 do
+    if not (((Name[I] >= '0') and (Name[I] <= '9')) or ((Name[I] >= 'A') and (Name[I] <= 'Z'))) then exit;
+  Result := True;
+end;
+
+procedure RemoveStoppedIn(const Dir: String; Deep: Boolean);
+var
+  F: TFindRec;
+begin
+  if not FindFirst(Dir + '\*', F) then exit;
+  try
+    repeat
+      if F.Attributes and FILE_ATTRIBUTE_REPARSE_POINT <> 0 then continue;
+      if F.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then begin
+        if Deep and (F.Name <> '.') and (F.Name <> '..') then RemoveStoppedIn(Dir + '\' + F.Name, True);
+      end else if StoppedName(F.Name) then begin
+        if DeleteFile(Dir + '\' + F.Name) then Say('a stopped Setup''s file removed: ' + Dir + '\' + F.Name)
+        else Say('a stopped Setup''s file could not be removed: ' + Dir + '\' + F.Name);
+      end;
+    until not FindNext(F);
+  finally
+    FindClose(F);
+  end;
+end;
+
+{ The folder itself and the package's own subfolders, never a game's beside them. }
+procedure RemoveStoppedFiles();
+var
+  App: String;
+begin
+  App := RemoveBackslash(ExpandConstant('{app}'));
+  RemoveStoppedIn(App, False);
+  RemoveStoppedIn(App + '\assets', True);
+  RemoveStoppedIn(App + '\licenses', True);
+end;
+
+{ BT-207: what earlier versions had and this one doesn't, removed once this one is all in ([InstallDelete] ran first,
+  so a stopped Setup left the old launcher without them, 2.5.3 and before without the list of its update addresses).
+  No name here may be a file this package ships. }
+procedure RemoveEarlierFiles();
+var
+  App: String;
+begin
+  App := ExpandConstant('{app}\');
+  { An earlier version's shortcuts: named MechWarrior 3 before the combined package became BattleTech, and the
+    read-me's under the old name. }
+  if not AloneShortcutsKept() then begin
+    DeleteFile(ExpandConstant('{autoprograms}\{#OldShortcut}.lnk'));
+    DeleteFile(ExpandConstant('{autodesktop}\{#OldShortcut}.lnk'));
+    DeleteFile(ExpandConstant('{autoprograms}\{#OldReadmeShortcut}.lnk'));
+  end;
+  { sources.json, read by launchers before BT-94 and no longer shipped (BT-129). }
+  DeleteFile(App + 'assets\launcher\sources.json');
+  { The launcher alone over an earlier package that carried the games (1.2.4 and before, or MW3 alone): their
+    programs go, so the launcher does not start an old copy beside it; it downloads each game into its own folder
+    (docs/launcher.md, Games on demand). Settings, pilots, saves, mods and the copied game files are in %APPDATA%
+    and stay. }
+  DeleteFile(App + 'mw3.exe');
+  DeleteFile(App + 'mw3import.exe');
+  DeleteFile(App + 'mw3indeo.exe');
+  DeleteFile(App + 'mw3pm.exe');
+  DeleteFile(App + 'mw1.exe');
+  DelTree(App + 'mw1data', True, True, True);
+  { Elthial's MechWarrior (1989) port, which earlier packages could carry (opt-in): no package carries it now
+    (launcher split b5), so this folder and THIRD-PARTY-MW1989.txt are removed only for older installs. }
+  DelTree(App + 'MechWarrior1989', True, True, True);
+  DeleteFile(App + 'README-MW1.txt');
+  DeleteFile(App + 'THIRD-PARTY-MW1.txt');
+  DeleteFile(App + 'THIRD-PARTY-MW1989.txt');
+  DelTree(App + 'av*.dll', False, True, False);
+  DelTree(App + 'sw*.dll', False, True, False);
 end;
 
 { A real copy failure, as a full disk or a file in use would give: a folder where the file goes. Inno's own error
@@ -825,17 +883,24 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  if CurStep = ssInstall then RemoveStoppedFiles();
   if CurStep <> ssPostInstall then exit;
   { Nothing taken over unless this install is really in place. }
   if not FileExists(ExpandConstant('{app}\mw3launcher.exe')) then begin
     Say('this install has no mw3launcher.exe in ' + ExpandConstant('{app}') + ': nothing earlier taken over');
     exit;
   end;
+  RemoveEarlierFiles();
   WriteRoot();
   TakeOverOtherMode();
   if not OldFound then exit;
   if OldShape = 'launcher' then TakeOver(OldRoot, OldKeyAt, OldDir, OldUninstaller, 'earlier BattleTech launcher', OldRoot = HKU)
   else if OldShape = 'alone' then HandOverAlone();
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then RemoveStoppedFiles();
 end;
 
 procedure DeinitializeSetup();
