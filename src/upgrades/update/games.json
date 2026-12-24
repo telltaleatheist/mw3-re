@@ -1,6 +1,6 @@
 {
   "catalog": 1,
-  "revision": 27,
+  "revision": 29,
   "homes": [
     {"key": "gh", "releases": "https://api.github.com/repos/telltaleatheist/{repo}/releases?per_page={count}", "order": 1},
     {"key": "om", "releases": "https://git.owenmorgan.com/api/v1/repos/telltaleatheist/{repo}/releases?limit=40", "order": 2}
@@ -35,7 +35,7 @@
     },
     {
       "key": "pm", "downloads": false, "family": "mw3", "section": "BUILT ON MECHWARRIOR 3", "series": "MECHWARRIOR", "order": 2, "state": "released",
-      "name": "MechWarrior 3: Pirate's Moon", "title": "MECHWARRIOR 3: PIRATE'S MOON", "heading": "MECHWARRIOR 3: PIRATE'S MOON", "button": "PIRATE'S MOON",
+      "name": "MechWarrior 3: Pirate's Moon", "folder": "Pirate's Moon", "title": "MECHWARRIOR 3: PIRATE'S MOON", "heading": "MECHWARRIOR 3: PIRATE'S MOON", "button": "PIRATE'S MOON",
       "description": "MechWarrior 3's expansion: a new campaign against pirates on a remote moon.",
       "files_title": "MECHWARRIOR 3: PIRATE'S MOON",
       "repo": "mech3-pm-re", "report": "https://github.com/telltaleatheist/mech3-pm-re/issues", "tag_prefix": "pm-v", "program": "mw3pm",
