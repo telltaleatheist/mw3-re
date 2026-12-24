@@ -753,7 +753,7 @@ What an entry does:
 - `removed`: no panel and its repo not asked, unless it is on this
   computer: then it stays, plays and updates as before. No catalog change
   touches an installed game.
-- A new game (up to `kMaxGames`, 10 in all) is a game on the setup kit's
+- A new game (as many as the list names) is a game on the setup kit's
   contract: DOWNLOAD from its repo (still checked against SHA256SUMS),
   then PLAY, its page and its links as the kit's games have them.
 - Deleted by mistake (2026-11-26): a game only the fetched catalog has
@@ -768,7 +768,9 @@ What an entry does:
   in the family's (BT-176: it was missed there, so the entry was dropped) or
   an older launcher's games folder) nor linked (`link_<key>=` to a program still there), the
   kept file is removed at the next start (`catalog: <key> forgotten`). An
-  entry set to `removed` is in the catalog, so it is not replaced.
+  entry set to `removed` is in the catalog, so it is not replaced. Only the
+  catalog's text is kept, without its signature, so these entries are the one
+  thing put in use that no signature vouches for (`core::KeptEntry` in the kit).
 
 An entry's `"original"` (2026-11-26) lists where the original game's
 files can be fetched from, the same file at each address, tried in

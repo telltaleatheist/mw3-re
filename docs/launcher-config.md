@@ -86,7 +86,7 @@ triggers, not by timeouts; the timeouts only decide how long the player waits.
 
 ## E. Sizes the code is built around (no)
 
-`kMaxGames` 10 (the per-game button ids leave room for ten), `kMaxHomes` 4,
+`kMaxHomes` 4,
 `kMaxCatalogSources` 6, `kMaxNextKeys` 4, `kMaxRevokedKeys` 8, `kMaxOriginals` 4
 (`src/upgrades/update/games.h`), `kMaxSourceAddresses` 6, `kMaxKeys` 8
 (`sources.h`). These size arrays and the catalog's reader; raising them is a
