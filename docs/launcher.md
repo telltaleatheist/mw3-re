@@ -1113,6 +1113,11 @@ installed or updated at all (mw3-re #30). Now:
   the newer one is used; the other is left alone. A game's own record
   (`rebuild-program.txt`) is found the same way among the user folders.
 
+The mark's line is read with or without a carriage return at its end
+(`rekit::mark_names`). FIX (bug): the Windows Setups write one, so until 2.6.1 the
+launcher took a folder a Setup had marked for "another game's folder" and would
+not install into it. Test: `sdl_games_takes_the_folder_a_setup_marked`.
+
 The user folders are the games' own (MechWarrior 3's and Pirate's Moon's by fixed
 names), so pilots, saves and settings never moved. Tests:
 `sdl_games_finds_a_renamed_games_copy`,
