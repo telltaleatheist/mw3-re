@@ -1,4 +1,4 @@
-// The Windows version resource (and mw3.exe's icon), filled in by CMake from
+// The Windows version resource (and the launcher's icon), filled in by CMake from
 // git's describe and commit count. Ours: no MicroProse name or art.
 #include <winver.h>
 
@@ -14,12 +14,12 @@ BEGIN
   BEGIN
     BLOCK "040904b0"
     BEGIN
-      VALUE "ProductName", "MechWarrior 3 rebuild"
+      VALUE "ProductName", "BattleTech launcher"
       VALUE "FileDescription", "@MW3_RC_NAME@"
       VALUE "ProductVersion", "@MW3_VERSION@"
       VALUE "FileVersion", "@MW3_VERSION@"
       VALUE "OriginalFilename", "@MW3_RC_FILE@"
-      VALUE "Comments", "A fan rebuild that needs your own MechWarrior 3 install. Not sold; not affiliated with MicroProse or Microsoft."
+      VALUE "Comments", "A fan project's launcher: installs, updates and starts the BattleTech rebuilds, which need your own copies of the games. Not sold; not affiliated with the games' rights holders."
     END
   END
   BLOCK "VarFileInfo"

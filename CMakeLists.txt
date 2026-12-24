@@ -106,7 +106,7 @@ rekit_add_launcher(mw3launcher FAMILY ${CMAKE_SOURCE_DIR}/assets/launcher/family
                    SOURCES ${CMAKE_SOURCE_DIR}/src/battletech_family.cpp)
 find_package(SDL3_ttf CONFIG)
 if(WIN32)
-  set(MW3_RC_NAME "MW3 Rebuild")
+  set(MW3_RC_NAME "BattleTech launcher")
   set(MW3_RC_FILE "mw3launcher.exe")
   set(MW3_RC_ICON "ICON_MAIN ICON \"${CMAKE_SOURCE_DIR}/tools/windows/mw3.ico\"")
   configure_file(tools/windows/version.rc.in ${CMAKE_BINARY_DIR}/mw3launcher.rc)

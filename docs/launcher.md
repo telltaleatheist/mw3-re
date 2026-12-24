@@ -1876,7 +1876,7 @@ anything is opened or made (2026-11-11: a package check wants all three programs
 `sdl_program_launcher_says_its_version`).
 
 - `mw3launcher` (`launcher_main.cpp` over the same `launcher.cpp`): the
-  main icon. Windows: mw3launcher.exe, "MW3 Rebuild" in its version
+  main icon. Windows: mw3launcher.exe, "BattleTech launcher" in its version
   resource, no console in any build (its output in the write dir's
   mw3launcher.log; the game's stays mw3.log); the installer's main and
   desktop shortcuts, "MechWarrior 3", start it; "MechWarrior 3 (no
