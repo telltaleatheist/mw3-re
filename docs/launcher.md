@@ -746,8 +746,8 @@ comma (`checks,running`). mech3-re's launcher reads the same variable.
 What an entry does:
 
 - `released`: its repo is asked and its panel shown, as before.
-- `coming_soon`: its repo is still asked, and a release found turns it to
-  DOWNLOAD; with `panel_before_release: false` it has no panel until then.
+- `coming_soon`: COMING SOON, whatever its repo says and offline too; its
+  repo is still asked, and a release found turns it to DOWNLOAD; with `panel_before_release: false` it has no panel until then.
   Flipped to `released`, its panel shows at once (COMING SOON until its
   repo has a release).
 - `removed`: no panel and its repo not asked, unless it is on this
@@ -3276,8 +3276,8 @@ again on the window's thread.
 ### Offline (2026-11-27)
 
 The launcher counts as offline when every game's repo was asked and none answered (each game's check `kFailed`).
-Then only the installed games are listed, so nothing on the list needs the network to work. When nothing is installed
-either, the list's place says "Can't connect to the internet, and no game is installed yet. Check your connection or
+A game marked `coming_soon` with no release found doesn't count: its repo may not be there yet. Then only the installed
+games and those coming are listed, so nothing on the list needs the network to work. When neither is there, the list's place says "Can't connect to the internet, and no game is installed yet. Check your connection or
 firewall, then press CHECK FOR UPDATES to try again." CHECK FOR UPDATES asks the catalog and every repo again, and the
 first answer brings the whole list back. There is no sign-in of any kind. A check run never asks the network and so
 never counts as offline; `MW3_LAUNCHER_OFFLINE` makes one, for shots and tests.
