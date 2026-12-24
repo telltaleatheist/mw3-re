@@ -4707,6 +4707,21 @@ TEST(sdl_update_fetch_by_curl) {
   fs::remove_all(dir, ec);
 }
 
+// On Windows a program with no uninstaller beside it is a portable copy, and its update the zip (BT-262): a stand-in
+// uninstaller while this lives, as a Setup leaves, so the Setup is taken. Nothing elsewhere.
+struct InstalledCopy {
+#if defined(_WIN32)
+  std::filesystem::path at = std::filesystem::u8path(SDL_GetBasePath()) / "unins000.exe";
+  InstalledCopy() { std::ofstream(at) << "a stand-in"; }
+  ~InstalledCopy() {
+    std::error_code ec;
+    std::filesystem::remove(at, ec);
+  }
+#else
+  InstalledCopy() {}
+#endif
+};
+
 // The updater's download (sitting 3) on file:// fixtures: this platform's package and the release's SHA256SUMS
 // fetched, the package checked against its line; a wrong sum, no sums, no line, no package and a cancel each
 // install nothing, leave nothing behind, and say why.
@@ -4730,6 +4745,21 @@ TEST(sdl_update_download_and_its_check) {
   r.unsigned_sums = true;  // a home whose unsigned SHA256SUMS are taken (GitHub's); sdl_update_download_takes_signed_sums
   setenv("MW3_UPDATE_API", "file:///fixture", 1);  // checks: file:// assets allowed
   const std::string to = (dir / "download").string();
+#if defined(_WIN32)
+  // This test's folder has no uninstaller, so it reads as a portable copy (BT-262): that takes the zip, and says so
+  // when the release has none. Then a stand-in uninstaller beside the program, as a Setup leaves: it takes the Setup.
+  const std::string zip = "MW3-Rebuild-9.0.0-win64.zip";
+  std::ofstream(dir / "release" / zip, std::ios::binary) << bytes;
+  sums(sum + "  " + zip + "\n");
+  EXPECT(sdlfe::download_update(r, to, nullptr).words == "This release has no Windows zip to download.");
+  u::Release both = r;
+  both.assets.push_back({zip, url(zip), bytes.size()});
+  const sdlfe::Downloaded portable = sdlfe::download_update(both, to, nullptr);
+  std::printf("  portable: %s\n", portable.words.c_str());
+  EXPECT(portable.ok && portable.path == (fs::path(to) / zip).string());
+  fs::remove(portable.path, ec);
+#endif
+  const InstalledCopy installed;
   const auto leftovers = [&]() {
     int n = 0;
     for (const auto& e : fs::directory_iterator(to, ec)) ++n, (void)e;
@@ -4904,6 +4934,7 @@ TEST(sdl_homes_lists_and_catalog_addresses) {
 // Three homes (2026-11-26): the lists of two homes and GitHub judged, the release's other_homes in the homes' order;
 // GitHub's file and the first home's gone, the second home's is downloaded; the second's gone too, nothing.
 TEST(sdl_update_download_falls_back_to_the_second_home) {
+  const InstalledCopy installed;
   namespace fs = std::filesystem;
   namespace u = upgrades::update;
   std::error_code ec;
@@ -4951,6 +4982,7 @@ TEST(sdl_update_download_falls_back_to_the_second_home) {
 // GitHub's) has its file downloaded only when its SHA256SUMS.sig checks against a key the launcher knows; unsigned or
 // another key's: refused and said. GitHub's (unsigned_sums) taken unsigned.
 TEST(sdl_update_download_takes_signed_sums) {
+  const InstalledCopy installed;
   namespace fs = std::filesystem;
   namespace u = upgrades::update;
   std::error_code ec;
@@ -5015,6 +5047,7 @@ TEST(sdl_update_download_takes_signed_sums) {
 // SHA256SUMS missing, the backup's line used for GitHub's file; the homes' lines disagreeing, nothing taken; a cancel
 // never tries the other home.
 TEST(sdl_update_download_falls_back_to_the_backup) {
+  const InstalledCopy installed;
   namespace fs = std::filesystem;
   namespace u = upgrades::update;
   std::error_code ec;
@@ -9159,7 +9192,7 @@ TEST(launcher_settings_shipped_file_is_the_table) {
   namespace st = sdlfe::settings;
   const std::string path = std::string(MW3_ASSETS_FOR_TESTS) + "/launcher/" + st::kFileName;
   if (std::getenv("MW3_WRITE_SETTINGS")) std::ofstream(path, std::ios::binary) << st::shipped_text();
-  std::ifstream f(path, std::ios::binary);
+  std::ifstream f(path);  // as text: a Windows checkout ends its lines with CR LF
   const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
   EXPECT(text == st::shipped_text());
   st::reset();
