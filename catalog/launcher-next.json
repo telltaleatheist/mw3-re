@@ -1,0 +1,37 @@
+{
+  "offer": true,
+  "needs": {
+    "windows": "10.0.17763",
+    "linux": "2.35",
+    "mac": "13.0"
+  },
+  "unpacked": {
+    "windows-setup.exe": 367950062,
+    "windows.zip": 367950062,
+    "mac-arm64.dmg": 296641179,
+    "mac-intel.dmg": 323825230
+  },
+  "small": {
+    "tag": "v3.0.0",
+    "files": {
+      "windows.zip": {
+        "keeps": "7438632336d61f5086cc17f2f909134a2eeb4150329d411f16a091883984ff63",
+        "whole": "e818cb03b66296cb50cd113b8aed4a2ee73bdc6c151abd67fe643d2f045038ba"
+      },
+      "windows-setup.exe": {
+        "keeps": "7438632336d61f5086cc17f2f909134a2eeb4150329d411f16a091883984ff63"
+      },
+      "linux.AppImage": {
+        "keeps": "324ca61b1fd640af4ed0751cd682b465cb9ed4617bc050bb60f6e556f9ab1f51"
+      },
+      "mac-arm64.dmg": {
+        "keeps": "92fd37e52a4f17b6445d7388825230931e0a7c9a823743cc93f0ec428aa0df38",
+        "whole": "bbe89305d2e5d55e51b28475fa10475583de84825f973c5f22a423d58a48ac7f"
+      },
+      "mac-intel.dmg": {
+        "keeps": "0ea95d035ee37c6bb7d29ba1e83f421e45b1eecd3c9256ae4fe2d4ccd37a5b8d",
+        "whole": "aecf0cf2e82eefc6374b755d748a796ef5ba406767780c2b4a909ad8ce05b9f1"
+      }
+    }
+  }
+}
