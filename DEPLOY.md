@@ -224,13 +224,29 @@ are live, so the catalog names it):
 is never `latest`: publishing goes on naming the newest one with the old names. To offer it, commit
 `catalog/launcher-next.json`:
 
-    {"offer": true, "needs": {"windows": "10.0.17763", "mac": "13.0", "linux": "2.35"}}
+    {"offer": true, "needs": {"windows": "10.0.17763", "mac": "13.0", "linux": "2.38"}}
 
-(`"repo"` when it isn't released on the launcher's own repo, `"tag"` to name one release instead of the newest, `"unpacked": {"mac-arm64.dmg": <bytes>, ...}` for the installed sizes the
+`needs` and the installed sizes are read from the finished files, never written by hand: each platform's package leaves
+`build-pkg/next-<system>.json`, and with all four in one place
+
+    python3 -I tools/package/next_offer.py offer catalog/launcher-next.json next-windows.json next-linux.json next-mac-arm64.json next-mac-intel.json
+
+writes them in, `"offer"` as it was (`false` in a new file). (`"repo"` when it isn't released on the launcher's own repo, `"tag"` to name one release instead of the newest, `"unpacked": {"mac-arm64.dmg": <bytes>, ...}` for the installed sizes the
 launcher looks for room with), then
 publish. It is refused without all its files, or while no home in the catalog has a `"downloads"` address. **To take it
 back at once:** `"offer": false` (or the file removed), and publish: launchers that have not put it in place stop.
 `catalog_latest.py --live` fails while a published catalog and the file differ.
+
+**Its packages** are built by the same scripts, given an unpacked CEF of the version the kit names
+(`extern/re-kit/launcher/src/window/CMakeLists.txt`; one for each system, two for the Mac):
+
+    tools\package\combined.cmd <tag> <CEF folder>
+    tools/package/combined.sh linux <tag> <PREFIX> <TOOLS> <CEF folder>
+    RE_SIGNED_CHROMIUM=<folder> tools/package/combined.sh mac <tag> --deps --cef <CEF for arm64> <CEF for Intel>
+
+They have the new names alone and no copies by older ones. `RE_SIGNED_CHROMIUM` is where the signed copy of Chromium's
+framework is kept, the same folder for every release (the kit's docs/launcher-window.md, A package's Chromium). The Mac's
+two are built one after the other; `MW3_BUILD_JOBS=2` holds a build to that many jobs.
 
 **The homes' "downloads" addresses** (BT-206) go in after the step to the next launcher (2.7.0) is live, as a catalog
 revision of their own. Launchers from 2.5.4 on then take their updates by the catalog alone. In `catalog/games.json`'s

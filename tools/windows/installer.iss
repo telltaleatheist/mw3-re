@@ -54,6 +54,13 @@
   #error /DFamilyRootStandIn=<scratch> goes with /DTwin (a twin's default folders), and never with the real AppId.
 #endif
 
+; A package with Chromium (docs/launcher.md, The next launcher): the name of its folder, chromium-<version>, and the
+; Setup's own name after the version.
+#define ChromiumFound FindFirst(AddBackslash(Dist) + "chromium-*", faDirectory)
+#if ChromiumFound
+  #define Chromium FindGetFileName(ChromiumFound)
+#endif
+
 ; The shortcut's name: BattleTech (2026-11-20), its comment naming the games for the Start menu's search.
 #ifdef Twin
   #define Shortcut "BattleTech " + Twin
@@ -102,7 +109,11 @@ ArchitecturesInstallIn64BitMode=x64compatible
 SetupIconFile=mw3.ico
 UninstallDisplayIcon={app}\mw3launcher.exe
 UninstallDisplayName=BattleTech launcher
+#ifdef Chromium
+OutputBaseFilename={#Stem}-{#AppVersion}-windows-setup
+#else
 OutputBaseFilename={#Stem}-Setup-{#AppVersion}
+#endif
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -652,6 +663,107 @@ begin
   RemoveStoppedIn(App, False);
   RemoveStoppedIn(App + '\assets', True);
   RemoveStoppedIn(App + '\licenses', True);
+#ifdef Chromium
+  RemoveStoppedIn(App + '\{#Chromium}', True);
+#endif
+end;
+
+{ A folder and all in it. A link in it goes as a link: what it leads to is somebody else's. }
+procedure RemoveTree(const Dir: String);
+var
+  F: TFindRec;
+  Names: TStringList;  { each with what it is before it: f(ile), l(ink to a folder), d(irectory) }
+  Name, Kind: String;
+  I: Integer;
+begin
+  Names := TStringList.Create;
+  try
+    if FindFirst(Dir + '\*', F) then
+      try
+        repeat
+          if F.Attributes and FILE_ATTRIBUTE_DIRECTORY = 0 then Kind := 'f'
+          else if F.Attributes and FILE_ATTRIBUTE_REPARSE_POINT <> 0 then Kind := 'l'
+          else Kind := 'd';
+          if (F.Name <> '.') and (F.Name <> '..') then Names.Add(Kind + F.Name);
+        until not FindNext(F);
+      finally
+        FindClose(F);
+      end;
+    for I := 0 to Names.Count - 1 do begin
+      Kind := Copy(Names[I], 1, 1);
+      Name := Dir + '\' + Copy(Names[I], 2, Length(Names[I]) - 1);
+      if Kind = 'f' then DeleteFile(Name)
+      else if Kind = 'l' then RemoveDir(Name)
+      else RemoveTree(Name);
+    end;
+  finally
+    Names.Free;
+  end;
+  RemoveDir(Dir);
+end;
+
+{ chromium-<numbers and dots>: the only names a package gives the folder. }
+function ChromiumName(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := (Copy(Name, 1, 9) = 'chromium-') and (Length(Name) > 9);
+  for I := 10 to Length(Name) do
+    if not (((Name[I] >= '0') and (Name[I] <= '9')) or (Name[I] = '.')) then Result := False;
+end;
+
+{ window-<8 of 0-9a-f>: one for each data folder a launcher has had (the kit's page_launcher.cpp, window_data). }
+function CacheName(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := (Copy(Name, 1, 7) = 'window-') and (Length(Name) = 15);
+  for I := 8 to Length(Name) do
+    if not (((Name[I] >= '0') and (Name[I] <= '9')) or ((Name[I] >= 'a') and (Name[I] <= 'f'))) then Result := False;
+end;
+
+{ The folders of those names in Dir, but Keep; never through a link. }
+procedure RemoveOurs(const Dir: String; Caches: Boolean; const Keep: String);
+var
+  F: TFindRec;
+  Names: TStringList;
+  I: Integer;
+begin
+  Names := TStringList.Create;
+  try
+    if FindFirst(Dir + '\*', F) then
+      try
+        repeat
+          if F.Attributes and FILE_ATTRIBUTE_DIRECTORY = 0 then continue;
+          if (Caches and not CacheName(F.Name)) or (not Caches and not ChromiumName(F.Name)) or (CompareText(F.Name, Keep) = 0) then continue;
+          if F.Attributes and FILE_ATTRIBUTE_REPARSE_POINT <> 0 then Say('a link, left as it is: ' + Dir + '\' + F.Name)
+          else Names.Add(F.Name);
+        until not FindNext(F);
+      finally
+        FindClose(F);
+      end;
+    for I := 0 to Names.Count - 1 do begin
+      RemoveTree(Dir + '\' + Names[I]);
+      if DirExists(Dir + '\' + Names[I]) then Say('not all of it could be removed: ' + Dir + '\' + Names[I])
+      else Say('removed: ' + Dir + '\' + Names[I]);
+    end;
+  finally
+    Names.Free;
+  end;
+end;
+
+{ What Chromium kept for itself, this account's: nothing of the player's is in it. }
+procedure RemoveCaches();
+var
+  Dir: String;
+  F: TFindRec;
+begin
+  Dir := ExpandConstant('{localappdata}\mw3launcher');
+  if not FindFirst(Dir, F) then exit;
+  FindClose(F);
+  if F.Attributes and FILE_ATTRIBUTE_REPARSE_POINT <> 0 then exit;
+  RemoveOurs(Dir, True, '');
+  RemoveDir(Dir);  // only when nothing else is in it
 end;
 
 { BT-207: what earlier versions had and this one doesn't, removed once this one is all in ([InstallDelete] ran first,
@@ -689,6 +801,10 @@ begin
   DeleteFile(App + 'THIRD-PARTY-MW1989.txt');
   DelTree(App + 'av*.dll', False, True, False);
   DelTree(App + 'sw*.dll', False, True, False);
+  { Another version's Chromium: this one's is in, and the launcher that uses it. }
+#ifdef Chromium
+  RemoveOurs(ExpandConstant('{app}'), False, '{#Chromium}');
+#endif
 end;
 
 { A real copy failure, as a full disk or a file in use would give: a folder where the file goes. Inno's own error
@@ -901,6 +1017,10 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then RemoveStoppedFiles();
+  if CurUninstallStep <> usPostUninstall then exit;
+  RemoveOurs(ExpandConstant('{app}'), False, '');
+  RemoveCaches();
+  RemoveDir(ExpandConstant('{app}'));  // [UninstallDelete]'s turn is over: only when it is empty now
 end;
 
 procedure DeinitializeSetup();

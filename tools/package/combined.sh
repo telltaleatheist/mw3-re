@@ -10,6 +10,10 @@
 #   tools/package/combined.sh mac   <ref> [--deps]       (on the Mac; --deps for a release)
 #   tools/package/combined.sh linux <ref> PREFIX TOOLS   (in WSL; make-appimage.sh's)
 #
+# The launcher on its web pages (docs/launcher.md, The next launcher), with an unpacked CEF; no copies by older names:
+#   tools/package/combined.sh mac   <ref> --deps --cef <CEF for arm64> <CEF for Intel>
+#   tools/package/combined.sh linux <ref> PREFIX TOOLS CEF
+#
 # The ref: the tag for a release (v1.6.1); any commit for a check (origin/main). The worktree is build-pkg/main
 # (ours, replaced each run); the deps (build-deps/, ../prefix) are linked or passed.
 set -euo pipefail
@@ -20,11 +24,18 @@ PLATFORM="${1:?mac or linux}"
 REF="${2:?the ref (a vX.Y.Z tag)}"
 shift 2
 case "$PLATFORM" in mac|linux) ;; *) echo "mac or linux, not $PLATFORM" >&2; exit 2 ;; esac
-EXTRA=("$@")
+CEFS=()
+EXTRA=()
+while [ $# -gt 0 ]; do
+  if [ "$PLATFORM" = mac ] && [ "$1" = --cef ]; then
+    CEFS=("$(cd "${2:?--cef <arm64> <Intel>}" && pwd)" "$(cd "${3:?--cef <arm64> <Intel>}" && pwd)"); shift 3
+  else EXTRA+=("$1"); shift; fi
+done
 if [ "$PLATFORM" = linux ]; then  # absolute, for the worktree
   [ ${#EXTRA[@]} -ge 2 ] || { echo "linux needs PREFIX and TOOLS (make-appimage.sh's)" >&2; exit 2; }
-  EXTRA=("$(cd "${EXTRA[0]}" && pwd)" "$(cd "${EXTRA[1]}" && pwd)")
+  EXTRA=("$(cd "${EXTRA[0]}" && pwd)" "$(cd "${EXTRA[1]}" && pwd)" ${EXTRA[2]:+"$(cd "${EXTRA[2]}" && pwd)"})
 fi
+NEXT=0; if [ ${#CEFS[@]} -gt 0 ] || { [ "$PLATFORM" = linux ] && [ ${#EXTRA[@]} -ge 3 ]; }; then NEXT=1; fi
 W="$ROOT/build-pkg"
 OUT="$W/dist/$PLATFORM"
 mkdir -p "$W"
@@ -50,7 +61,17 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 
 step "the $PLATFORM package"
-if [ "$PLATFORM" = mac ]; then
+if [ "$NEXT" = 1 ] && [ "$PLATFORM" = mac ]; then
+  for a in 0:arm64 1:intel; do  # one after the other: each its own build
+    (cd "$dir" && tools/macos/make_app.sh ${EXTRA[@]+"${EXTRA[@]}"} --cef "${CEFS[${a%%:*}]}" --cpu "${a#*:}")
+    cp "$dir"/build-mac/dist/BattleTech-Launcher-*-mac-"${a#*:}".dmg "$OUT/"
+    python3 -I tools/package/next_offer.py measured "mac-${a#*:}" "$dir/build-mac/dist" "$W/next-mac-${a#*:}.json"
+  done
+elif [ "$NEXT" = 1 ]; then
+  (cd "$dir" && tools/linux/make-appimage.sh "${EXTRA[@]}")
+  cp "$dir"/build-linux-pkg/dist/BattleTech-Launcher-*-linux.AppImage "$OUT/"
+  python3 -I tools/package/next_offer.py measured linux "$dir/build-linux-pkg/AppDir" "$W/next-linux.json"
+elif [ "$PLATFORM" = mac ]; then
   (cd "$dir" && tools/macos/make_app.sh ${EXTRA[@]+"${EXTRA[@]}"})
   cp "$dir"/build-mac/dist/BattleTech-Launcher-*-mac.dmg "$OUT/"
 else
@@ -59,6 +80,12 @@ else
 fi
 # MW3-Rebuild-* byte copies of the same files, the names 2.2.0 and older (and MW3 alone 1.8.x's launcher) take
 # (tools/package/old_names.txt; DEPLOY.md, What a player downloads); checked once SHA256SUMS lists them.
+if [ "$NEXT" = 1 ]; then
+  step "the sums"
+  python3 -I tools/package/sums.py "$OUT"
+  ls -l "$OUT"
+  exit 0
+fi
 step "the old names, the sums and their check"
 python3 -I tools/package/old_names.py "$OUT"
 python3 -I tools/package/sums.py "$OUT"

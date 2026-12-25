@@ -10,6 +10,12 @@
 #        (arm64, x86_64), macOS 12 and later, against the libraries
 #        tools/deps/build_deps.sh mac built (build-deps/mac/prefix), not Homebrew's
 #
+# The launcher on its web pages (docs/launcher.md, The next launcher), one app and image for each kind of Mac, macOS 13:
+#   tools/macos/make_app.sh --deps --cef <an unpacked CEF for it> --cpu arm64|intel
+# with Chromium's framework, its helper apps and the window's library in Contents/Frameworks (the kit's
+# launcher/src/window/mac/frameworks.sh). RE_SIGNED_CHROMIUM is the folder of the one signed copy of the framework for
+# each Chromium version (the kit's tools/window/chromium.py, sign); without it, it is signed anew.
+#
 # Signing (2026-11-26: releases are Developer ID signed and notarized from 1.7.0) is the setup kit's
 # (extern/re-kit/tools/macos/sign_notarize.sh, its header and README), from the environment, so no name or
 # team is ever in the repo:
@@ -30,15 +36,20 @@ set -euo pipefail
 . "$(dirname "$0")/../package/err_trap.sh"
 cd "$(dirname "$0")/../.."
 SIGNER=extern/re-kit/tools/macos/sign_notarize.sh
-DEPS=""
+DEPS="" CEF="" CPU=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --identity) export RE_SIGN_IDENTITY="${2:?--identity needs a name}"; shift 2 ;;
+    --cef) CEF=$(cd "${2:?--cef needs a folder}" && pwd); shift 2 ;;
+    --cpu) CPU="${2:?--cpu arm64 or intel}"; shift 2 ;;
     --deps) DEPS="$PWD/build-deps/mac/prefix"; shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
 if [ -n "$DEPS" ] && [ ! -d "$DEPS/lib" ]; then echo "no $DEPS: run tools/deps/build_deps.sh mac first" >&2; exit 1; fi
+CHROMIUM=extern/re-kit/tools/window/chromium.py
+case "$CEF:$CPU" in :) ;; ?*:arm64) ARCH=arm64 ;; ?*:intel) ARCH=x86_64 ;; *) echo "--cef and --cpu arm64|intel go together" >&2; exit 2 ;; esac
+if [ -n "$CEF" ]; then python3 -I $CHROMIUM cef "mac-$CPU" "$CEF"; fi
 # Notarized, or said why not, before anything is built.
 [ -x "$SIGNER" ] || { echo "no $SIGNER: git submodule update --init" >&2; exit 1; }
 step "the signing check"
@@ -58,10 +69,15 @@ CONF=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DMW3_PACKAGE=ON)
 if [ -n "$DEPS" ]; then
   CONF+=(-DCMAKE_PREFIX_PATH="$DEPS" -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0)
 fi
+TARGETS=(mw3launcher)
+if [ -n "$CEF" ]; then  # the last of two -D counts
+  CONF+=(-DREKIT_WINDOW=ON -DREKIT_WINDOW_TEST=OFF "-DCEF_ROOT=$CEF" "-DPROJECT_ARCH=$ARCH" "-DCMAKE_OSX_ARCHITECTURES=$ARCH" -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0)
+  TARGETS+=(rekit_window_files)
+fi
 step "the launcher's build"
 cmake -S . -B build-mac-pkg "${CONF[@]}" >/dev/null
 # Ninja says what failed on stdout: kept in a log, its end printed when the build fails (2.5.1 stopped here unsaid).
-if ! cmake --build build-mac-pkg --target mw3launcher > build-mac-pkg/build.log 2>&1; then
+if ! cmake --build build-mac-pkg ${MW3_BUILD_JOBS:+-j "$MW3_BUILD_JOBS"} --target "${TARGETS[@]}" > build-mac-pkg/build.log 2>&1; then
   tail -n 40 build-mac-pkg/build.log >&2
   echo "make_app.sh: the launcher's build failed (build-mac-pkg/build.log)" >&2
   exit 1
@@ -78,6 +94,14 @@ mkdir -p "$APP/Contents/Resources/assets/launcher/ui"
 cp assets/launcher/ui/* "$APP/Contents/Resources/assets/launcher/ui/"
 cp assets/launcher/*.png assets/launcher/font.ttf assets/launcher/font_body.ttf "$APP/Contents/Resources/assets/launcher/"
 cp assets/launcher/launcher-settings.json "$APP/Contents/Resources/assets/launcher/"  # its settings' defaults (docs/launcher-config.md)
+
+if [ -n "$CEF" ]; then
+  step "Chromium"
+  cp -R assets/launcher/pages "$APP/Contents/Resources/assets/launcher/"
+  ditto build-mac-pkg/extern/re-kit/launcher/src/window/files "$APP/Contents/Frameworks"
+  mkdir -p "$APP/Contents/Resources/licenses/chromium"
+  cp "$CEF/LICENSE.txt" "$CEF/CREDITS.html" "$APP/Contents/Resources/licenses/chromium/"
+fi
 
 step "the libraries"
 # Every library outside the system, followed through the ones they load:
@@ -251,6 +275,7 @@ cp extern/re-kit/third_party/miniz/LICENSE "$APP/Contents/Resources/licenses/min
 mkdir -p "$APP/Contents/Resources/licenses/monocypher"
 cp extern/re-kit/third_party/monocypher/LICENCE.md "$APP/Contents/Resources/licenses/monocypher/"
 cp tools/macos/THIRD-PARTY.txt "$APP/Contents/Resources/THIRD-PARTY.txt"
+if [ -n "$CEF" ]; then cat tools/package/THIRD-PARTY-chromium.txt >> "$APP/Contents/Resources/THIRD-PARTY.txt"; fi
 # libarchive, zlib, liblzma and FreeType: linked in with --deps (build_deps.sh
 # keeps their licences in the prefix); Homebrew's are dylibs, their licences
 # copied with them above. Only those: the prefix also has SDL3_ttf's (the Linux
@@ -266,7 +291,16 @@ step "signing the app"
 # Signing: every Mach-O inside first (the libraries), then the app (the kit's script). With an identity: the
 # hardened runtime and a secure timestamp. tools/macos/mw3.entitlements grants nothing: no JIT, nothing loaded at
 # run time, no sandbox.
-"$SIGNER" app "$APP" --entitlements tools/macos/mw3.entitlements
+# On its web pages, the pages' own helper alone may make code while it runs (Chromium's JavaScript).
+SIGN_MORE=() KNOWN=""
+if [ -n "$CEF" ]; then
+  FRAMEWORK="Contents/Frameworks/Chromium Embedded Framework.framework"
+  KNOWN="$PWD/build-mac/chromium-files.txt"
+  python3 -I $CHROMIUM packed "mac-$CPU" "$APP/$FRAMEWORK" "$CEF" "$KNOWN"
+  python3 -I $CHROMIUM sign "mac-$CPU" "$APP/$FRAMEWORK" "$KNOWN" ${RE_SIGNED_CHROMIUM:+--kept "$RE_SIGNED_CHROMIUM"}
+  SIGN_MORE=(--signed "$FRAMEWORK" --entitlements-for "Contents/Frameworks/Launcher Window Helper (Renderer).app" tools/macos/pages.entitlements)
+fi
+"$SIGNER" app "$APP" --entitlements tools/macos/mw3.entitlements ${SIGN_MORE[@]+"${SIGN_MORE[@]}"}
 # The launcher alone, as the app's executable: no game program in it.
 [ -x "$APP/Contents/MacOS/mw3launcher" ] || { echo "no mw3launcher in the app" >&2; exit 1; }
 for p in mw3 mw3pm mw1 mw3import; do [ ! -e "$APP/Contents/MacOS/$p" ] || { echo "$p in the launcher's app" >&2; exit 1; }; done
@@ -278,7 +312,7 @@ if [ "$NOTARIZE" = 1 ]; then step "notarizing the app"; "$SIGNER" notarize "$APP
 
 step "the DMG"
 # The DMG: the app and a link to Applications, compressed, signed.
-DMG="$OUT/BattleTech-Launcher-$VER-mac.dmg"
+DMG="$OUT/BattleTech-Launcher-$VER-mac${CPU:+-$CPU}.dmg"
 STAGE="build-mac/dmg"
 rm -rf "$STAGE" "$DMG"
 mkdir -p "$STAGE"
@@ -286,8 +320,9 @@ cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 cp build-mac/README.txt "$STAGE/Read me.txt"
 # No local path or user name in anything shipped (release.md, Privacy).
-python3 -I tools/deps/check_paths.py "$STAGE" || exit 1
-hdiutil create -volname "$NAME" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+python3 -I tools/deps/check_paths.py "$STAGE" ${KNOWN:+--known "$KNOWN"} || exit 1
+# LZMA with Chromium in it: every macOS that runs it reads it, and it is 40 MB smaller.
+hdiutil create -volname "$NAME" -srcfolder "$STAGE" -ov ${CEF:+-fs APFS} -format "$([ -n "$CEF" ] && echo ULMO || echo UDZO)" "$DMG" >/dev/null
 
 # The DMG signed; when notarizing, its ticket stapled to it and to the app here, Gatekeeper's verdict on both, and
 # a rejection stops the build with Apple's log (the kit's script).

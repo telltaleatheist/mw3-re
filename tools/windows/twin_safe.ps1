@@ -8,8 +8,8 @@
 # run: this list is all the six Setups use. The release's .iss is never changed.
 # -ByMode (the launcher's Setup, which runs in both modes and handles the other mode's shortcuts): this user's and all
 # users' Start menu and desktop each get their own folder (<Dir>\user, <Dir>\common), {autoprograms} and {autodesktop}
-# follow the install mode at run time (a [Code] function, TwinAuto), and {commonappdata} (its swap folder) goes to
-# <Dir>\commonappdata.
+# follow the install mode at run time (a [Code] function, TwinAuto), {commonappdata} (its swap folder) goes to
+# <Dir>\commonappdata and {localappdata} (Chromium's cache, which its uninstaller removes) to <Dir>\localappdata.
 #
 # Watch-Lines: every real place a twin could write, as lines (path, size, time, sum): the Start menu's Programs (this
 # user's and all users'), both desktops, the taskbar pins, %APPDATA%\BattleTech (the family record, the games' user
@@ -25,7 +25,7 @@ $TwinRefused = @('{userprograms}', '{commonprograms}', '{userdesktop}', '{common
 function Twin-Iss([string]$text, [string]$dir, [switch]$ByMode) {
   if ($dir.Contains("'") -or $dir.Contains('{') -or $dir.Contains('"')) { throw "Twin-Iss: $dir has a quote or a brace" }
   if ($ByMode) {
-    $map = [ordered]@{ '{userappdata}' = 'appdata'; '{commonappdata}' = 'commonappdata'
+    $map = [ordered]@{ '{userappdata}' = 'appdata'; '{commonappdata}' = 'commonappdata'; '{localappdata}' = 'localappdata'
                        '{userprograms}' = 'user\programs'; '{commonprograms}' = 'common\programs'
                        '{userdesktop}' = 'user\desktop'; '{commondesktop}' = 'common\desktop' }
     $auto = @{ '{autoprograms}' = '{code:TwinAuto|programs}'; '{autodesktop}' = '{code:TwinAuto|desktop}' }

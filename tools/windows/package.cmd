@@ -6,8 +6,13 @@ rem THIRD-PARTY.txt and the libraries' licence files, and the installer BattleTe
 rem (Inno Setup, tools\windows\installer.iss). Named BattleTech-Launcher-* from 2.3.0 (MW3-Rebuild-* before; the
 rem release also carries old-name copies once, tools\package\combined.cmd, so 2.2.0's updater finds it).
 rem Its own build tree, build-win-pkg, configured with MW3_PACKAGE.
-rem Usage: tools\windows\package.cmd
+rem With an unpacked CEF (the kit's launcher/src/window/CMakeLists.txt says which), the launcher on its web pages
+rem (docs/launcher.md, The next launcher): Chromium in BattleTech\chromium-<version>, the pages, and the names
+rem -windows-setup.exe, -windows.zip and -windows-portable.zip.
+rem Usage: tools\windows\package.cmd [<CEF folder>]
 setlocal
+set CEF=
+if not "%~1"=="" set CEF=%~f1
 cd /d "%~dp0\..\.."
 for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS=%%i
 if not defined VS (echo No Visual Studio with the C++ tools found. & exit /b 1)
@@ -25,17 +30,26 @@ if not exist deps\archive\lib\archive.lib (echo No deps\archive: run tools\windo
 if not exist deps\archive\share\licenses\libarchive-3.7.9\COPYING (echo deps\archive has no licences: run tools\windows\build_deps_archive.cmd again. & exit /b 1)
 
 set MW3_PKG_STEM=BattleTech-Launcher
+set WINDOW=
+set TARGETS=mw3launcher
+set SUFFIX=-win64
+if defined CEF (
+  python -I extern\re-kit\tools\window\chromium.py cef windows "%CEF%" || exit /b 1
+  set WINDOW=-DREKIT_WINDOW=ON -DREKIT_WINDOW_TEST=OFF "-DCEF_ROOT=%CEF:\=/%"
+  set TARGETS=mw3launcher rekit_window_files
+  set SUFFIX=-windows
+)
 
 rem The build, from scratch each time so the version and the switches are this checkout's.
 if exist build-win-pkg rmdir /s /q build-win-pkg
 cmake -S . -B build-win-pkg -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl ^
-  -DMW3_PACKAGE=ON "-DSDL3_DIR=%SDL3_DIR%" "-DSDL3_ttf_DIR=%SDL3_ttf_DIR%" || exit /b 1
-cmake --build build-win-pkg --target mw3launcher || exit /b 1
+  -DMW3_PACKAGE=ON "-DSDL3_DIR=%SDL3_DIR%" "-DSDL3_ttf_DIR=%SDL3_ttf_DIR%" %WINDOW% || exit /b 1
+cmake --build build-win-pkg --target %TARGETS% || exit /b 1
 
 rem The program's own version (CMakeLists.txt: never older than a release).
 set /p VER=<build-win-pkg\mw3_version.txt
 if not defined VER set VER=dev
-set NAME=%MW3_PKG_STEM%-%VER%-win64
+set NAME=%MW3_PKG_STEM%-%VER%%SUFFIX%
 rem The zip's top folder is BattleTech, the installer's folder name, so a portable copy unpacks as one.
 set DIST=build-win\dist\%NAME%\BattleTech
 if exist "build-win\dist\%NAME%" rmdir /s /q "build-win\dist\%NAME%"
@@ -61,6 +75,23 @@ copy /y assets\launcher\font.ttf "%DIST%\assets\launcher\" >nul || exit /b 1
 copy /y assets\launcher\font_body.ttf "%DIST%\assets\launcher\" >nul || exit /b 1
 copy /y assets\launcher\launcher-settings.json "%DIST%\assets\launcher\" >nul || exit /b 1
 copy /y tools\windows\dist\THIRD-PARTY.txt "%DIST%\" >nul || exit /b 1
+set KNOWNARG=
+if not defined CEF goto :nochromium
+rem The window's program with Chromium's files (the kit's rekit_window_files), each checked against the sums the kit
+rem names: only those go through the local-path check below.
+xcopy /e /i /q /y build-win-pkg\extern\re-kit\launcher\src\window\files "%DIST%" >nul || exit /b 1
+set CHROMIUM=
+for /d %%d in ("%DIST%\chromium-*") do set CHROMIUM=%%d
+if not defined CHROMIUM (echo No chromium folder in the package. & exit /b 1)
+set KNOWN=%CD%\build-win\dist\chromium-files.txt
+python -I extern\re-kit\tools\window\chromium.py packed windows "%CHROMIUM%" "%CEF%" "%KNOWN%" || exit /b 1
+set KNOWNARG=-Known "%KNOWN%"
+xcopy /e /i /q /y assets\launcher\pages "%DIST%\assets\launcher\pages" >nul || exit /b 1
+mkdir "%DIST%\licenses\chromium" || exit /b 1
+copy /y "%CEF%\LICENSE.txt" "%DIST%\licenses\chromium\" >nul || exit /b 1
+copy /y "%CEF%\CREDITS.html" "%DIST%\licenses\chromium\" >nul || exit /b 1
+type tools\package\THIRD-PARTY-chromium.txt >> "%DIST%\THIRD-PARTY.txt" || exit /b 1
+:nochromium
 if exist LICENSE copy /y LICENSE "%DIST%\LICENSE.txt" >nul
 rem libarchive, zlib and liblzma: linked into mw3launcher.exe, their licences from
 rem tools\windows\build_deps_archive.cmd's prefix; FreeType's (static in mw3launcher.exe, RmlUi's text) from
@@ -86,7 +117,7 @@ mkdir "%DIST%\licenses\monocypher"
 copy /y extern\re-kit\third_party\monocypher\LICENCE.md "%DIST%\licenses\monocypher\" >nul || exit /b 1
 
 rem Every DLL the launcher loads is in the folder or part of Windows; no game file or game program is.
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\windows\check_dist.ps1 "%DIST%" || exit /b 1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\windows\check_dist.ps1 "%DIST%" %KNOWNARG% || exit /b 1
 rem Every program in it carries the UTF-8 code page in its manifest (tools\package\code_page.py): without it, a user
 rem or folder name outside the system's code page is read wrong.
 python -I tools\package\code_page.py "%DIST%" || exit /b 1
@@ -112,7 +143,7 @@ if not defined ISCC (
   goto :done
 )
 "%ISCC%" /Qp "/DAppVersion=%VER%" "/DDist=%CD%\%DIST%" "/DStem=%MW3_PKG_STEM%" "/O%CD%\build-win\dist" tools\windows\installer.iss || exit /b 1
-echo Setup:   build-win\dist\%MW3_PKG_STEM%-Setup-%VER%.exe
+if defined CEF (echo Setup:   build-win\dist\%NAME%-setup.exe) else echo Setup:   build-win\dist\%MW3_PKG_STEM%-Setup-%VER%.exe
 
 :done
 echo Package: %DIST%

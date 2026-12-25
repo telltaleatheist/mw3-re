@@ -3,14 +3,21 @@
 # an api-ms-win-* set), the Visual C++ runtime counting as missing unless it
 # is in the folder (a player may not have it); and no game file is in it.
 # Needs dumpbin (vcvars64). Usage: check_dist.ps1 <folder>
+# -Known <list> ("<sum>  <name>" lines, written by the kit's tools/window/chromium.py and nothing else): a file with one
+# of those sums is Chromium's own; its text is searched for the user's name alone. Nothing is let through by its name or
+# its folder. With it, the package's chromium-<version> folder has to be there.
 # The launcher's package: mw3launcher.exe and no game program (each game is its own download, docs/launcher.md,
 # Games on demand).
-param([Parameter(Mandatory = $true)][string]$Dist)
+param([Parameter(Mandatory = $true)][string]$Dist, [string]$Known)
 $ErrorActionPreference = 'Stop'
 $sys = Join-Path $env:SystemRoot 'System32'
 $runtime = '^(vcruntime|msvcp|concrt|vccorlib)\d'
 $missing = @()
-$folders = @($Dist)
+$folders = @($Dist) + @(Get-ChildItem -LiteralPath $Dist -Directory -Filter 'chromium-*' | ForEach-Object { $_.FullName })
+if ($folders.Count -ne $(if ($Known) { 2 } else { 1 })) { $missing += "one chromium-<version> folder with -Known, none without: $($folders.Count - 1)" }
+$chromium = @{}
+if ($Known) { Get-Content -LiteralPath $Known | Where-Object { $_ } | ForEach-Object { $chromium[($_ -split '  ', 2)[0]] = $true } }
+if ($Known -and -not (Test-Path -LiteralPath (Join-Path $Dist 'assets\launcher\pages\index.html'))) { $missing += 'assets\launcher\pages (the screens)' }
 foreach ($folder in $folders) {
   if (-not (Test-Path -LiteralPath $folder)) { continue }
   $here = Get-ChildItem -LiteralPath $folder -File | ForEach-Object { $_.Name.ToLowerInvariant() }
@@ -55,6 +62,7 @@ foreach ($lib in 'libarchive-*', 'zlib-*', 'xz-*', 'rmlui', 'miniz', 'monocypher
 # raw.githubusercontent.com/<user> (2026-11-26, docs/launcher-split.md, b7).
 $words = @('/Volumes/', '/Users/', '/home/', 'C:\Users\', 'C:/Users/') +
   @($env:USERNAME, (Split-Path -Leaf $env:USERPROFILE)) | Where-Object { $_ -and $_.Length -ge 4 } | Select-Object -Unique
+$rxName = [regex]((@($env:USERNAME, (Split-Path -Leaf $env:USERPROFILE)) | Where-Object { $_ -and $_.Length -ge 4 } | ForEach-Object { [regex]::Escape($_) }) -join '|')
 $rx = [regex](($words | ForEach-Object { [regex]::Escape($_) }) -join '|')
 $latin = [Text.Encoding]::GetEncoding(28591)
 $public = @('github.com/', 'github.com/repos/', 'raw.githubusercontent.com/', 'git.owenmorgan.com/',
@@ -72,8 +80,9 @@ function Test-Public($text, $m) {
 $leaks = @()
 foreach ($f in Get-ChildItem -LiteralPath $Dist -Recurse -File) {
   $bytes = [IO.File]::ReadAllBytes($f.FullName)
+  $its = if ($chromium.Count -and $chromium[(Get-FileHash -Algorithm SHA256 -LiteralPath $f.FullName).Hash.ToLowerInvariant()]) { $rxName } else { $rx }
   foreach ($text in $latin.GetString($bytes), [Text.Encoding]::Unicode.GetString($bytes)) {
-    $hit = $rx.Matches($text) | Where-Object { -not (Test-Public $text $_) } | Select-Object -First 1
+    $hit = $its.Matches($text) | Where-Object { -not (Test-Public $text $_) } | Select-Object -First 1
     if ($hit) { $leaks += "$($f.FullName.Substring($Dist.Length)): $($hit.Value)"; break }
   }
 }

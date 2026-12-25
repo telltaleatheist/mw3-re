@@ -2605,6 +2605,24 @@ A `pages` beside them (BT-258, the kit's `docs/plan-launcher-pages.md`) lists th
   exit that would have put it in place (the stage note keeps which one it was; the cached catalog is asked). A launcher
   closed since it staged the copy puts it in place at its next start, before it fetches anything.
 
+**What its packages hold.** Today's files, the pages (`assets/launcher/pages`), Chromium and the window
+(`chromium-<version>/` beside the program; on the Mac in `Contents/Frameworks`), and Chromium's licenses
+(`licenses/chromium`). `tools/windows/package.cmd <CEF>`, `tools/macos/make_app.sh --cef <CEF> --cpu arm64|intel` and
+`tools/linux/make-appimage.sh PREFIX TOOLS <CEF>` build them; without a CEF each builds today's launcher.
+
+- **The local-path checks** (`check_paths.py --known`, `check_dist.ps1 -Known`) let Chromium's own files through by their
+  sums alone; the kit's docs/launcher-window.md, A package's Chromium, says which sum is checked where.
+- **Signing (Mac):** the framework first (or its kept copy), then the window's library, the three helper apps and the app.
+  Only the pages' helper, "(Renderer)", may make code while it runs (`tools/macos/pages.entitlements`).
+- **An update to another Chromium (Setup):** the other version's folder goes once the new launcher is in place
+  (`RemoveEarlierFiles`, `RemoveOurs`): only `chromium-<numbers and dots>` in the launcher's own folder, never through a link.
+  A Setup that fails or is stopped leaves the old launcher its Chromium.
+- **The uninstaller** takes what Chromium kept for itself, `%LOCALAPPDATA%\mw3launcher\window-<8 letters and digits>`, and
+  that folder when nothing else is in it. Only the account's that uninstalls: others keep theirs, of no use to
+  anyone else. A portable copy has it in its own folder.
+- Checked: `setup_cases.ps1` case 26 (twins; its breaks: neither folder removed, links gone through),
+  `test_next_package.py`, the kit's `tools/window/test_chromium.py` and `window_libraries`.
+
 `catalog_latest.py` writes both: `latest` from the newest release with an old name, `next` only while
 `catalog/launcher-next.json` offers one (DEPLOY.md, The next launcher).
 
@@ -2616,7 +2634,7 @@ on the Mac and Linux only (they don't build on Windows) `launcher_judged_from_th
 ## The pages (BT-265, for 3.0.0)
 
 `assets/launcher/pages` is every screen as a web page: plain HTML, CSS and JavaScript, drawn from `launcher.state` alone
-(the kit's docs/plan-launcher-pages.md, section 2). No game's name is in it. Nothing ships it yet: BT-187 joins it.
+(the kit's docs/plan-launcher-pages.md, section 2). No game's name is in it. The next launcher's packages have it.
 
 - `js/app.js` draws the one screen `js/view.js` picks; a script and a stylesheet a screen, small tools in `js/dom.js`.
 - The layout is 854 x 480 units, ten to a `rem`, as large as the window fits.

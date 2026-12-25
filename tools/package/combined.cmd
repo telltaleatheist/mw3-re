@@ -6,11 +6,15 @@ rem   launchers)                                                  the launcher (
 rem                                                              downloads each game (docs\launcher.md, Games on
 rem                                                              demand). Each game's package is built in its repo.
 rem and their SHA256SUMS (tools\package\sums.py; again over every platform's files once collected).
-rem Usage: tools\package\combined.cmd <ref>   e.g. v1.6.1
+rem With an unpacked CEF, the launcher on its web pages (docs\launcher.md, The next launcher): the names
+rem BattleTech-Launcher-<v>-windows-setup.exe, -windows.zip and -windows-portable.zip, with no copies by older names.
+rem Usage: tools\package\combined.cmd <ref> [<CEF folder>]   e.g. v1.6.1
 rem The worktree is build-pkg\main (ours, replaced each run); deps\ is joined into it.
 setlocal
 cd /d "%~dp0\..\.."
 set ROOT=%CD%
+set CEF=
+if not "%~2"=="" set CEF=%~f2
 if "%~1"=="" (echo Usage: tools\package\combined.cmd ^<ref^> & exit /b 2)
 set W=%ROOT%\build-pkg
 set OUT=%W%\dist\windows
@@ -30,9 +34,18 @@ python "%DIR%\tools\package\check_catalog.py" "%DIR%" || exit /b 1
 if exist "%OUT%" rmdir /s /q "%OUT%"
 mkdir "%OUT%" || exit /b 1
 
+set CEFARG=
+if defined CEF set CEFARG="%CEF%"
 pushd "%DIR%" || exit /b 1
-call tools\windows\package.cmd || (popd & exit /b 1)
+call tools\windows\package.cmd %CEFARG% || (popd & exit /b 1)
 popd
+if not defined CEF goto :plain
+for %%n in (-setup.exe .zip -portable.zip) do copy /y "%DIR%\build-win\dist\BattleTech-Launcher-*-windows%%n" "%OUT%\" >nul || exit /b 1
+for /d %%d in ("%DIR%\build-win\dist\BattleTech-Launcher-*-windows") do python -I tools\package\next_offer.py measured windows "%%d" "%W%\next-windows.json" || exit /b 1
+python tools\package\sums.py "%OUT%" || exit /b 1
+dir /b "%OUT%"
+exit /b 0
+:plain
 copy /y "%DIR%\build-win\dist\BattleTech-Launcher-Setup-*.exe" "%OUT%\" >nul || exit /b 1
 copy /y "%DIR%\build-win\dist\BattleTech-Launcher-*-win64.zip" "%OUT%\" >nul || exit /b 1
 copy /y "%DIR%\build-win\dist\BattleTech-Launcher-*-win64-portable.zip" "%OUT%\" >nul || exit /b 1

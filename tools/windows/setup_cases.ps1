@@ -20,6 +20,8 @@
 # user's, no account: Administrators deny-only, Medium integrity), on its own desktop, headless.
 # Case 25 (BT-207, a Setup stopped part way) updates -Prev, the package folder of an earlier release (-PrevVersion), to
 # -New, both real packages of different versions; it builds the last Setup before BT-207 from its commit (0708526db).
+# Case 26 (BT-206) is a package with Chromium: another version's folder goes once the new launcher is in, and the
+# uninstaller takes Chromium's cache; nothing else goes, and nothing behind a link. Its Chromium folders are made up.
 # No launcher here sees the games installed on this computer (BT-207: a twin found the player's own MechCommander Gold
 # and asked it for its state): each runs with --hidden, the one a Setup opens too, which reads no registry and no family
 # folder, and every launcher's log is looked through at the end. Cases 18 to 20 need their window: refused where a game
@@ -336,6 +338,29 @@ end;
   $bytes = New-Object byte[] (300MB); (New-Object Random 25).NextBytes($bytes); [IO.File]::WriteAllBytes((Join-Path $DistBig 'assets\big.bin'), $bytes); $bytes = $null
   $SetupBig = Build 'new.iss' "$S\big" (@("/DAppVersion=$Version", "/DDist=$DistBig") + $d25)
   Log "built: $SetupPrev, $SetupStop, $SetupStopBefore, $SetupBig (case 25)"
+}
+
+if ($Cases -contains 26) {
+  $d26 = @("/DLauncherAppId=$TL", "/DSharedAppId=$TS", "/DTwin=$Twin", "/DFamilyRootStandIn=$FamilyRoot")
+  $Setup26 = @{}
+  foreach ($v in '1.0.0', '2.0.0') {
+    $d = Dist "26-$v" @()
+    Get-ChildItem -LiteralPath $d -Directory -Filter 'chromium-*' | Remove-Item -Recurse -Force
+    New-Item -ItemType Directory -Force (Join-Path $d "chromium-$v\locales") | Out-Null
+    foreach ($f in 'launcher-window.exe', 'locales\en-US.pak') { [IO.File]::WriteAllText((Join-Path $d "chromium-$v\$f"), $v) }
+    $Setup26[$v] = Build 'new.iss' "$S\26-$v" (@("/DAppVersion=v$v", "/DDist=$d") + $d26)
+  }
+  $Setup26['fail'] = Build 'new.iss' "$S\26-fail" (@('/DAppVersion=v2.0.0', "/DDist=$d", '/DFailForTest') + $d26)
+  # The breaks: no old Chromium removed, no cache removed, and links gone through.
+  $t26 = [IO.File]::ReadAllText((Join-Path $Iss 'new.iss'))
+  $breaks26 = [ordered]@{ 'nochromium' = @("RemoveOurs(ExpandConstant('{app}'), False, '{#Chromium}');", ''); 'nocache' = @("`n  RemoveCaches();", '')
+                          'links' = @("FILE_ATTRIBUTE_REPARSE_POINT <> 0 then Kind := 'l'", "FILE_ATTRIBUTE_REPARSE_POINT < 0 then Kind := 'l'") }
+  foreach ($b in $breaks26.Keys) {
+    if (-not $t26.Contains($breaks26[$b][0])) { throw "new.iss has no line: $($breaks26[$b][0])" }
+    [IO.File]::WriteAllText((Join-Path $Iss "26-$b.iss"), $t26.Replace($breaks26[$b][0], $breaks26[$b][1]))
+    $Setup26[$b] = Build "26-$b.iss" "$S\26-$b" (@('/DAppVersion=v2.0.0', "/DDist=$d") + $d26)
+  }
+  Log "built: $($Setup26.Values -join ', ') (case 26)"
 }
 
 # --- Running and cleaning ----------------------------------------------------------------------------------
@@ -1187,6 +1212,61 @@ try {
             Expect-All "25 uninstalled ($which)" ([ordered]@{
               "files left: $left" = $(if ($which -eq 'new') { $left -eq 'A Game\is-0A1B2C3D4E.tmp' } else { $left.Contains('assets\launcher\is-ZZZZZZZZZZ.tmp') }) }) ''
           }
+        }
+      26 {
+          if ((Split-Path -Leaf $Setup26['2.0.0']) -ne 'BattleTech-Launcher-v2.0.0-windows-setup.exe') { Log "  the Setup is named $($Setup26['2.0.0'])"; $script:results += [pscustomobject]@{ Case = '26 name'; Ok = $false } }
+          $cache = Join-Path $TwinDir 'localappdata\mw3launcher'
+          $outside = Join-Path $Work 'outside26'
+          function Put26([string]$f) { New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, 'x') }
+          function There26([string]$f) { return Test-Path -LiteralPath $f }
+          foreach ($which in '2.0.0', 'fail', 'nochromium', 'nocache', 'links') {
+            Uninstall-All
+            foreach ($d in $cache, $outside) { if (Test-Path -LiteralPath $d) { cmd /c rd /s /q "$d" } }
+            $dir = Join-Path $PF "l26-$which"
+            Run-Setup $Setup26['1.0.0'] 'CURRENTUSER' $dir | Out-Null
+            # Beside it: a name that isn't ours, a game's folder, and links: the folder itself, and one inside ours.
+            Put26 (Join-Path $dir 'chromium-mine\x'); Put26 (Join-Path $dir 'A Game\chromium-0.5.0\x'); Put26 (Join-Path $outside 'x')
+            cmd /c mklink /J "$(Join-Path $dir 'chromium-0.9.0')" "$outside" | Out-Null
+            cmd /c mklink /J "$(Join-Path $dir 'chromium-1.0.0\link')" "$outside" | Out-Null
+            $r = Run-Setup $Setup26[$which] 'CURRENTUSER' $dir
+            $old = There26 (Join-Path $dir 'chromium-1.0.0\launcher-window.exe')
+            $kept = (There26 (Join-Path $dir 'chromium-mine\x')) -and (There26 (Join-Path $dir 'A Game\chromium-0.5.0\x')) -and (There26 (Join-Path $dir 'chromium-0.9.0')) -and (There26 (Join-Path $dir 'mw3launcher.exe'))
+            $out = There26 (Join-Path $outside 'x')
+            if ($which -eq 'fail') {
+              Expect-All '26 a Setup that fails keeps the old Chromium' ([ordered]@{ 'it failed' = $r.Code -ne 0; 'the old one is there, whole' = $old -and (There26 (Join-Path $dir 'chromium-1.0.0\locales\en-US.pak')); 'and the rest' = $kept -and $out }) ''
+              continue
+            }
+            $new = There26 (Join-Path $dir 'chromium-2.0.0\launcher-window.exe')
+            Expect-All "26 the other version's folder ($which)" ([ordered]@{
+              'the new one is in' = $r.Code -eq 0 -and $new
+              'the old one gone (break nochromium: not)' = $(if ($which -eq 'nochromium') { $old } else { -not (There26 (Join-Path $dir 'chromium-1.0.0')) })
+              'nothing else' = $kept
+              'nothing behind the links (break links: it went)' = $(if ($which -eq 'links') { -not $out } else { $out }) }) ''
+            Put26 (Join-Path $outside 'x')
+            # Uninstalled: the cache's own folders, and no other name or place.
+            foreach ($f in 'window-0a1b2c3d\Default\x', 'window-ffffffff\x', 'window-0A1B2C3D9\x', 'window-mine\x', 'x') { Put26 (Join-Path $cache $f) }
+            Put26 (Join-Path (Split-Path $cache) 'BattleTech\games\x'); Put26 (Join-Path (Split-Path $cache) 'window-0a1b2c3d\x')
+            cmd /c mklink /J "$(Join-Path $cache 'window-00000000')" "$outside" | Out-Null
+            Start-Process -FilePath (Get-ChildItem -LiteralPath $dir -Filter 'unins*.exe')[0].FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+            $null = Wait-For { -not (Test-Path "HKCU:\$Uninstall\{$TL}_is1") } 60
+            $null = Wait-For { -not (There26 (Join-Path $dir 'unins000.exe')) } 60
+            $gone = -not (There26 (Join-Path $cache 'window-0a1b2c3d')) -and -not (There26 (Join-Path $cache 'window-ffffffff'))
+            Expect-All "26 uninstalled ($which)" ([ordered]@{
+              "Chromium's cache gone (break nocache: not)" = $(if ($which -eq 'nocache') { -not $gone } else { $gone })
+              'no other name in it' = (There26 (Join-Path $cache 'window-0A1B2C3D9\x')) -and (There26 (Join-Path $cache 'window-mine\x')) -and (There26 (Join-Path $cache 'x'))
+              'nor beside it' = (There26 (Join-Path (Split-Path $cache) 'BattleTech\games\x')) -and (There26 (Join-Path (Split-Path $cache) 'window-0a1b2c3d\x'))
+              'nothing behind a link' = There26 (Join-Path $outside 'x')
+              'no Chromium left, and the folders that are not ours stay' = -not (There26 (Join-Path $dir 'chromium-2.0.0')) -and (There26 (Join-Path $dir 'chromium-mine\x')) -and (There26 (Join-Path $dir 'A Game\chromium-0.5.0\x')) }) ''
+          }
+          # A cache with nothing else in it goes whole, and so does the install's own folder.
+          Uninstall-All
+          foreach ($d in $cache, $outside) { if (Test-Path -LiteralPath $d) { cmd /c rd /s /q "$d" } }
+          $dir = Join-Path $PF 'l26-whole'
+          Run-Setup $Setup26['2.0.0'] 'CURRENTUSER' $dir | Out-Null
+          Put26 (Join-Path $cache 'window-0a1b2c3d\x'); Put26 (Join-Path $dir 'chromium-2.0.0\debug.log')
+          Start-Process -FilePath (Get-ChildItem -LiteralPath $dir -Filter 'unins*.exe')[0].FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          $null = Wait-For { -not (There26 $dir) } 60
+          Expect-All '26 uninstalled, nothing else there' ([ordered]@{ 'the cache folder gone' = -not (There26 $cache); "the install's folder gone" = -not (There26 $dir) }) ''
         }
       # A number with no case (2026-11-28: "-File ... -Cases 18,19,20" reaches PowerShell 5.1 as one number, 181920,
       # and the run said "0 cases, 0 failed"): a failure, never a silent skip.

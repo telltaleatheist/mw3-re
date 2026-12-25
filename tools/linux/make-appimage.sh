@@ -4,7 +4,10 @@
 # on demand). Its own build tree, build-linux-pkg, configured with MW3_PACKAGE. Vulkan, X11, Wayland and the audio
 # servers are the system's (loaded by SDL at run time), as an AppImage expects. The names are every earlier
 # launcher's, so the updater takes it.
-# Usage: tools/linux/make-appimage.sh [PREFIX] [TOOLS]
+# With CEF, an unpacked CEF (the kit's launcher/src/window/CMakeLists.txt says which), it is the launcher on its web pages
+# (docs/launcher.md, The next launcher), named -linux.AppImage: with Chromium, and the libraries it needs that a system
+# may lack.
+# Usage: tools/linux/make-appimage.sh [PREFIX] [TOOLS] [CEF]
 #   PREFIX: where SDL3 and SDL3_ttf are installed (tools/deps/build_deps.sh linux's build-deps/linux/prefix;
 #           default ../prefix); TOOLS: the folder whose appimage-tools/ holds the AppImage
 #           tools, pinned and fetched by get_appimage_tools.sh (default ../deps).
@@ -13,6 +16,9 @@ set -e
 cd "$(dirname "$0")/../.."
 PREFIX=$(cd "${1:-../prefix}" && pwd)
 TOOLS="${2:-../deps}"; mkdir -p "$TOOLS"; TOOLS=$(cd "$TOOLS" && pwd)
+CEF="${3:+$(cd "$3" && pwd)}"
+CHROMIUM=extern/re-kit/tools/window/chromium.py
+if [ -n "$CEF" ]; then step "Chromium's files"; python3 -I $CHROMIUM cef linux "$CEF"; fi
 TOOLS="$TOOLS/appimage-tools"  # pinned by checksum; downloaded here when missing
 step "the AppImage tools"
 sh tools/linux/get_appimage_tools.sh "$TOOLS"
@@ -20,8 +26,9 @@ export APPIMAGE_EXTRACT_AND_RUN=1  # no FUSE needed (WSL, containers)
 
 step "the launcher's build"
 rm -rf build-linux-pkg
-cmake -S . -B build-linux-pkg -G Ninja -DCMAKE_BUILD_TYPE=Release -DMW3_PACKAGE=ON -DCMAKE_PREFIX_PATH="$PREFIX"
-cmake --build build-linux-pkg --target mw3launcher
+cmake -S . -B build-linux-pkg -G Ninja -DCMAKE_BUILD_TYPE=Release -DMW3_PACKAGE=ON -DCMAKE_PREFIX_PATH="$PREFIX" \
+  ${CEF:+-DREKIT_WINDOW=ON -DREKIT_WINDOW_TEST=OFF "-DCEF_ROOT=$CEF"}
+cmake --build build-linux-pkg --target mw3launcher ${CEF:+rekit_window_files}
 
 VER=$(cat build-linux-pkg/mw3_version.txt)  # the program's own (CMakeLists.txt: never older than a release)
 step "the AppDir"
@@ -45,6 +52,12 @@ mkdir -p "$APPDIR/usr/share/doc/mw3/licenses/monocypher"
 cp extern/re-kit/third_party/monocypher/LICENCE.md "$APPDIR/usr/share/doc/mw3/licenses/monocypher/"
 cp tools/linux/README.txt tools/linux/THIRD-PARTY.txt "$APPDIR/usr/share/doc/mw3/"
 [ -f LICENSE ] && cp LICENSE "$APPDIR/usr/share/doc/mw3/LICENSE.txt"
+if [ -n "$CEF" ]; then
+  cp -R assets/launcher/pages "$APPDIR/usr/bin/assets/launcher/"
+  mkdir -p "$APPDIR/usr/share/doc/mw3/licenses/chromium"
+  cp "$CEF/LICENSE.txt" "$CEF/CREDITS.html" "$APPDIR/usr/share/doc/mw3/licenses/chromium/"
+  cat tools/package/THIRD-PARTY-chromium.txt >> "$APPDIR/usr/share/doc/mw3/THIRD-PARTY.txt"
+fi
 # Each library's licence files: from its source tree when the prefix is
 # build_deps.sh's, else what the prefix installed.
 if [ -d "$PREFIX/../work/src" ]; then
@@ -73,15 +86,24 @@ step "the libraries (linuxdeploy)"
 # The libraries they load (SDL's from PREFIX), the desktop entry and icon.
 LD_LIBRARY_PATH="$PREFIX/lib:$LD_LIBRARY_PATH" "$TOOLS/linuxdeploy-x86_64.AppImage" --appdir "$APPDIR" $EXES \
   -d "$DESKTOP" -i tools/linux/mw3.png
+KNOWN=""
+if [ -n "$CEF" ]; then  # after linuxdeploy, which would change its files
+  step "Chromium"
+  cp -R build-linux-pkg/extern/re-kit/launcher/src/window/files/. "$APPDIR/usr/bin/"
+  KNOWN=build-linux-pkg/chromium-files.txt
+  python3 -I $CHROMIUM packed linux "$(echo "$APPDIR"/usr/bin/chromium-*)" "$CEF" "$KNOWN"
+  python3 -I extern/re-kit/tools/window/libraries.py "$(echo "$APPDIR"/usr/bin/chromium-*)" "$APPDIR/usr/share/doc/mw3/licenses/linux-libraries"
+fi
 step "the AppDir's checks"
 # The launcher alone, as the entry (AppRun follows the desktop file's Exec): no game program in it.
 [ -x "$APPDIR/usr/bin/mw3launcher" ] || { echo "no mw3launcher in the AppDir" >&2; exit 1; }
 for p in mw3 mw3pm mw1 mw3import; do [ ! -e "$APPDIR/usr/bin/$p" ] || { echo "$p in the launcher's AppImage" >&2; exit 1; }; done
 grep -qx 'Exec=mw3launcher' "$APPDIR"/*.desktop || { echo "the AppImage does not start the launcher" >&2; exit 1; }
 # No local path or user name in anything shipped (release.md, Privacy).
-python3 -I tools/deps/check_paths.py "$APPDIR" || exit 1
+python3 -I tools/deps/check_paths.py "$APPDIR" ${KNOWN:+--known "$KNOWN"} || exit 1
 step "the AppImage"
 mkdir -p build-linux-pkg/dist
-OUT="build-linux-pkg/dist/BattleTech-Launcher-$VER-x86_64.AppImage"
-ARCH=x86_64 "$TOOLS/appimagetool-x86_64.AppImage" --runtime-file "$TOOLS/runtime-x86_64" "$APPDIR" "$OUT"
+OUT="build-linux-pkg/dist/BattleTech-Launcher-$VER-$([ -n "$CEF" ] && echo linux || echo x86_64).AppImage"
+ARCH=x86_64 "$TOOLS/appimagetool-x86_64.AppImage" --runtime-file "$TOOLS/runtime-x86_64" \
+  ${CEF:+--comp zstd --mksquashfs-opt -Xcompression-level --mksquashfs-opt 22} "$APPDIR" "$OUT"
 echo "$OUT"

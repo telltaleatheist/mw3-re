@@ -1,0 +1,9 @@
+
+
+Chromium and the Chromium Embedded Framework
+--------------------------------------------
+The launcher's screens are web pages, drawn by Chromium, https://www.chromium.org/, in the build of the Chromium
+Embedded Framework, https://bitbucket.org/chromiumembedded/cef. Copyright The Chromium Authors, and Marshall A.
+Greenblatt and others. BSD licenses (licenses/chromium/LICENSE.txt). The software in it, FFmpeg (LGPL 2.1) among it,
+and all of its licenses: licenses/chromium/CREDITS.html. Its files are in the folder chromium-<version> (on the Mac in
+the app's Frameworks).

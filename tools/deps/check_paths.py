@@ -8,14 +8,22 @@
 # pieces (GCC's immediate stores of a short string: "...repos/tel" then
 # "telltale..."), so the name may follow the address and a first part of
 # itself (2026-11-21, 1.2.2's Linux mw3pm).
-# Usage: check_paths.py <folder> [extra name ...]   (make_app.sh, make-appimage.sh)
-import getpass, os, re, sys
+# --known <list> ("<sum>  <name>" lines, written by the kit's tools/window/chromium.py and nothing else): a file with one
+# of those sums is Chromium's own, whose web addresses hold "/home/". It is searched for the names alone. Nothing is let
+# through by its name or its folder (docs/launcher-window.md in the kit, A package's Chromium).
+# Usage: check_paths.py <folder> [--known <list>] [extra name ...]   (make_app.sh, make-appimage.sh)
+import getpass, hashlib, os, re, sys
 
-root = sys.argv[1]
+root = sys.argv.pop(1)
+known = set()
+if sys.argv[1:2] == ['--known']:
+    known = {l.split('  ', 1)[0] for l in open(sys.argv[2], encoding='utf-8') if l.strip()}
+    del sys.argv[1:3]
 names = {n for n in [getpass.getuser(), os.environ.get('SUDO_USER', ''),
-                     os.path.basename(os.path.expanduser('~'))] + sys.argv[2:] if len(n) >= 4}
+                     os.path.basename(os.path.expanduser('~'))] + sys.argv[1:] if len(n) >= 4}
 words = [b'/Volumes/', b'/Users/', b'/home/', b'C:\\Users\\', b'C:/Users/'] + [n.encode() for n in sorted(names)]
 pat = re.compile(b'|'.join(re.escape(w) for w in words))
+own = re.compile(b'|'.join(re.escape(n.encode()) + b'|' + re.escape(n.encode('utf-16-le')) for n in sorted(names)) or rb'(?!)')
 pat16 = re.compile(b'|'.join(re.escape(w.decode().encode('utf-16-le')) for w in words))
 # The backup's addresses too (2026-11-22, docs/launcher.md, Two homes): git.owenmorgan.com/<user> and the
 # updater's .../api/v1/repos/<user>, and the name inside that host name itself. The games catalog's
@@ -37,6 +45,11 @@ for d, _, files in os.walk(root):
         if os.path.islink(p):
             continue
         data = open(p, 'rb').read()
+        if known and hashlib.sha256(data).hexdigest() in known:
+            m = own.search(data)
+            if m:
+                bad.append(f"{os.path.relpath(p, root)}: Chromium's own, and it has {m.group()!r}")
+            continue
         for m in pat.finditer(data):
             a = allowed.search(data[max(0, m.start() - 48):m.start()])
             if a and m.group().lower().startswith(a.group(1).lower()):
