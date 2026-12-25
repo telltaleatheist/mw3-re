@@ -148,8 +148,9 @@ Releases are cut by the lead session when the project owner clears them.
 4. **Build every platform from that tag** (`tools/package`):
    - Mac: `tools/package/combined.sh mac <v> --deps`
    - Windows (the PC): `tools\package\combined.cmd <v>`
-   - Linux (WSL on the PC, after Windows):
-     `tools/package/combined.sh linux <v> build-deps/linux/prefix ../deps`
+   - Linux (WSL on the PC, after Windows), in the kit's Ubuntu 22.04 (its docs/linux-base.md: how to make that folder
+     and build the prefix in it; built on a newer system, the launcher doesn't start on Ubuntu 22.04 or Debian 12):
+     `RE_LINUX_BASE=<its folder> tools/package/combined.sh linux <v> build-deps/linux/prefix ../deps`
 
    Each builds the launcher's package in `build-pkg/dist/<platform>/` and
    runs its checks: every library present, the licences, no game program or
@@ -224,7 +225,7 @@ are live, so the catalog names it):
 is never `latest`: publishing goes on naming the newest one with the old names. To offer it, commit
 `catalog/launcher-next.json`:
 
-    {"offer": true, "needs": {"windows": "10.0.17763", "mac": "13.0", "linux": "2.38"}}
+    {"offer": true, "needs": {"windows": "10.0.17763", "mac": "13.0", "linux": "2.35"}}
 
 `needs` and the installed sizes are read from the finished files, never written by hand: each platform's package leaves
 `build-pkg/next-<system>.json`, and with all four in one place
@@ -241,7 +242,7 @@ back at once:** `"offer": false` (or the file removed), and publish: launchers t
 (`extern/re-kit/launcher/src/window/CMakeLists.txt`; one for each system, two for the Mac):
 
     tools\package\combined.cmd <tag> <CEF folder>
-    tools/package/combined.sh linux <tag> <PREFIX> <TOOLS> <CEF folder>
+    RE_LINUX_BASE=<base> tools/package/combined.sh linux <tag> <PREFIX> <TOOLS> <CEF folder>
     RE_SIGNED_CHROMIUM=<folder> tools/package/combined.sh mac <tag> --deps --cef <CEF for arm64> <CEF for Intel>
 
 They have the new names alone and no copies by older ones. `RE_SIGNED_CHROMIUM` is where the signed copy of Chromium's

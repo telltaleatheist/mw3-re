@@ -93,6 +93,8 @@ if [ -n "$CEF" ]; then  # after linuxdeploy, which would change its files
   cp -R build-linux-pkg/extern/re-kit/launcher/src/window/files/. "$APPDIR/usr/bin/"
   KNOWN=build-linux-pkg/chromium-files.txt
   python3 -I $CHROMIUM packed linux "$(echo "$APPDIR"/usr/bin/chromium-*)" "$CEF" "$KNOWN"
+  WINDOW=$(echo "$APPDIR"/usr/bin/chromium-*/launcher-window)
+  readelf -d "$WINDOW" | grep -qF 'path: [$ORIGIN]' || { echo "$WINDOW doesn't look for Chromium in its own folder" >&2; exit 1; }
   python3 -I extern/re-kit/tools/window/libraries.py "$(echo "$APPDIR"/usr/bin/chromium-*)" "$APPDIR/usr/share/doc/mw3/licenses/linux-libraries"
 fi
 step "the AppDir's checks"

@@ -8,7 +8,7 @@
 # Then tools/package/sums.py writes their SHA256SUMS (and again over every platform's files once collected).
 #
 #   tools/package/combined.sh mac   <ref> [--deps]       (on the Mac; --deps for a release)
-#   tools/package/combined.sh linux <ref> PREFIX TOOLS   (in WSL; make-appimage.sh's)
+#   RE_LINUX_BASE=<base> tools/package/combined.sh linux <ref> PREFIX TOOLS   (in WSL; make-appimage.sh's, run in the kit's Ubuntu 22.04)
 #
 # The launcher on its web pages (docs/launcher.md, The next launcher), with an unpacked CEF; no copies by older names:
 #   tools/package/combined.sh mac   <ref> --deps --cef <CEF for arm64> <CEF for Intel>
@@ -33,6 +33,7 @@ while [ $# -gt 0 ]; do
 done
 if [ "$PLATFORM" = linux ]; then  # absolute, for the worktree
   [ ${#EXTRA[@]} -ge 2 ] || { echo "linux needs PREFIX and TOOLS (make-appimage.sh's)" >&2; exit 2; }
+  [ -d "${RE_LINUX_BASE:-}" ] || { echo "RE_LINUX_BASE: the folder of the kit's build_base.sh (its docs/linux-base.md)" >&2; exit 2; }
   EXTRA=("$(cd "${EXTRA[0]}" && pwd)" "$(cd "${EXTRA[1]}" && pwd)" ${EXTRA[2]:+"$(cd "${EXTRA[2]}" && pwd)"})
 fi
 NEXT=0; if [ ${#CEFS[@]} -gt 0 ] || { [ "$PLATFORM" = linux ] && [ ${#EXTRA[@]} -ge 3 ]; }; then NEXT=1; fi
@@ -60,6 +61,13 @@ python3 -I "$dir/tools/package/check_catalog.py" "$dir"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
+# In the kit's Ubuntu 22.04 (its docs/linux-base.md): built here, it would ask for this system's glibc.
+appimage() {
+  local base="$dir/extern/re-kit/tools/linux/build_base.sh" show=(--show "$ROOT" --show "$(dirname "${EXTRA[0]}")") f
+  for f in "${EXTRA[@]:1}"; do show+=(--show "$f"); done
+  (cd "$dir" && "$base" "$RE_LINUX_BASE" "${show[@]}" run tools/linux/make-appimage.sh "${EXTRA[@]}")
+  "$base" "$RE_LINUX_BASE" check "$dir/build-linux-pkg/AppDir"
+}
 step "the $PLATFORM package"
 if [ "$NEXT" = 1 ] && [ "$PLATFORM" = mac ]; then
   for a in 0:arm64 1:intel; do  # one after the other: each its own build
@@ -68,14 +76,14 @@ if [ "$NEXT" = 1 ] && [ "$PLATFORM" = mac ]; then
     python3 -I tools/package/next_offer.py measured "mac-${a#*:}" "$dir/build-mac/dist" "$W/next-mac-${a#*:}.json"
   done
 elif [ "$NEXT" = 1 ]; then
-  (cd "$dir" && tools/linux/make-appimage.sh "${EXTRA[@]}")
+  appimage
   cp "$dir"/build-linux-pkg/dist/BattleTech-Launcher-*-linux.AppImage "$OUT/"
   python3 -I tools/package/next_offer.py measured linux "$dir/build-linux-pkg/AppDir" "$W/next-linux.json"
 elif [ "$PLATFORM" = mac ]; then
   (cd "$dir" && tools/macos/make_app.sh ${EXTRA[@]+"${EXTRA[@]}"})
   cp "$dir"/build-mac/dist/BattleTech-Launcher-*-mac.dmg "$OUT/"
 else
-  (cd "$dir" && tools/linux/make-appimage.sh "${EXTRA[@]}")
+  appimage
   cp "$dir"/build-linux-pkg/dist/BattleTech-Launcher-*-x86_64.AppImage "$OUT/"
 fi
 # MW3-Rebuild-* byte copies of the same files, the names 2.2.0 and older (and MW3 alone 1.8.x's launcher) take

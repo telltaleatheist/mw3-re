@@ -12,7 +12,7 @@ rest of the text is kept as it is. A game with no release yet has none.
 The launcher's latest is the newest release with the file names every released launcher looks for; one that has only the
 new names (BT-206, docs/launcher.md, The next launcher) is passed over, for good. Such a release goes under "next",
 {"latest": ..., "next": {"tag", "notes", "repo", "needs", "files"}}, and only when catalog/launcher-next.json says so:
-{"offer": true, "needs": {"windows": "10.0.17763", "mac": "13.0", "linux": "2.38"}}, with "repo" when it isn't the
+{"offer": true, "needs": {"windows": "10.0.17763", "mac": "13.0", "linux": "2.35"}}, with "repo" when it isn't the
 launcher's own and "tag" to name one release instead of the newest. "offer" false, or no such file, and nothing is
 offered: publishing that takes a next one back.
 
