@@ -1521,8 +1521,8 @@ TEST(sdl_program_launcher_keeps_the_appimage_from_its_games) {
 // alone, and the "" it was given turned their own crash box off while the launcher showed none.
 TEST(sdl_program_launcher_tells_its_games_it_started_them) {
   const std::string name = "launcher_re_launcher", dir = std::string(MW3_TEST_TMP) + "/" + name;
-  unsetenv("RE_LAUNCHER"), unsetenv("MW3_LAUNCHER_WATCHES");
-  const LauncherRun r = run_launcher_with(name, "READY\nsleep 1", nullptr, {{"TEST_ENV_DUMP", dir + "-env"}});
+  unsetenv("RE_LAUNCHER");  // the other is set, so the launcher has to take away that very name: games already installed know it
+  const LauncherRun r = run_launcher_with(name, "READY\nsleep 1", nullptr, {{"TEST_ENV_DUMP", dir + "-env"}, {"MW3_LAUNCHER_WATCHES", "1"}});
   std::error_code ec;
   int calls = 0, told = 0, play = 0, watched = 0;
   for (const auto& e : std::filesystem::directory_iterator(std::filesystem::path(dir).parent_path(), ec))
