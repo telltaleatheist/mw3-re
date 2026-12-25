@@ -2,8 +2,9 @@
 own, presses the page's buttons in its window (a test build's, REKIT_WINDOW_TEST) and looks at the files that come of it.
   run.py <mw3launcher> <launcher_stand> [--only TEST[,TEST]] [--keep]
   run.py --sign
+RUN_VIDEO_DRIVER=cocoa (a Mac): SDL with its own application object, as a player's start has it; still no window.
 Everything is in a folder that is removed; nothing of the player's is read or written. Windows, Mac and Linux."""
-import argparse, hashlib, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, traceback, zipfile
+import argparse, contextlib, hashlib, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, traceback, zipfile
 
 EXE = ".exe" if os.name == "nt" else ""
 HERE = pathlib.Path(__file__).resolve().parent
@@ -121,6 +122,11 @@ class Launcher:
         self.at_page()
         return shown
 
+    def drop(self, path):
+        """Dragged over the window from elsewhere, and let go of there."""
+        self.test("drag", str(path)), self.test("ready-over")
+        self.at_over(), self.test("drop"), self.at_page()
+
     def at_over(self):
         self._plain("at over")
 
@@ -138,12 +144,15 @@ class Launcher:
             raise RuntimeError(f"the launcher ended with {code}")
 
     def quit(self):
+        since = time.time()
         try:
             self.press("quit")
         except RuntimeError:   # it ended before it could say that it was pressed
             if self.program.poll() is None:
                 raise
         self.ended()
+        if (took := time.time() - since) > 2:
+            print(f"     slow to quit: {took:.1f} s")
 
     def kill(self):
         if self.program.poll() is None:
@@ -174,10 +183,10 @@ class Place:
             shutil.copy(stand, self.game / f"btx{EXE}")
             (self.game / "status").write_text(json.dumps({**READY, "version": installed}))
         nowhere = "http://127.0.0.1:9/"
-        keep = {k: os.environ[k] for k in ("PATH", "SystemRoot", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "LANG", "ProgramData", "ProgramFiles", "NUMBER_OF_PROCESSORS") if k in os.environ}
+        keep = {k: os.environ[k] for k in ("PATH", "SystemRoot", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "LANG", "ProgramData", "ProgramFiles", "NUMBER_OF_PROCESSORS", "DYLD_INSERT_LIBRARIES", "SDL_MAC_BACKGROUND_APP") if k in os.environ}
         home = str(at / "home")
         self.env = {**keep, "HOME": home, "USERPROFILE": home, "APPDATA": home, "LOCALAPPDATA": home, "CFFIXED_USER_HOME": home, "XDG_CACHE_HOME": home, "XDG_CONFIG_HOME": home, "XDG_DATA_HOME": home,
-                    "TMPDIR": str(at / "tmp"), "TMP": str(at / "tmp"), "TEMP": str(at / "tmp"), "SDL_VIDEO_DRIVER": "dummy", "SDL_AUDIO_DRIVER": "dummy",
+                    "TMPDIR": str(at / "tmp"), "TMP": str(at / "tmp"), "TEMP": str(at / "tmp"), "SDL_VIDEO_DRIVER": os.environ.get("RUN_VIDEO_DRIVER", "dummy"), "SDL_AUDIO_DRIVER": "dummy",
                     "MW3_GAMES_API": self.web.url + "/api/{repo}.json", "MW3_GAMES_DIR": str(at / "games"), "MW3_CATALOG_URL": (at / "catalog.json").as_uri(),
                     "MW3_UPDATE_API": self.web.url + "/api/launcher.json", "MW3_USUAL_FOLDER": str(at / "usual"), "MW3_PREF_ROOT": str(at / "pref"), "MW3_PM_WRITE_DIR": str(at / "pmwd"),
                     "MW3_SOURCES_FILE": str(at / "sources.json"), "MW3_VULKAN_CHECK": "ok", "MW3_NO_IMPORT": "1", "MW3_DOWNLOAD_LOCAL_HTTP": "1", "MW3_COUNTS_TO": nowhere + "hit", "MW3_REPORT_TO": nowhere + "report",
@@ -197,6 +206,34 @@ class Place:
         (self.at / "api/btx-re.json").write_text(json.dumps([{"tag_name": f"btx-v{version}", "draft": False, "prerelease": False, "body": "x", "assets": [
             {"name": n, "size": s, "browser_download_url": f"{self.web.url}/rel/{n}"} for n, s in ((name, len(data)), ("SHA256SUMS", 10))]}]))
         return name
+
+    def wait(self, true, words, secs=20):
+        end = time.time() + secs
+        while not true():
+            check(time.time() < end, words)
+            time.sleep(.05)
+
+    def second(self, *args):
+        """Another start on this data folder, to its end: what it ended with."""
+        with open(self.at / "second.txt", "wb") as out:
+            return subprocess.run([str(self.launcher), "--write-dir", str(self.at / "wd"), "--nosound", "--hidden", *args], env=self.env, stdin=subprocess.DEVNULL, stdout=out, stderr=out, timeout=40).returncode
+
+    @contextlib.contextmanager
+    def held_window(self, state):
+        """Another launcher's window lock, as core/locks.cpp takes it, with nobody behind it."""
+        locks = self.at / "wd/locks"
+        locks.mkdir()
+        (locks / "window.txt").write_text(state)
+        with open(locks / "window.lock", "a+b") as f:
+            if os.name == "nt":
+                import ctypes, msvcrt
+                at = (ctypes.c_uint32 * 8)(*([0] * 8))
+                at[5 if ctypes.sizeof(ctypes.c_void_p) == 8 else 3] = 0x40000000
+                check(ctypes.windll.kernel32.LockFileEx(ctypes.c_void_p(msvcrt.get_osfhandle(f.fileno())), 3, 0, 1, 0, at), "not locked")
+            else:
+                import fcntl
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            yield
 
     def version(self):
         """What is on the disk: the installed game's own word for its version, None when it isn't there."""
@@ -267,10 +304,131 @@ def test_loaded_again(p, start):
     l.until("launcher.state.settings.some(s => !s.value)")
     before = l.eval("launcher.state")
     l.eval("setTimeout(() => location.reload(), 50), window.old = 1")
-    l.until("!window.old && launcher.state && document.querySelector('#banner')")
+    l.until("!window.old && window.launcher?.state && document.querySelector('#banner')")
     after = l.eval("launcher.state")
     check(before == after, "not the same: " + str([k for k in before if before[k] != after.get(k)]))
     l.quit()
+
+
+def ready_game(p, **more):
+    """The installed game, which serves what `more` answers."""
+    (p.game / "status").write_text(json.dumps({**READY, "version": "0.1.0", **{k: 1 for k in more}}))
+    for name, answer in more.items():
+        (p.game / name).write_text(json.dumps(answer) + "\n")
+
+
+def test_play_and_back(p: "0.1.0", start):
+    """PLAY starts the game and the page rests; a second start brings it back; the game's end does too."""
+    ready_game(p)
+    l = start()
+    l.pick(), l.press("first")
+    p.wait(lambda: (p.game / "asked").exists() and "PLAY" in (p.game / "asked").read_text(), "the game wasn't started")
+    p.wait(lambda: l.said("the page rests: a game runs"), "the page doesn't rest")
+    check(p.second() == 0, "the second start")
+    check(l.said("started again: this one comes to the front"), "the first wasn't asked")
+    l.test("ready")
+    l.until(f"{GAME}.running")
+    (p.game / "stop").write_text("x")
+    l.until(f"!{GAME}.running && {GAME}.next.action === 'play'")
+    l.quit()
+
+
+def test_keys(p: "0.1.0", start):
+    """The keyboard set up for a game: its keys go to the launcher and into the game's file."""
+    file = p.game / "controls.toml"
+    ready_game(p, controls={"kit": 1, "controls": {"file": file.as_posix(), "entries": [{"id": "fire", "label": "Fire", "kind": "button"}, {"id": "jump", "label": "Jump", "kind": "button"}]}})
+    l = start()
+    l.eval("launcher.ask('controls_open', {game: 'btx'}).then(a => a.ok)")
+    l.press("d0", "#controls")
+    for key in ("A", "Left"):
+        l.until("launcher.state.controls.setting_up?.words")
+        l.test("key", key + " down"), l.test("key", key + " up")
+        time.sleep(.4)
+    p.wait(file.exists, "nothing written")
+    text = file.read_text()
+    check('"A"' in text and "Left" in text, text)
+    l.press("back", "#controls")
+    l.quit()
+
+
+def test_controller(p, start):
+    """A controller's button moves on the page, and the page says so with the controller's own words."""
+    l = start()
+    l.until("document.querySelector('#banner').innerText.length > 0")
+    l._plain("front true"), l._plain("pad on")
+    time.sleep(.5)
+    was = l.eval("document.activeElement?.dataset?.key || ''")
+    for b in (12, 14, 12):   # down, right, down
+        l._plain(f"pad {b} down"), time.sleep(.1), l._plain(f"pad {b} up"), time.sleep(.15)
+    l.until("launcher.state.input.using === 'pad'")
+    now = l.eval("document.activeElement?.dataset?.key || ''")
+    check(now and now != was, f"it didn't move: {was!r} {now!r}")
+    l.quit()
+
+
+def test_file_picked(p, start):
+    """A game's own download picked in the file window: put in place."""
+    name = p.release("0.3.0")
+    l = start(MW3_LAUNCHER_PICKER=f"path:{p.at / 'rel' / name}")
+    l.until(f"{GAME}?.status === 'available'")
+    l.eval("void launcher.ask('install_file', {game: 'btx'}) || 1")
+    l.answer("yes", "is this the one")
+    l.until(f"{GAME}.status === 'ready'")
+    check(p.version() == "0.3.0", f"on the disk: {p.version()}")
+    l.quit()
+
+
+def test_dropped(p: "0.1.0", start):
+    """A file let go of over the window goes to the game's files screen; elsewhere the page says where it belongs."""
+    ready_game(p, setup=1, describe={"done": True, "ok": True, "title": "Game X", "find_words": "Show us.", "pick_words": "a file"}, look={"done": True, "ok": False, "summary": "Not here."})
+    disc = p.at / "a disc"
+    disc.mkdir()
+    l = start()
+    l.pick()
+    l.drop(disc)
+    l.until("launcher.state.messages.some(m => m.words.includes('GAME FILES'))")
+    l.eval("void launcher.ask('files_open', {game: 'btx'}) || 1")
+    l.until("launcher.state.finder")
+    l.drop(disc)
+    p.wait(lambda: sum("dropped: " in x and "nothing asked" not in x for x in l.log.read_text("utf-8").splitlines()) == 1, "it wasn't taken")
+    l.press("back", "#find")
+    l.quit()
+
+
+def test_second_start(p, start):
+    """What a second start was asked to play is handed over, and it ends."""
+    l = start()
+    since = time.time()
+    check(p.second("--launcher-play") == 0, "the second start")
+    check(time.time() - since < 5, "it took long")
+    p.wait(lambda: l.said('mw3 asked for on the command line: {"ok":false'), "the game wasn't handed over")
+    l.until("launcher.state.messages.length")
+    l.quit()
+
+
+def test_first_killed(p, start):
+    """The first one gone without a word: the next one opens at once."""
+    l = start()
+    l.kill()
+    start().quit()
+
+
+def test_waits_for_the_old_one(p, start):
+    """One that still ends (after an update) is waited for, longer than one that is only silent."""
+    with p.held_window("ending"):
+        l = start(ready=False)
+        time.sleep(11)
+        check(l.program.poll() is None, "it gave up")
+    l.test("ready")
+    l.quit()
+
+
+def test_first_is_silent(p, start):
+    """The first one hangs: the second says so and never ends unsaid."""
+    with p.held_window("open"):
+        check(p.second() == 3, "how it ended")
+    check("is open already, but it doesn't answer" in (p.at / "second.txt").read_text("utf-8", "replace"), "it said nothing")
+    check(not list((p.at / "wd/locks").glob("come-*")), "its wish is still there")
 
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
@@ -283,9 +441,12 @@ def run(name, a):
         needs = TESTS[name].__annotations__
         p = Place(at, a.stand, installed=needs.get("p"))
 
-        def start(*args, **env):
+        p.launcher = a.launcher
+
+        def start(*args, ready=True, **env):
             all_.append(Launcher(at, a.launcher, {**p.env, **env}, args))
-            all_[-1].test("ready")
+            if ready:
+                all_[-1].test("ready")
             return all_[-1]
         TESTS[name](p, start)
         why = ""

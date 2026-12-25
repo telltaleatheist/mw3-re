@@ -214,6 +214,7 @@ def no_connection(p, start, site, dead):
         l.pick("mcg"), l.press("first")
         wait(lambda: (p.game / "asked").exists() and "PLAY" in (p.game / "asked").read_text(), "the game wasn't started")
         (p.game / "stop").write_text("x")
+        l.test("ready")   # the page rests while a game runs
         l.until("!launcher.state.games.find(g => g.key === 'mcg').running")
         (p.game / "stop").unlink(), (p.game / "asked").unlink()
         if dead == REFUSED:
