@@ -2585,6 +2585,11 @@ A `pages` beside them (BT-258, the kit's `docs/plan-launcher-pages.md`) lists th
 `tools/pages/pages.py` writes it; `catalog_latest.py` keeps it as it is. The built-in catalog never has it: a launcher takes
 `launcher` from a fetched catalog only, and has pages of its own.
 
+**What a game's pages are given** (BT-277): `system` (`{"key": "3ds", "name": "Nintendo 3DS"}`), `year` (2013) and `look` (an
+object, at most 4 KB, that only the family's own pages understand) are optional in a game's entry, and go to the pages by the
+same names. A wrong one is left out alone. BattleTech's list gives none, as its pages show none. Tests:
+`catalog_reads_what_a_games_pages_are_given`, `catalog_leaves_out_a_wrong_one_of_them_alone`, `app_gives_pages_what_the_list_says`.
+
 **The banner's items** (BT-247): a `banner` beside them, news or another launcher, shown without a launcher release:
 
     "banner": [{"key": "kites", "title": "The kite launcher", "words": "One line.", "link": "https://...",

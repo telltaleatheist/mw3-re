@@ -7372,10 +7372,12 @@ TEST(launcher_job_one_bar_for_a_press) {
     std::printf("  %s | %s (%.3f)\n", w.line.c_str(), w.part.c_str(), w.fraction);
     EXPECT(w.line == "MechWarrior 3: 287 of 668 MB" + dot + "4.1 MB/s" + dot + "about 2 min left");
     EXPECT(w.part == "the original game files from the Internet Archive (625 MB)");
+    EXPECT(w.bytes_done == 287000000 && w.bytes_all == 668000000 && std::fabs(w.rate - 4100000) < 1 && std::fabs(w.seconds_left - 381.0 / 4.1) < 0.01);
     EXPECT(std::fabs(w.fraction - 0.85 * 287.0 / 668.0) < 0.002);
     // Its check, then the setup's share by its own fractions.
     k.stage("original:mw3", "Checking the original game files", 0, 8);
     EXPECT(k.view(8).line == "MechWarrior 3: Checking the original game files" && std::fabs(k.view(8).fraction - 0.85) < 1e-9);
+    EXPECT(k.view(8).bytes_done == 668000000 && k.view(8).bytes_all == 668000000 && k.view(8).rate == 0);
     k.stage("setup:mw3", "Copying the game files", 0.5, 9);
     std::printf("  %s | %s (%.3f)\n", k.view(9).line.c_str(), k.view(9).part.c_str(), k.view(9).fraction);
     EXPECT(k.view(9).line == "MechWarrior 3: Copying the game files" && k.view(9).part == "setting up" && std::fabs(k.view(9).fraction - 0.925) < 1e-9);
@@ -7390,7 +7392,7 @@ TEST(launcher_job_one_bar_for_a_press) {
     j.drop("setup:mw3", "MechWarrior 3 has its game files already: nothing more to download");
     const sdlfe::job::View v = j.view(2);
     std::printf("  dropped: %s | %s (%.3f)\n", v.line.c_str(), v.part.c_str(), v.fraction);
-    EXPECT(j.total() == 43000000 && !j.has("original:mw3") && v.fraction == 1.0 && v.part == "MechWarrior 3 has its game files already: nothing more to download");
+    EXPECT(j.total() == 43000000 && !j.has("original:mw3") && v.fraction == 1.0 && v.bytes_all == 43000000 && v.part == "MechWarrior 3 has its game files already: nothing more to download");
   }
   {  // a stall: waiting for the server before curl's minute ends it
     Job j("PM", {{"game:pm", "the game", 10000000}});
@@ -7401,7 +7403,7 @@ TEST(launcher_job_one_bar_for_a_press) {
     EXPECT(j.view(12).line.find("waiting") == std::string::npos);
     j.bytes("game:pm", 2000000, 13.5);
     std::printf("  stalled: %s\n", j.view(13.5).line.c_str());
-    EXPECT(j.view(13.5).line == "PM: 2.0 of 10 MB" + dot + "waiting for the server...");
+    EXPECT(j.view(13.5).line == "PM: 2.0 of 10 MB" + dot + "waiting for the server..." && j.view(13.5).rate == 0 && j.view(13.5).bytes_done == 2000000);
     j.bytes("game:pm", 2100000, 14);
     EXPECT(j.view(14).line.find("waiting") == std::string::npos);
   }
@@ -7409,7 +7411,7 @@ TEST(launcher_job_one_bar_for_a_press) {
     Job j("Revenge", {{"game:rev", "the game", 0}});
     j.bytes("game:rev", 0, 0);
     j.bytes("game:rev", 1500000, 3);
-    EXPECT(j.view(3).line == "Revenge: 1.5 MB" && j.view(3).part == "the game");
+    EXPECT(j.view(3).line == "Revenge: 1.5 MB" && j.view(3).part == "the game" && j.view(3).bytes_all == 0 && j.view(3).bytes_done == 0);
   }
   EXPECT(sdlfe::job::left_words(30) == "less than a minute left" && sdlfe::job::left_words(4800) == "about 1 h 20 min left" &&
          sdlfe::job::speed_words(850000) == "850 KB/s" && sdlfe::job::mb(624970304) == "625 MB");

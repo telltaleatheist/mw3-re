@@ -3,7 +3,6 @@
  "game": {
   "system": null,
   "year": null,
-  "tags": [],
   "listed": true,
   "featured": null,
   "look": {},
@@ -17,15 +16,12 @@
   "last_played": null,
   "files": [],
   "problem": null,
-  "settings": [],
-  "links": [],
   "unseen_notes": false
  },
  "file": {
   "own": true,
   "folder": null,
   "from": null,
-  "in_place": false,
   "version": null,
   "lacks": [],
   "download": null
@@ -43,7 +39,6 @@
   "configure": false,
   "controls_open": false,
   "open_folder": false,
-  "repair": false,
   "notes_get": false
  },
  "kinds": {
@@ -188,7 +183,7 @@
    "name": "BattleTech launcher",
    "title": "BATTLETECH",
    "version": "3.0.0",
-   "system": "linux",
+   "platform": "linux",
    "online": true,
    "checking": false,
    "update": null,
@@ -594,8 +589,7 @@
     "brief": "Installs new versions the next time you open it.",
     "kind": "switch",
     "value": true,
-    "default": true,
-    "choices": []
+    "default": true
    },
    {
     "key": "update_games_automatically",
@@ -604,8 +598,7 @@
     "brief": "Installs game updates when the game isn't running.",
     "kind": "switch",
     "value": true,
-    "default": true,
-    "choices": []
+    "default": true
    },
    {
     "key": "send_update_counts",
@@ -614,8 +607,7 @@
     "brief": "Versions and how many played. Nothing about you.",
     "kind": "switch",
     "value": true,
-    "default": true,
-    "choices": []
+    "default": true
    }
   ],
   "banner": {

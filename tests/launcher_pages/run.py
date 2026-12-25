@@ -462,6 +462,12 @@ def test_quit_during_install(p, start):
     l = start()
     l.pick(), l.press("first"), l.answer("yes", "where")
     l.until("launcher.state.jobs.some(j => j.status === 'working' && j.fraction > 0.2)")
+    # What is in, of how much, how fast and how long still; then nothing comes, so the last two aren't known.
+    group = "launcher.state.groups[0]"
+    l.until(f"{group}.bytes_a_second > 0 && {group}.seconds_left > 0")
+    done, whole = l.eval(f"[{group}.bytes_done, {group}.bytes_all]")
+    check(0 < done < whole and whole == (p.at / "rel" / held).stat().st_size, f"{done} of {whole} bytes")
+    l.until(f"{group}.bytes_a_second === null && {group}.seconds_left === null && {group}.bytes_done === {done}")
     quit = "void launcher.ask('quit') || 1"   # as the window's own X: the screen of the work has no QUIT
     l.eval(quit)
     words = l.answer("no", "quit")
