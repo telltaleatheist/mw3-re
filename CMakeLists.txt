@@ -152,3 +152,6 @@ add_executable(launcher_version_stub tests/launcher/version_stub.c)
 add_dependencies(launchertests launcher_version_stub)
 target_compile_definitions(launchertests PRIVATE MW3_VERSION_STUB="$<TARGET_FILE:launcher_version_stub>")
 add_test(NAME launchertests COMMAND launchertests)
+if(REKIT_WINDOW)  # the stand-in game of tests/launcher_pages/run.py
+  add_executable(launcher_stand ${REKIT_LAUNCHER_DIR}/tests/app/stand.cpp)
+endif()
