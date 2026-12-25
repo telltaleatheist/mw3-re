@@ -10962,7 +10962,7 @@ class HeldServer {
 struct GameX {
   std::string dir, log;
   std::vector<std::pair<std::string, std::string>> env;
-  GameX(const std::string& d, const std::string& web, bool installed, bool launcher = false, bool good_sum = true, size_t pad = 0) : dir(d), log(d + "/launcher.log") {
+  GameX(const std::string& d, const std::string& web, bool installed, bool launcher = false, bool good_sum = true, size_t pad = 0, bool stamp = false) : dir(d), log(d + "/launcher.log") {
     namespace fs = std::filesystem;
     std::error_code ec;
     for (const char* s : {"/api", "/games", "/wd/music", "/tmp", "/rel"}) fs::create_directories(dir + s, ec);
@@ -10973,7 +10973,7 @@ struct GameX {
     const auto program = [&](const std::string& v) {
       return "#!/bin/sh\nif [ \"$1\" = --status ]; then echo '{\"kit\": 1, \"game\": \"btx\", \"version\": \"" + v + "\", \"files\": "
              "{\"state\": \"ready\", \"where\": \"" + dir + "\"}, \"first_run\": {\"pending\": []}, \"needs\": []}'; exit 0; fi\n"
-             ": > '" + dir + "/btx-started'\nwhile [ ! -f '" + dir + "/stop' ]; do sleep 0.1; done\nexit 0\n";
+             ": > '" + dir + "/btx-started'\nwhile [ ! -f '" + dir + "/stop' ]; do sleep 0.1; done\nexit 0\n" + (stamp ? "# MW3-PROGRAM-VERSION:btx-v" + v + std::string(1, '\0') : std::string());
     };
     if (installed) {
       const std::string L = dir + "/games/Game X";
@@ -12578,6 +12578,45 @@ std::string all_ended(const std::string& log) {  // UPDATE ALL's last line: how 
   return at == std::string::npos ? std::string() : log.substr(at + 19, log.find('\n', at) - at - 19);
 }
 }  // namespace
+
+// An older version put in from a file is left there by the updates in the background, over a restart too, until UPDATE ALL
+// (BT-261). "back": the newest one was there before. "first": no copy was, and the file's program holds no version.
+TEST(launcher_leaves_a_version_put_back_from_a_file) {
+  namespace fs = std::filesystem;
+  const char* const kStays = "It stays at this version until you press UPDATE or a version after 0.3.0 comes out.";
+  for (const char* name : {"back", "first"}) {
+    const std::string n = name, dir = std::string(MW3_TEST_TMP) + "/launcher_put_back_" + n, L = dir + "/games/Game X";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    GameX x(dir, "file://" + dir, n == "back", false, true, 0, n == "back");
+    const std::string is = n == "back" ? "btx-v0.2.0" : "unknown", held = n == "back" ? "0.2.0" : "unknown";
+    std::string api = text_of(dir + "/api/btx-re.json"), sums = text_of(dir + "/rel/SHA256SUMS"), all = sums;  // 0.3.0 is out
+    for (std::string* s : {&api, &sums})
+      for (size_t at = 0; (at = s->find("btx-v0.2.0", at)) != std::string::npos;) s->replace(at, 10, "btx-v0.3.0");
+    fs::copy_file(dir + "/rel/btx-v0.2.0-test.zip", dir + "/rel/btx-v0.3.0-test.zip");
+    std::ofstream(dir + "/api/btx-re.json") << api, std::ofstream(dir + "/rel/SHA256SUMS") << all + sums;
+    if (n == "back") std::ofstream(L + "/rebuild-game.txt") << "game=btx\ntag=btx-v0.3.0\nfrom=github\n";
+    x.env.push_back({"MW3_GAMES_AUTO_UPDATE", "1"});
+    GameX again = x, all_of_them = x;
+    x.env.push_back({"MW3_LAUNCHER_STATE", dir + "/said.txt"}), again.env.push_back({"MW3_LAUNCHER_STATE", dir + "/later.txt"});
+    x.env.push_back({"MW3_LAUNCHER_PICKER", "path:" + dir + "/rel/btx-v0.2.0-test.zip"}), x.env.push_back({"MW3_LAUNCHER_INSTALL_TO", L});
+    x.env.push_back({"MW3_LAUNCHER_PRESS", "GAME X SETTINGS"}), x.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "LOCATE THE REBUILD"});
+    std::string log = x.end(x.start());
+    std::printf("  %s:\n", name), lines_with(log, {"is installed from", "background"});
+    EXPECT(has(text_of(dir + "/said.txt"), (std::string("is installed from btx-v0.2.0-test.zip. ") + kStays).c_str()) && !has(log, "downloads in the background") && tag_in(dir, "Game X") == is);
+    EXPECT(cfg_line(dir, "kept_btx") == held + " 0.3.0");
+    log = again.end(again.start());
+    lines_with(log, {"background"});
+    EXPECT(has(log, ("btx: not updated in the background: the player installed this version (" + held + ") from a file").c_str()) && !has(log, "downloads in the background"));
+    const std::string later = text_of(dir + "/later.txt");  // over a restart, for the pages
+    EXPECT(has(later, "\"kept_version\"") && has(later, kStays) && tag_in(dir, "Game X") == is);
+    all_of_them.env.push_back({"MW3_LAUNCHER_PRESS", "UPDATE ALL (1)"}), all_of_them.env.push_back({"MW3_LAUNCHER_PRESS_THEN", "UPDATE ALL"});
+    log = all_of_them.end(all_of_them.start());
+    lines_with(log, {"pressed ", "update all: ended"});
+    EXPECT(tag_in(dir, "Game X") == "btx-v0.3.0" && (cfg_line(dir, "kept_btx") == "-" || cfg_line(dir, "kept_btx").empty()));
+    if (!check::failures) fs::remove_all(dir, ec);
+  }
+}
 
 // UPDATE ALL over three games, the middle one going wrong. "fails": the ones after it still go in, the launcher's own
 // waits. "cancel": what is done stays, the one at work is undone, the rest never begins. "quit": the same, and the next

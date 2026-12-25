@@ -2525,6 +2525,10 @@ game to be closed is skipped (once it has closed, waited for again), and one tha
 kit's second update contract gets `--to <version>` after it closes, as its UPDATE does; `--from <file>` (the
 launcher's checked download handed over) is for the per-game pass.
 
+**An older version put in from a file stays** (BT-261) until the player presses UPDATE or UPDATE ALL, or a version after the
+newest one known then comes out; the install's line says so. Kept in `mw3.cfg` as `kept_<key>=<its version> <the newest>`
+(re-kit's `docs/plan-launcher-pages.md`; `launcher_leaves_a_version_put_back_from_a_file`).
+
 **Off:** `update_launcher_automatically` and `update_games_automatically` in `launcher-settings.json`
 (docs/launcher-config.md).
 
