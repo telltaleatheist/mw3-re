@@ -716,7 +716,35 @@ def test_box_quit(p, start):
     check("The protection its pages run in" in said and "Couldn't check the launcher. Check your connection and try again. (quit)" in said, "not said")
 
 
-TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_") and (k != "test_shown" or SCREEN)}
+def test_window_by_hand(p, start):
+    """Windows: the window's program started by hand, or by a pin to it, starts the launcher in the folder above; with none there it says what it is."""
+    window = next(p.launcher.parent.rglob("chromium-*/launcher-window.exe"))
+    pack = p.at / "pack"
+    there = pack / window.parent.name
+    there.mkdir(parents=True)
+    for f in ("launcher-window.exe", "launcher-window.dll", "libcef.dll", "chrome_elf.dll"):
+        shutil.copy(window.parent / f, there)
+
+    def by_hand(*args):
+        with open(p.at / "by-hand.txt", "wb") as f:   # a file: a pipe would stay open as long as what it starts runs
+            r = subprocess.run([str(there / window.name), *args], env=p.env, stdin=subprocess.DEVNULL, stdout=f, stderr=f, timeout=30)
+        return r.returncode, (p.at / "by-hand.txt").read_text("utf-8", "replace")
+    code, said = by_hand()
+    check(code == 2 and "not a program of its own" in said, f"with no launcher there: {code} {said}")
+    shutil.copy(p.stand, pack / p.launcher.name)
+    code, said = by_hand("--url=x")
+    check(code == 2 and not (pack / "asked").exists(), f"with words it doesn't know: {code} {said}")
+    code, said = by_hand()
+    end = time.time() + 10
+    while not (pack / "asked").exists() and time.time() < end:
+        time.sleep(.05)
+    asked = (pack / "asked").read_text() if (pack / "asked").exists() else "nothing"
+    (pack / "stop").write_text("")
+    check(code == 0 and asked == "PLAY\n", f"the launcher wasn't started, alone: {code} {said} {asked}")   # the stand-in's word for no arguments
+
+
+ONLY = {"test_shown": bool(SCREEN), "test_window_by_hand": os.name == "nt"}
+TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_") and ONLY.get(k, True)}
 
 
 def run(name, a):
@@ -738,7 +766,7 @@ def run(name, a):
     except Exception as e:
         why = f"{e}" + ("" if isinstance(e, RuntimeError) else "\n" + traceback.format_exc())
         log = at / "wd/mw3launcher.log"
-        lines = (log if log.exists() else at / "out.txt").read_text("utf-8", "replace").splitlines()
+        lines = next((f for f in (log, at / "out.txt") if f.exists()), pathlib.Path(os.devnull)).read_text("utf-8", "replace").splitlines()
         why += "\n    " + "\n    ".join([x for x in lines if "dbus" not in x and "api/" not in x and "No release" not in x and "not sent" not in x][-45:])
     for l in all_:
         l.kill()
