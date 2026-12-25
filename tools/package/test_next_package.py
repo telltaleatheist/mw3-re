@@ -44,6 +44,21 @@ class NextPackage(unittest.TestCase):
         run('next_offer.py', 'offer', to, *parts)
         self.assertEqual((json.loads(to.read_text())['offer'], json.loads(to.read_text())['tag']), (True, 'v3.0.0'))
 
+    def test_windows(self):
+        """What the games list says Windows needs is what the Setup refuses by."""
+        (self.d / 'x').write_bytes(b'x')
+        self.assertEqual(run('next_offer.py', 'measured', 'windows', self.d, self.d / 'to').returncode, 0)
+        needs = json.loads((self.d / 'to').read_text())['needs']['windows']
+        setup = (HERE.parent / 'windows/installer.iss').read_text(encoding='utf-8')
+        self.assertEqual(setup.count(f'#define MinWindows "{needs}"'), 1)
+        self.assertEqual(setup.count('\nMinVersion={#MinWindows}\n'), 1)
+        sys.path.insert(0, str(HERE))
+        self.addCleanup(sys.path.remove, str(HERE))
+        import next_offer
+        (self.d / 'x').write_text(setup.replace('#define MinWindows ', '#define Other '))
+        with self.assertRaises(SystemExit):
+            next_offer.windows(self.d / 'x')
+
     def test_small(self):
         """The small packages' sums, of one release and for every file or none."""
         out, one = self.d / 'out', {'keeps': 'a' * 64}

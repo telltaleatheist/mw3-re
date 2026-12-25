@@ -11,13 +11,20 @@ import re
 import subprocess
 import sys
 
-# Chromium's own: Windows 10 1809. Its programs don't say so themselves (their headers say 10.0).
-WINDOWS = '10.0.17763'
+# Chromium's own, from the Setup, which refuses an older one. Its programs don't say so themselves (their headers say 10.0).
+SETUP = pathlib.Path(__file__).resolve().parents[1] / 'windows/installer.iss'
 FILES = {'windows': ('windows-setup.exe', 'windows.zip'), 'linux': ('linux.AppImage',), 'mac-arm64': ('mac-arm64.dmg',), 'mac-intel': ('mac-intel.dmg',)}
 
 
 def newest(versions):
     return max(versions, key=lambda v: [int(p) for p in v.split('.')], default=None)
+
+
+def windows(setup=SETUP):
+    said = re.findall(r'^ *#define MinWindows "(\d+\.\d+\.\d+)"\r?$', pathlib.Path(setup).read_text(encoding='utf-8'), re.M)
+    if len(said) != 1:
+        sys.exit(f'next_offer.py: {setup}: {len(said)} MinWindows')
+    return said[0]
 
 
 def glibc(folder):
@@ -80,7 +87,7 @@ def small_of(system, said, finished):
 def measured(system, folder, to, small=None, finished=None):
     at = folder
     if system == 'windows':
-        needs = {'windows': WINDOWS}
+        needs = {'windows': windows()}
     elif system == 'linux':
         needs = {'linux': glibc(folder)}
     else:

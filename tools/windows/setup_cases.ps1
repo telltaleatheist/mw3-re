@@ -22,6 +22,8 @@
 # -New, both real packages of different versions; it builds the last Setup before BT-207 from its commit (0708526db).
 # Case 26 (BT-206) is a package with Chromium: another version's folder goes once the new launcher is in, and the
 # uninstaller takes Chromium's cache; nothing else goes, and nothing behind a link. Its Chromium folders are made up.
+# Case 27 (BT-282): a package with Chromium refuses a Windows older than it needs and changes nothing. Its stand-in is a
+# Setup that needs a later Windows than there is (/DMinWindows).
 # No launcher here sees the games installed on this computer (BT-207: a twin found the player's own MechCommander Gold
 # and asked it for its state): each runs with --hidden, the one a Setup opens too, which reads no registry and no family
 # folder, and every launcher's log is looked through at the end. Cases 18 to 20 need their window: refused where a game
@@ -362,6 +364,28 @@ if ($Cases -contains 26) {
     $Setup26[$b] = Build "26-$b.iss" "$S\26-$b" (@('/DAppVersion=v2.0.0', "/DDist=$d") + $d26)
   }
   Log "built: $($Setup26.Values -join ', ') (case 26)"
+}
+if ($Cases -contains 27) {
+  $d27 = @("/DLauncherAppId=$TL", "/DSharedAppId=$TS", "/DTwin=$Twin", "/DFamilyRootStandIn=$FamilyRoot")
+  $Setup27 = @{}
+  foreach ($v in '1.0.0', '2.0.0', '3.0.0') {  # 3.0.0: a small one's, with 2.0.0's Chromium
+    $d = Dist "27-$v" @()
+    Get-ChildItem -LiteralPath $d -Directory -Filter 'chromium-*' | Remove-Item -Recurse -Force
+    $c = Join-Path $d "chromium-$(if ($v -eq '3.0.0') { '2.0.0' } else { $v })"
+    New-Item -ItemType Directory -Force $c | Out-Null
+    [IO.File]::WriteAllText((Join-Path $c 'launcher-window.exe'), (Split-Path -Leaf $c)); [IO.File]::WriteAllText((Join-Path $d 'README.txt'), $v)
+    [IO.File]::WriteAllText((Join-Path $c 'chromium-files.txt'), "$((Get-FileHash -LiteralPath (Join-Path $c 'launcher-window.exe')).Hash.ToLower())  $(Split-Path -Leaf $c)/launcher-window.exe`n")
+    if ($v -eq '3.0.0') { Remove-Item -LiteralPath (Join-Path $c 'launcher-window.exe') }
+    $a = @("/DAppVersion=v$v", "/DDist=$d") + $(if ($v -eq '3.0.0') { @('/DSmall') } else { @() }) + $d27
+    $Setup27[$v] = Build 'new.iss' "$S\27-$v" $a
+    if ($v -ne '1.0.0') { $Setup27["old $v"] = Build 'new.iss' "$S\27-old-$v" (@('/DMinWindows=10.0.65000') + $a) }
+  }
+  # The break: the same without its MinVersion.
+  $t27 = [IO.File]::ReadAllText((Join-Path $Iss 'new.iss'))
+  if (-not $t27.Contains('MinVersion={#MinWindows}')) { throw 'new.iss has no MinVersion' }
+  [IO.File]::WriteAllText((Join-Path $Iss '27-break.iss'), $t27.Replace('MinVersion={#MinWindows}', ''))
+  $Setup27['break'] = Build '27-break.iss' "$S\27-break" (@('/DAppVersion=v2.0.0', "/DDist=$(Join-Path $Work 'dist-27-2.0.0')", '/DMinWindows=10.0.65000') + $d27)
+  Log "built: $($Setup27.Values -join ', ') (case 27)"
 }
 
 # --- Running and cleaning ----------------------------------------------------------------------------------
@@ -1270,6 +1294,44 @@ try {
           Start-Process -FilePath (Get-ChildItem -LiteralPath $dir -Filter 'unins*.exe')[0].FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
           $null = Wait-For { -not (There26 $dir) } 60
           Expect-All '26 uninstalled, nothing else there' ([ordered]@{ 'the cache folder gone' = -not (There26 $cache); "the install's folder gone" = -not (There26 $dir) }) ''
+        }
+      27 { Log 'case 27: a Windows older than Chromium needs: refused, the launcher there as it was'
+          function Files27([string]$at) { $t = @{}; foreach ($f in Get-ChildItem -LiteralPath $at -Recurse -Force -File -ErrorAction SilentlyContinue) { $t[$f.FullName] = "$((Get-FileHash -LiteralPath $f.FullName).Hash) $($f.LastWriteTimeUtc.Ticks)" }; return $t }
+          function State27([string]$dir) {  # the install, the shortcuts, the family record, the registration
+            $k = "HKCU:\$Uninstall\{$TL}_is1"
+            return @{ Files = (Files27 $dir); Twin = (Files27 $TwinDir); Key = $(if (Test-Path $k) { ((Get-ItemProperty $k).PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' } | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join '|' } else { '' }) }
+          }
+          function Same27($a, $b) { return $a.Key -eq $b.Key -and @('Files', 'Twin' | Where-Object { $a[$_].Count -ne $b[$_].Count -or (Tree-Diff $a[$_] $b[$_]).Count }).Count -eq 0 }
+          $words = 'This launcher needs Windows 10 version 1809 or later. Nothing was changed.'; $keep = 'If you have launcher 2.7.0, keep it: it goes on working on this Windows.'
+          foreach ($v in '2.0.0', '3.0.0', 'break') {
+            Uninstall-All
+            $dir = Join-Path $PF "l27-$v"
+            $r = Run-Setup $Setup27[$(if ($v -eq 'break') { $v } else { "old $v" })] 'CURRENTUSER' $dir
+            $fresh = -not (Test-Path -LiteralPath $dir) -and -not (Test-Path "HKCU:\$Uninstall\{$TL}_is1")
+            Run-Setup $Setup27[$(if ($v -eq '3.0.0') { '2.0.0' } else { '1.0.0' })] 'CURRENTUSER' $dir | Out-Null
+            $was = State27 $dir
+            if ($v -eq 'break') {
+              $r = Run-Setup $Setup27[$v] 'CURRENTUSER' $dir
+              Expect-All '27 break: without MinVersion it goes in' ([ordered]@{ 'where nothing was' = -not $fresh; 'and over the launcher there' = $r.Code -eq 0 -and -not (Same27 $was (State27 $dir)) }) ''
+              continue
+            }
+            foreach ($more in '', ' /RELAUNCH', ' /AFTEREXIT') {  # by hand, by a launcher's UPDATE, at a launcher's end
+              $r = Run-Setup $Setup27["old $v"] "CURRENTUSER$more" $dir
+              $said = if (Test-Path -LiteralPath $r.Log) { [IO.File]::ReadAllText($r.Log) } else { '' }
+              Expect-All "27 refused ($v$more)" ([ordered]@{
+                'exit code 1' = $r.Code -eq 1
+                'the words' = $said.Contains($words) -and $said.Contains($keep)
+                'nothing made where there was no launcher' = $fresh
+                'the launcher there, its shortcuts and its registration as they were' = $was.Files.Count -gt 5 -and $was.Key -and (Same27 $was (State27 $dir)) }) ''
+            }
+            # And the same Setup as it is shipped goes in.
+            $r = Run-Setup $Setup27[$v] 'CURRENTUSER' $dir
+            Expect-All "27 an ordinary update ($v)" ([ordered]@{
+              'exit code 0' = $r.Code -eq 0
+              'the new one in' = [IO.File]::ReadAllText((Join-Path $dir 'README.txt')) -eq $v
+              'its Chromium there' = Test-Path -LiteralPath (Join-Path $dir 'chromium-2.0.0\launcher-window.exe')
+              'registered' = (Get-ItemProperty "HKCU:\$Uninstall\{$TL}_is1").DisplayVersion -eq "v$v" }) ''
+          }
         }
       # A number with no case (2026-11-28: "-File ... -Cases 18,19,20" reaches PowerShell 5.1 as one number, 181920,
       # and the run said "0 cases, 0 failed"): a failure, never a silent skip.

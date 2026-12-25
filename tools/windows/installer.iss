@@ -62,6 +62,14 @@
   ; Its window is another program's: the same id as the window's (page_launcher.cpp, app_id), or a pinned launcher and
   ; its open window are two taskbar buttons.
   #define TaskbarId '; AppUserModelID: "mw3launcher"'
+  ; Chromium's oldest Windows: also the games list's `needs` (tools/package/next_offer.py reads it here). A twin may take
+  ; another, to be refused.
+  #ifndef MinWindows
+    #define MinWindows "10.0.17763"
+  #elif !Defined(Twin)
+    #error /DMinWindows is for a twin.
+  #endif
+  #define MinWindowsName "Windows 10 version 1809"
 #else
   #define TaskbarId ""
 #endif
@@ -111,6 +119,10 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+#ifdef Chromium
+; An older Windows is refused before anything else (exit code 1), in the words of WindowsVersionNotSupported below.
+MinVersion={#MinWindows}
+#endif
 SetupIconFile=mw3.ico
 UninstallDisplayIcon={app}\mw3launcher.exe
 UninstallDisplayName=BattleTech launcher
@@ -165,6 +177,10 @@ Filename: "{app}\mw3launcher.exe"; Parameters: "--after-update {#ReopenHidden}";
 Type: dirifempty; Name: "{app}"
 
 [Messages]
+#ifdef Chromium
+; 2.7.0 stays the newest launcher for these (docs/launcher.md, The next launcher).
+WindowsVersionNotSupported=This launcher needs {#MinWindowsName} or later. Nothing was changed.%n%nIf you have launcher 2.7.0, keep it: it goes on working on this Windows.
+#endif
 UninstalledAll=%1 was removed from your computer.%n%nYour settings, pilots and saved games are kept in %APPDATA%\BattleTech, and the games the launcher downloaded in %LOCALAPPDATA%\BattleTech\games. Delete those folders to remove them too.
 
 [Code]

@@ -2620,6 +2620,10 @@ same names. A wrong one is left out alone. BattleTech's list gives none, as its 
 - **Offered** (`judge_launcher_next`, asked before `latest`) when it is newer than both `latest` and this launcher,
   has this computer's file, a home has a `"downloads"` address, and this system meets its need. Else `latest`, as
   before; the log says why.
+- **The Windows Setup** refuses such a Windows itself, whole or small, before anything is changed: somebody may start it by
+  hand over a launcher that works. The number is `MinWindows` in `installer.iss`, and `needs` is taken from there
+  (`next_offer.py`). It ends with code 1. A launcher never meets it: 2.7.0 asks `needs` first, and earlier ones are only
+  ever given `latest`. Checked: `setup_cases.ps1` case 27 and `test_next_package.py`.
 - **A system too old for it** is told once a release, on the line beside CHECK FOR UPDATES (`launcher-too-old.txt` in
   the data folder), and again whenever CHECK FOR UPDATES is pressed. The launcher goes on as it is.
 - **The download** must have the catalog's size and sum. One that doesn't is tried again after 1, 2, 4, then every 7
