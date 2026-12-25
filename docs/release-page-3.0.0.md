@@ -13,9 +13,9 @@ keeps them up to date.
 ## Before you install
 
 - **Upgrading:** launcher 2.7.0 updates itself as you close it or at its next start, unless you turned that off. Launchers
-  2.5.4 to 2.6.2 do the same, but go to 2.7.0 first and then to this one. From an older one, or a Windows install for all
-  users, press the update button in your launcher, or install this one over it. Your pilots, saves, settings, mods and
-  games are kept.
+  2.5.4 to 2.6.2 do the same, but go to 2.7.0 first and then to this one. From an older one, a portable copy older than
+  2.6.1, or a Windows install for all users, press the update button in your launcher, or install this one over it. Your
+  pilots, saves, settings, mods and games are kept.
 - **Windows:** you need 64-bit Windows 10, version 1809 or later, or Windows 11. The Setup installs just for you by
   default, in a BattleTech folder.
 - **Mac:** you need macOS 13 or later. Not sure which one to get? Choose About This Mac in the Apple menu: if it names an
