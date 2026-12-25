@@ -960,7 +960,7 @@ where to look, each trusted for what it holds:
   as plain files (DEPLOY.md).
 - **The newest release in the catalog** (BT-97). A fetched catalog may carry
   each game's newest release, `"latest": {"tag", "notes", "files": [{"name",
-  "size", "sha256"}]}` (every file of the release but `SHA256SUMS` and its
+  "size", "sha256", "unpacked"}]}` (every file of the release but `SHA256SUMS` and its
   `.sig`), and the launcher's own as a top line, `"launcher": {"latest": ...}`.
   Each home may name `"downloads"`, a release file's address with `{repo}`,
   `{tag}` and `{name}` once each
@@ -2546,6 +2546,11 @@ else three times the package (an AppImage: its own size). Folders on one disk co
 log; it isn't an update that failed, so the next start looks again. `MW3_FREE_SPACE` stands in for the free bytes.
 A game's download is looked at in the same way (BT-260), with what every other download has yet to write (`sdlfe::Room`).
 Without the catalog's `unpacked` a game counts its file's own size once more, not three times: nothing is kept out by a guess.
+`catalog_latest.py` writes it for every game's files that a launcher takes (BT-269), taken from the packages by
+`tools/package/unpacked.py`: a zip's files, what the launcher copies off a `.dmg`, and an AppImage's files, as a game's
+AppImage is unpacked. What the list says of a file already stays. Launchers before this one pass over the field
+(`check_old_launchers_take.py --field unpacked`: 2.3.0, 2.5.3 and 2.7.0). Checked in the whole launcher by
+`tests/launcher_pages/new_pages.py`'s `room_by_the_list`.
 
 **A stopped download goes on (BT-206).** The launcher's own update keeps its part in `launcher-download/` in the data
 folder: `<file>.part`, and `<file>.part.txt` with the whole file's sum and size. A quit, a crash or a lost connection

@@ -203,6 +203,9 @@ are live, so the catalog names it):
    missing from `catalog/art` refused), writes `catalog/games.json.sig`
    beside it, and stages `catalog.json`, `catalog.json.sig` and `art/` in
    `<folder>`. A badge's file changed means a new sum, so run it again.
+   A release the list doesn't have yet is also looked into for how big each game is unpacked (BT-269; needs `7zz`):
+   `MW3_RELEASE_FILES=<folder of the release's files>` on the same command reads them from there by their sums; without it
+   they are downloaded from the release.
 2. Commit `catalog/games.json` (with its sums) and `catalog/games.json.sig` together on the
    hub's main (GitHub's raw copy and the mirror's then carry both).
 3. Copy `<folder>` to the site's `/launcher/` path, served as plain files by

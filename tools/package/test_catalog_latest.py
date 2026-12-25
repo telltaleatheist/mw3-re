@@ -108,6 +108,53 @@ class Latest(unittest.TestCase):
         self.assertEqual((again, said2), (text, []))  # nothing new: the same text, nothing said
         self.assertIn('"revision": 8', catalog_latest.raise_revision(text))
 
+    def test_unpacked_sizes(self):
+        """BT-269: each file a launcher takes says its unpacked size, its twin by sum too; known once, not looked into again."""
+        import io
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+            z.writestr('R/', b'')
+            z.writestr('R/game.bin', b'0' * 50000)
+            z.writestr('R/read me.txt', b'hello')
+        data = buf.getvalue()
+        names = ('X-chr-v1.0.0.zip', 'Twin.zip', 'Portable.zip')
+        self.release('revenge-re', 'chr-v1.0.0', {names[0]: data, names[1]: data, names[2]: b'not a zip', 'S-Setup.exe': b's'})
+        text, said = self.apply()
+        sizes = {f['name']: f.get('unpacked') for f in json.loads(text)['games'][0]['latest']['files']}
+        self.assertEqual(sizes, {names[0]: 50005, names[1]: 50005, names[2]: None, 'S-Setup.exe': None})
+        self.assertEqual(said, ['chr: latest chr-v1.0.0'])
+        self.assertEqual(catalog_latest.lags(json.loads(text), [public(self.key)]), ([], []))
+        (self.dir / 'revenge-re' / 'chr-v1.0.0' / names[0]).unlink()  # the list knows it: not fetched again
+        self.assertEqual(self.apply(text), (text, []))
+        with self.assertRaisesRegex(catalog_latest.Refused, 'chr chr-v1.0.0: '):  # a list without it: it is asked for
+            self.apply()
+        hand = self.dir / 'at hand' / 'below'
+        hand.mkdir(parents=True)
+        (hand / 'another name').write_bytes(data)
+        (hand / 'same size').write_bytes(b'x' * len(data))
+        os.environ['MW3_RELEASE_FILES'] = str(self.dir / 'at hand')
+        self.addCleanup(os.environ.pop, 'MW3_RELEASE_FILES', None)
+        self.assertEqual(self.apply()[0], text)
+        old = text.replace(', "unpacked": 50005', '')
+        self.assertNotEqual(old, text)
+        self.assertEqual(catalog_latest.lags(json.loads(old), [public(self.key)]), ([], [f'chr: no unpacked size for {names[0]}']))
+        self.assertEqual(self.apply(old), (text, ['chr: latest chr-v1.0.0']))
+        self.release('revenge-re', 'chr-v1.0.1', {'X-chr-v1.0.1.zip': b'no zip'})  # one that can't be read: nothing written
+        with self.assertRaisesRegex(catalog_latest.Refused, 'X-chr-v1.0.1.zip'):
+            self.apply(text)
+
+    def test_unpacked_from_a_mac_image(self):
+        """What the launcher copies off a .dmg: the app, or the one folder with it; never what lies beside."""
+        import unpacked
+        app = [('B.app/Contents/MacOS/b', 5), ('B.app/Contents/Info.plist', 2)]
+        self.assertEqual(sum(s for _, s in unpacked.off_the_image(app + [('Read me.txt', 90), ('Applications', 13)])), 7)
+        folder = [(f'Game/{n}', s) for n, s in app + [('Read me.txt', 90)]]
+        self.assertEqual(sum(s for _, s in unpacked.off_the_image(folder + [('Read me.txt', 400)])), 97)
+        for bad in ([('Read me.txt', 1)], folder + [('Other/C.app/c', 1)]):
+            with self.assertRaises(unpacked.Unreadable):
+                unpacked.off_the_image(bad)
+
     def test_the_pages_are_kept(self):
         """launcher.pages (the kit's tools/pages/pages.py writes them) stay, whatever is written beside them."""
         pages = [{'number': 14, 'launcher': '3.0.0', 'file': 'a-pages-14.zip', 'urls': ['https://example.invalid/a, b.zip']}]

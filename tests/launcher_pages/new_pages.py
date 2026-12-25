@@ -1,6 +1,6 @@
 """The launcher's pages updated on their own (docs/plan-launcher-pages.md of the kit, 3), in the whole launcher, hidden: the
 list offers a package, it is fetched, the next start shows it; a bad one is passed over and taken back; and no address
-answers. On run.py's launcher, server and folders; the packages are the launcher's own pages with a number in them.
+answers. And what else the list alone says: how big a game is unpacked. On run.py's launcher, server and folders; the packages are the launcher's own pages with a number in them.
   new_pages.py <mw3launcher> <launcher_stand> [--only TEST[,TEST]] [--keep]
 Needs Python's `cryptography`, for the kit's test key alone."""
 import hashlib, importlib.util, json, pathlib, re, socket, subprocess, sys, time
@@ -50,9 +50,9 @@ class Site:
                                 "urls": ["http://127.0.0.1:9/" + file, f"{self.p.web.url}/pages/{file}"]})
         self.write()
 
-    def write(self):
+    def write(self, doc=None):
         self.revision += 1
-        text = json.dumps({**json.loads((HERE / "run/catalog.json").read_text()), "revision": self.revision, "launcher": {"pages": self.entries}})
+        text = json.dumps({**(doc or json.loads((HERE / "run/catalog.json").read_text())), "revision": self.revision, "launcher": {"pages": self.entries}})
         (self.p.at / "catalog.json").write_text(text, newline="\n")
         (self.p.at / "catalog.json.sig").write_text(KEY.sign(text.encode()).hex() + "\n", newline="\n")
 
@@ -113,6 +113,32 @@ def test_new_pages(p, start):
     check(number(l) == 16 and l.eval(f"{PAGES}.passed") == [], "taken back")
     check(site.kept() == [14, 16], f"kept: {site.kept()}")
     l.quit()
+
+
+def test_room_by_the_list(p, start):
+    """The list says how big a game is unpacked (BT-269): the room asked for is that and the download, and the kit's spare."""
+    name, unpacked, spare = p.release("0.2.0"), 300 << 20, 64 << 20
+    data = (p.at / "rel" / name).read_bytes()
+    there = p.at / "rel/btx-re/btx-v0.2.0"
+    there.mkdir(parents=True), (there / name).write_bytes(data)
+    site = Site(p)
+    doc = json.loads((HERE / "run/catalog.json").read_text())
+    doc["homes"] = [{"key": "gh", "releases": (p.at / "api").as_uri() + "/{repo}.json", "downloads": (p.at / "rel").as_uri() + "/{repo}/{tag}/{name}", "order": 1}]
+    doc["games"][0]["latest"] = {"tag": "btx-v0.2.0", "notes": "x", "files": [{"name": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "unpacked": unpacked}]}
+    site.write(doc)
+    del p.env["MW3_CATALOG_START"]   # the list is there before the game is looked at
+    needs = len(data) + unpacked + spare
+    for free, fits in ((needs - 1, False), (needs, True)):
+        l = start(MW3_FREE_SPACE=str(free))
+        l.pick(), l.press("first"), l.answer("yes", "where")
+        if fits:
+            l.until(f"{run.GAME}.status === 'ready'")
+        else:
+            wait(lambda: l.said(f"{needs} bytes wanted, {free} free"), "the room it needs isn't the list's")
+            shown = f"It needs {(needs + (1 << 19)) >> 20} MB"
+            l.until(f"JSON.stringify(launcher.state).includes({json.dumps(shown)})")
+        check((p.version() == "0.2.0") == fits, f"on the disk with {free} bytes free: {p.version()}")
+        l.quit()
 
 
 def test_pages_with_the_switch_off(p, start):

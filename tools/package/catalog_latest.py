@@ -6,8 +6,12 @@ For each released game (and the launcher: repo mw3-re, tags vX.Y.Z) the newest r
 dotted version, no draft or prerelease, is read from its releases list; its SHA256SUMS must check against its
 SHA256SUMS.sig with a key the launcher knows (assets/launcher/family.json's "sources"), and every other file of the release
 must have a line in it, or nothing is written (a file's own <name>.sha256 beside it is passed over). Each game's entry gets one line, "latest": {"tag", "notes", "files":
-[{"name", "size", "sha256"}]}, after its last field; the launcher's is a top line, "launcher": {"latest": ...}. The
+[{"name", "size", "sha256", "unpacked"}]}, after its last field; the launcher's is a top line, "launcher": {"latest": ...}. The
 rest of the text is kept as it is. A game with no release yet has none.
+
+"unpacked" (BT-269) is what a file takes once a launcher has put it in place: written for each file a launcher takes, and
+its twins of the same sum. What the list says of a sum already is kept; a new file is looked into (unpacked.py, which
+says where it finds one).
 
 The launcher's latest is the newest release with the file names every released launcher looks for; one that has only the
 new names (BT-206, docs/launcher.md, The next launcher) is passed over, for good. Such a release goes under "next",
@@ -40,6 +44,7 @@ import urllib.request
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import sign  # noqa: E402
+import unpacked  # noqa: E402
 
 OWNER = 'telltaleatheist'
 LAUNCHER_REPO, LAUNCHER_PREFIX = 'mw3-re', 'v'
@@ -107,8 +112,9 @@ def released_names(r):
                for a in r.get('assets', []))
 
 
-def newest(repo, prefix, publics, usable=lambda r: True):
-    """The newest usable release's latest entry, or None when the repo has no release with the prefix yet."""
+def newest(repo, prefix, publics, usable=lambda r: True, where=None):
+    """The newest usable release's latest entry, or None when the repo has no release with the prefix yet. `where`, a dict,
+    gets each file's address."""
     best = None
     for r in releases(repo):
         v = version_of(str(r.get('tag_name', '')), prefix)
@@ -144,6 +150,8 @@ def newest(repo, prefix, publics, usable=lambda r: True):
         files.append({'name': name, 'size': size, 'sha256': sums[name]})
     if not files or len(files) > MAX_FILES:
         raise Refused(f'{repo} {tag}: {len(files)} files (1 to {MAX_FILES} are listed)')
+    if where is not None:
+        where.update({n: a['browser_download_url'] for n, a in assets.items()})
     notes = str(r.get('body') or '')
     if len(notes) > MAX_NOTES:
         raise Refused(f'{repo} {tag}: its notes are longer than {MAX_NOTES} characters')
@@ -213,6 +221,28 @@ def game_block(text, key):
     return m.start() + 1, end
 
 
+def taken(game, tag):
+    """The names of the files a launcher takes of a release ("files" and "assets", {tag} and {version} filled in)."""
+    version = tag[len(game['tag_prefix']):]
+    return {p.replace('{tag}', tag).replace('{version}', version)
+            for k in ('files', 'assets') for p in (game.get(k) or {}).values() if isinstance(p, str)}
+
+
+def with_sizes(game, entry, urls):
+    """The entry with "unpacked" for each file a launcher takes. `urls(name)`: where the release has it."""
+    said = {f['sha256']: f['unpacked'] for f in (game.get('latest') or {}).get('files', []) if f.get('unpacked')}
+    for f in entry['files']:
+        if f['name'] in taken(game, entry['tag']) and f['sha256'] not in said:
+            try:
+                size = unpacked.measure(f, lambda: fetch(urls(f['name'])))
+            except (unpacked.Unreadable, OSError) as e:
+                raise Refused(f'{game["key"]} {entry["tag"]}: {e}')
+            if size:
+                said[f['sha256']] = size
+                print(f'catalog_latest: {f["name"]}: {size} bytes unpacked')
+    return {**entry, 'files': [{**f, 'unpacked': said[f['sha256']]} if f['sha256'] in said else f for f in entry['files']]}
+
+
 def set_game(text, key, entry):
     start, end = game_block(text, key)
     block = text[start:end]
@@ -247,7 +277,10 @@ def apply(text, publics, offer=None):
     for g in doc.get('games', []):
         if g.get('state') != 'released' or not g.get('repo') or not g.get('tag_prefix'):
             continue
-        entry = newest(g['repo'].split('/')[-1], g['tag_prefix'], publics)
+        where = {}
+        entry = newest(g['repo'].split('/')[-1], g['tag_prefix'], publics, where=where)
+        if entry is not None:
+            entry = with_sizes(g, entry, where.__getitem__)
         if entry != g.get('latest'):
             said.append(f'{g["key"]}: latest ' + (entry['tag'] if entry else 'none'))
         text = set_game(text, g['key'], entry)
@@ -315,10 +348,14 @@ def lags(doc, publics, known=None, offer=None):
             fails.append(f'{key}: no latest entry; the newest release is {w["tag"]}')
         elif have.get('tag') != w['tag']:
             fails.append(f'{key}: lists {have.get("tag")}; the newest release is {w["tag"]}')
-        elif have.get('files') != w['files']:
+        elif [{k: v for k, v in f.items() if k != 'unpacked'} for f in have.get('files') or []] != w['files']:
             fails.append(f'{key}: {w["tag"]} listed with other files, sizes or sums than the release has')
         elif have.get('notes') != w['notes']:
             remarks.append(f'{key}: {w["tag"]}: its notes differ from the release page (edited since)')
+    for g in doc.get('games', []):
+        lack = [f['name'] for f in (g.get('latest') or {}).get('files', []) if not f.get('unpacked') and f['name'] in taken(g, g['latest']['tag'])]
+        if lack:
+            remarks.append(f'{g["key"]}: no unpacked size for {", ".join(lack)}')
     have = (doc.get('launcher') or {}).get('next')
     latest = known[(LAUNCHER_REPO, LAUNCHER_PREFIX)]
     try:
