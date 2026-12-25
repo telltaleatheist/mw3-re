@@ -2620,7 +2620,8 @@ A `pages` beside them (BT-258, the kit's `docs/plan-launcher-pages.md`) lists th
 - **The uninstaller** takes what Chromium kept for itself, `%LOCALAPPDATA%\mw3launcher\window-<8 letters and digits>`, and
   that folder when nothing else is in it. Only the account's that uninstalls: others keep theirs, of no use to
   anyone else. A portable copy has it in its own folder.
-- Checked: `setup_cases.ps1` case 26 (twins; its breaks: neither folder removed, links gone through),
+- **The shortcuts** have the window's own taskbar id (`mw3launcher`), as the window is another program's.
+- Checked: `setup_cases.ps1` case 26 (twins; its breaks: neither folder removed, links gone through, no id),
   `test_next_package.py`, the kit's `tools/window/test_chromium.py` and `window_libraries`.
 
 `catalog_latest.py` writes both: `latest` from the newest release with an old name, `next` only while

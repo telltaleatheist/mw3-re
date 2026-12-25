@@ -82,6 +82,7 @@ cp -R tools/linux/appimage-runtime "$APPDIR/usr/share/doc/mw3/licenses/appimage-
 mkdir -p build-linux-pkg/desktop
 DESKTOP=build-linux-pkg/desktop/mw3.desktop
 sed -e 's/^Name=.*/Name=BattleTech/' -e "s/^Comment=.*/Comment=MechWarrior 3, Pirate's Moon and MechWarrior 1 rebuilt, with your own game files/" tools/linux/mw3.desktop > "$DESKTOP"
+if [ -n "$CEF" ]; then echo "StartupWMClass=mw3launcher" >> "$DESKTOP"; fi  # its window's id (the kit's app_id)
 step "the libraries (linuxdeploy)"
 # The libraries they load (SDL's from PREFIX), the desktop entry and icon.
 LD_LIBRARY_PATH="$PREFIX/lib:$LD_LIBRARY_PATH" "$TOOLS/linuxdeploy-x86_64.AppImage" --appdir "$APPDIR" $EXES \

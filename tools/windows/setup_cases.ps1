@@ -354,6 +354,7 @@ if ($Cases -contains 26) {
   # The breaks: no old Chromium removed, no cache removed, and links gone through.
   $t26 = [IO.File]::ReadAllText((Join-Path $Iss 'new.iss'))
   $breaks26 = [ordered]@{ 'nochromium' = @("RemoveOurs(ExpandConstant('{app}'), False, '{#Chromium}');", ''); 'nocache' = @("`n  RemoveCaches();", '')
+                          'noid' = @('{#TaskbarId}', '')
                           'links' = @("FILE_ATTRIBUTE_REPARSE_POINT <> 0 then Kind := 'l'", "FILE_ATTRIBUTE_REPARSE_POINT < 0 then Kind := 'l'") }
   foreach ($b in $breaks26.Keys) {
     if (-not $t26.Contains($breaks26[$b][0])) { throw "new.iss has no line: $($breaks26[$b][0])" }
@@ -1219,7 +1220,7 @@ try {
           $outside = Join-Path $Work 'outside26'
           function Put26([string]$f) { New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, 'x') }
           function There26([string]$f) { return Test-Path -LiteralPath $f }
-          foreach ($which in '2.0.0', 'fail', 'nochromium', 'nocache', 'links') {
+          foreach ($which in '2.0.0', 'fail', 'nochromium', 'nocache', 'noid', 'links') {
             Uninstall-All
             foreach ($d in $cache, $outside) { if (Test-Path -LiteralPath $d) { cmd /c rd /s /q "$d" } }
             $dir = Join-Path $PF "l26-$which"
@@ -1237,7 +1238,9 @@ try {
               continue
             }
             $new = There26 (Join-Path $dir 'chromium-2.0.0\launcher-window.exe')
+            $id = (New-Object -ComObject Shell.Application).Namespace((Join-Path $TwinDir 'user\programs')).ParseName("BattleTech $Twin.lnk").ExtendedProperty('System.AppUserModel.ID')
             Expect-All "26 the other version's folder ($which)" ([ordered]@{
+              "the shortcut has the window's taskbar id (break noid: not)" = $(if ($which -eq 'noid') { -not $id } else { $id -eq 'mw3launcher' })
               'the new one is in' = $r.Code -eq 0 -and $new
               'the old one gone (break nochromium: not)' = $(if ($which -eq 'nochromium') { $old } else { -not (There26 (Join-Path $dir 'chromium-1.0.0')) })
               'nothing else' = $kept

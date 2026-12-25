@@ -59,6 +59,11 @@
 #define ChromiumFound FindFirst(AddBackslash(Dist) + "chromium-*", faDirectory)
 #if ChromiumFound
   #define Chromium FindGetFileName(ChromiumFound)
+  ; Its window is another program's: the same id as the window's (page_launcher.cpp, app_id), or a pinned launcher and
+  ; its open window are two taskbar buttons.
+  #define TaskbarId '; AppUserModelID: "mw3launcher"'
+#else
+  #define TaskbarId ""
 #endif
 
 ; The shortcut's name: BattleTech (2026-11-20), its comment naming the games for the Start menu's search.
@@ -136,9 +141,9 @@ Source: "{#Dist}\mw3launcher.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 ; The launcher is the shortcut (each game is its own download, docs/launcher.md, Games on demand).
-Name: "{autoprograms}\{#Shortcut}"; Filename: "{app}\mw3launcher.exe"; WorkingDir: "{app}"; Comment: "{#ShortcutComment}"
+Name: "{autoprograms}\{#Shortcut}"; Filename: "{app}\mw3launcher.exe"; WorkingDir: "{app}"; Comment: "{#ShortcutComment}"{#TaskbarId}
 Name: "{autoprograms}\{#ReadmeShortcut}"; Filename: "{app}\README.txt"
-Name: "{autodesktop}\{#Shortcut}"; Filename: "{app}\mw3launcher.exe"; WorkingDir: "{app}"; Comment: "{#ShortcutComment}"; Tasks: desktopicon
+Name: "{autodesktop}\{#Shortcut}"; Filename: "{app}\mw3launcher.exe"; WorkingDir: "{app}"; Comment: "{#ShortcutComment}"{#TaskbarId}; Tasks: desktopicon
 
 [Run]
 ; ReopenHidden: a twin's launcher is hidden, as one with its window looks for the games installed on this computer (BT-207).
