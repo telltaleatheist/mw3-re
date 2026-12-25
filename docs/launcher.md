@@ -2664,6 +2664,37 @@ same names. A wrong one is left out alone. BattleTech's list gives none, as its 
 on the Mac and Linux only (they don't build on Windows) `launcher_judged_from_the_catalogs_next`,
 `sdl_update_next_sums_and_taken_back` and `sdl_program_launcher_next_too_old_and_taken_back`.
 
+
+## The way to 3.0.0 rehearsed (BT-189)
+
+`tools/package/rehearse_the_way.py` (its head has the arguments; `rehearse_twins.ps1` makes the Windows Setups) goes every
+player's way in one player's folder, on one computer, hidden and silent: 2.3.0, 2.5.2 and 2.7.0 as released, each to
+2.7.0, then to the first web-page launcher whole, then to the one after it by its small package; and once more from 2.7.0
+with `update_launcher_automatically` off, by UPDATE alone. One line for each link; it ends with 1 when any fails.
+
+- **What is out:** the catalog and the lists of releases as they are live, byte for byte, plus what the new launcher adds:
+  its releases, `launcher-pages` first in the launcher's list, `next` and the homes' `"downloads"` as `catalog_latest.py`
+  writes them. All of it comes from a server on this computer by the real addresses (curl's own `.curlrc` in the player's
+  home). Anything else asked for fails the run.
+- **Signatures:** the launchers get the kit's test key beside the real one (`MW3_SOURCES_FILE`): the catalog with `next` is
+  signed by the test key, 2.7.0 by its real one (but for the Setups' twins). Releases before are never changed.
+- **After each link:** the version, the pages up, both installed games (stand-ins) listed and ready, the saves, the games'
+  files and `launcher-settings.json` the same byte for byte, the player's lines in `mw3.cfg` kept, nothing asked, the
+  program's folder the release's own file for file, and nothing left beside it, in the data folder or in the temp folder.
+  A download by UPDATE stays in the temp folder until a start an hour later: the rehearsal makes it that old.
+- **Windows' Setups** are twins: each release's own `installer.iss` and files with stand-in AppIds and folders
+  (`twin_safe.ps1`), run without a window. Real places are compared before and after.
+- **The Mac:** macOS lets nothing a terminal started change a notarized app, so the old one gets an ad hoc signature, and
+  each link says which signature is in place. `--not-started` stops when the new app is in place and compared.
+- **Not shown by it:** the real Setup with the real AppId, the start by itself after UPDATE (a check's launcher starts no
+  other one: it would have a window), a notarized Mac launcher that replaces itself, the real addresses.
+
+A Windows copy that came from 2.3.0 to 2.5.3 keeps the files newer releases dropped (a Setup's copy all but
+`sources.json`, which newer Setups delete), all in `assets/launcher`:
+`badge_*.png` (inception, mcg, mw1, mw1o, mw3, pm, revenge), `bg_metal.png`, `bg_stars.png`, `title.png`, `click.wav`,
+`hover.wav` and `sources.json`. The rehearsal names them. The web-page launcher opens none of them: its sources are built in
+(BT-94), and of the catalog's art it takes covers and banners alone. The small update goes in over them.
+
 ## The pages (BT-265, for 3.0.0)
 
 `assets/launcher/pages` is every screen as a web page: plain HTML, CSS and JavaScript, drawn from `launcher.state` alone

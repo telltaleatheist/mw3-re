@@ -262,6 +262,14 @@ framework. To see it with the last release's files, before publishing (else ever
 
     python3 -I extern/re-kit/tools/window/small_update.py check linux <new .update> <new .AppImage> <small-linux.json> <last .AppImage>
 
+**Every player's way to it, before publishing** (BT-189; docs/launcher.md, The way to 3.0.0 rehearsed): on each system, with
+its finished files in `<first>` and a next version's in `<next>` (without `--next` it ends at the first), and the released
+2.3.0, 2.5.2 and 2.7.0 in `<old>/<tag>` by `gh release download`:
+
+    python3 -I tools/package/rehearse_the_way.py --old <old> --first <first> --next <next> --stand <launcher_stand> --work <new folder>
+
+The Mac's takes `--not-started` with notarized files. The checkout needs the old releases' tags (Windows' twins).
+
 **The homes' "downloads" addresses** (BT-206) go in after the step to the next launcher (2.7.0) is live, as a catalog
 revision of their own. Launchers from 2.5.4 on then take their updates by the catalog alone. In `catalog/games.json`'s
 `"homes"`, each after its `"releases"`:
