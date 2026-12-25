@@ -20,9 +20,11 @@ export function launcherNeeds() {
   return launcherAlone() && update ? needed(job(""), () => games.ask("update_launcher")) : null;
 }
 const forPlayer = j => j.code === "needs_permission" || j.code === "needs_player";
+const kept = j => j?.status === "waiting" && j.code === "kept_version";  // an older one, put in by the player: it stays till UPDATE
 function needed(j, click) {
   if (j?.status === "failed") return {word: "TRY AGAIN", why: j.error?.words || j.words, click};
   if (j?.status === "waiting" && forPlayer(j)) return {word: "UPDATE", why: j.words, click};
+  if (kept(j)) return {word: "UPDATE", why: j.words, click, plain: true};
   return null;
 }
 
@@ -35,7 +37,7 @@ export function line() {
   const name = j => j.game ? games.of(j.game)?.name || j.title : `${about.name}`, to = j => `${name(j)}${j.to ? ` ${j.to}` : ""}`;
   const mine = jobs.filter(j => j.background && (j.kind === "launcher_update" || j.kind === "update") && j === job(j.game));
   const by = status => mine.filter(j => j.status === status);
-  const failed = by("failed"), work = by("working"), done = by("done"), waiting = by("waiting"), said = [];
+  const failed = by("failed"), work = by("working"), done = by("done"), waiting = by("waiting").filter(j => !kept(j)), said = [];
   if (failed.length) said.push(`Not updated: ${listing(failed.map(name))}${failed.length === 1 ? `. ${ended(failed[0].error?.words || failed[0].words)}` : ""}`);
   if (work.length) said.push(`Updating ${listing(work.map(to))}${work.length === 1 && work[0].fraction ? ` · ${games.percent(work[0].fraction)}` : ""}`);
   said.push(...waiting.map(j => j.code === "busy_elsewhere" ? `${name(j)}: another launcher is at work on it` : (forPlayer(j) ? `${name(j)}: ` : "") + ended(j.words)));
@@ -47,6 +49,7 @@ export function line() {
 // A game's own line for its page: how its update stands.
 export function stands(g) {
   const {version} = g.update, j = job(g.key), does = needs(g);
+  if (kept(j)) return `Version ${version} is out.`;
   if (does) return does.word === "UPDATE" ? `Version ${version} ${j.code === "needs_permission" ? "needs your permission" : "is ready"}.` : `Version ${version} couldn't be installed.`;
   if (j?.status === "working") return `Updating to ${version}${j.fraction ? `, ${games.percent(j.fraction)}` : ""}.`;
   if (j?.code === "busy_elsewhere") return `Version ${version} comes once the other launcher is done with the game.`;

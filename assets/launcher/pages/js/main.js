@@ -27,7 +27,7 @@ function first(g) {
   const {action, input, can} = g.next, on = can === true;
   const other = input.game && input.game !== g.key;
   const button = (label, click, lit = on) => amber("first", label, click, {on: lit});
-  if (action === "cancel") return button("CANCEL", () => games.ask("cancel", input));
+  if (action === "cancel") return button("CANCEL", () => games.ask("cancel", input), on && launcher.state.jobs.find(j => j.id === input.job)?.can_cancel !== false);
   if (g.running) return button("RUNNING", null, false);
   if (starting === g.key) return button("CHECKING...", null, false);
   if (action === "play") return button("PLAY", () => play(g));
@@ -46,7 +46,7 @@ function bannerButtons(g, off) {
   const all = [first(g)], coming = games.soon(g);
   const does = quietly.needs(g);
   if (does && g.next.action !== "cancel")
-    all.push(flat("update", does.word, does.click, {kind: "flat want", on: g.can.update === true, "aria-label": `${does.word}: ${g.name} ${g.update.version}`}));
+    all.push(flat("update", does.word, does.click, {kind: does.plain ? "flat want plain" : "flat want", on: g.can.update === true, "aria-label": `${does.word}: ${g.name} ${g.update.version}`}));
   if (g.update && !quietly.gamesAlone() && g.next.action !== "cancel") {
     all[0].kind += " split";
     all.push({key: "update", kind: "seg", "aria-label": `UPDATE TO ${g.update.version}`, on: g.can.update === true,
@@ -68,8 +68,8 @@ function banner(g, off) {
   const job = g.next.action === "cancel" && launcher.state.jobs.find(j => j.id === g.next.input.job), desc = $(".desc", box);
   const does = !job && quietly.needs(g);
   text($(".version", box), g.installed?.version || "");
-  desc.classList.toggle("work", !!job || does?.word === "UPDATE"), desc.classList.toggle("failed", does?.word === "TRY AGAIN");
-  text(desc, does ? `${quietly.stands(g)} ${does.why}` : job ? (job.words || "Getting its game files") + (job.fraction ? ` · ${games.percent(job.fraction)}` : "") : g.description);
+  desc.classList.toggle("work", !!job || (does?.word === "UPDATE" && !does.plain)), desc.classList.toggle("failed", does?.word === "TRY AGAIN");
+  text(desc, does && !does.plain ? `${quietly.stands(g)} ${does.why}` : job ? (job.words || "Getting its game files") + (job.fraction ? ` · ${games.percent(job.fraction)}` : "") : g.description);
   buttons($(".buttons", box), bannerButtons(g, off));
 }
 
@@ -87,7 +87,7 @@ function covers(all, now, off) {
       const foot = part(b, "span", "foot"), series = part(foot, "span", "series fit");
       series.dataset.least = 7, fitted(series, g.series || "");
       const version = part(foot, "span", "version");
-      text(version, g.installed?.version || ""), version.classList.toggle("needs", !!quietly.needs(g));
+      text(version, g.installed?.version || ""), version.classList.toggle("needs", !!quietly.needs(g) && !quietly.needs(g).plain);
     },
     // The mouse stays on the cover; keys and a controller go on to the banner's button.
     click: () => {

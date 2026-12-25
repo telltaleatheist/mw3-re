@@ -84,7 +84,7 @@ function going(rows) {
   });
   const group = launcher.state.groups.find(g => g.id === rows[0].group);
   grow($("#updates .bar i"), group?.fraction);
-  buttons($("#updates .buttons"), !over ? [flat("cancel", "CANCEL", back)]
+  buttons($("#updates .buttons"), !over ? [flat("cancel", "CANCEL", back, {on: group?.can_cancel !== false})]
     : waits ? [amber("launcher", "UPDATE LAUNCHER", () => games.ask("update_launcher")), flat("close", "CLOSE", closeEnded)]
     : [amber("close", "CLOSE", closeEnded)]);
   return over;

@@ -19,7 +19,7 @@ button .label { word-spacing: var(--airy); }
 .plate .sub { font-size: 1.2rem; line-height: 1.5rem; color: #b4bac4; }
 .plate.two .label { line-height: 1; }
 .flat .label { font-size: 1.5rem; }
-.flat.want { --ink: var(--amber-lit); }
+.flat.want:not(.plain) { --ink: var(--amber-lit); }
 
 .amber, .seg { --back: var(--amber); --line: var(--amber); --ink: var(--on-amber); --lit-back: var(--amber-lit); --lit-line: var(--amber-lit); --down: var(--amber-down); padding: 0 .7rem; text-shadow: none; }
 .amber .label { font-size: 1.8rem; }

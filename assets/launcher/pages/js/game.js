@@ -37,10 +37,10 @@ function rebuild(g) {
   const cover = $(".cover", box);
   show(cover, !!g.art.cover), picture(cover, g.art.cover);
   fitted($(".name", box), g.title), text($(".text", box), stands(g));
-  where.classList.toggle("first", lacks.length > 0 || !!does);
+  where.classList.toggle("first", lacks.length > 0 || (!!does && !does.plain));
   fitted(where, does ? does.why : lacks.length ? `Locate ${listing(lacks)} below first.` : g.installed ? (g.installed.from === "package" ? "" : "Linked: ") + g.installed.folder : "");
   const from = g.installed?.from, all = [];
-  if (does) all.push(flat("update", does.word, does.click, {kind: "flat want", on: g.can.update === true}));
+  if (does) all.push(flat("update", does.word, does.click, {kind: does.plain ? "flat want plain" : "flat want", on: g.can.update === true}));
   if (from !== "package") all.push(flat("locate", "LOCATE", () => games.ask("locate", {game: g.key}), {on: g.can.locate === true}));
   if (from === "launcher") all.push(flat("uninstall", "UNINSTALL", () => games.ask("uninstall", {game: g.key}), {on: g.can.uninstall === true}));
   else if (from === "linked") all.push(flat("unlink", "UNLINK", () => games.ask("unlink", {game: g.key}), {on: g.can.unlink === true}));

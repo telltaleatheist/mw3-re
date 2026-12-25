@@ -62,6 +62,58 @@ class Server:
         self.web.shutdown()
 
 
+class Other:
+    """A process that isn't a child of ours, as far as Launcher needs subprocess.Popen."""
+    def __init__(self, pid):
+        self.pid, self.returncode = pid, "it isn't ours to ask"
+
+    def poll(self):
+        if os.name == "nt":
+            import ctypes
+            k = ctypes.windll.kernel32
+            h = k.OpenProcess(0x100000, False, self.pid)   # SYNCHRONIZE
+            runs = bool(h) and k.WaitForSingleObject(h, 0) == 258
+            k.CloseHandle(h)
+            return None if runs else 0
+        try:
+            os.kill(self.pid, 0)
+        except OSError:
+            return 0
+
+    def wait(self, secs=20):
+        end = time.time() + secs
+        while self.poll() is None:
+            check(time.time() < end, "it doesn't end")
+            time.sleep(.05)
+        return 0
+
+    def kill(self):
+        os.kill(self.pid, 15)
+
+
+def signature(data):
+    """Ed25519 (RFC 8032) with the kit's test key 1, so that no openssl is needed."""
+    q, order = 2**255 - 19, 2**252 + 27742317777372353535851937790883648493
+    d = -121665 * pow(121666, -1, q) % q
+
+    def add(a, b):
+        t = d * a[0] * b[0] * a[1] * b[1]
+        return (a[0] * b[1] + b[0] * a[1]) * pow(1 + t, -1, q) % q, (a[1] * b[1] + a[0] * b[0]) * pow(1 - t, -1, q) % q
+
+    def times(n):
+        at, p = (0, 1), (15112221349535400772501151409588531511454012693041857206046113283949847762202, 46316835694926478169428394003475163141307993866256225615783033603165251855960)
+        while n:
+            if n & 1:
+                at = add(at, p)
+            p, n = add(p, p), n >> 1
+        return (at[1] | (at[0] & 1) << 255).to_bytes(32, "little")
+    key = hashlib.sha512(bytes([1] * 32)).digest()
+    a = int.from_bytes(key[:32], "little") & ((1 << 254) - 8) | 1 << 254
+    number = lambda *parts: int.from_bytes(hashlib.sha512(b"".join(parts)).digest(), "little")
+    r = number(key[32:], data)
+    return times(r) + ((r + number(times(r), times(a), data) * a) % order).to_bytes(32, "little")
+
+
 class Launcher:
     """One start of it, in the folder `at`."""
     def __init__(self, at, program, env, args=()):
@@ -75,6 +127,18 @@ class Launcher:
         self.started = time.time()
         self.program = subprocess.Popen([str(program), "--write-dir", str(at / "wd"), "--window", "1280x720", "--nosound", *([] if "DISPLAY" in env else ["--hidden"]), *args],
                                         env=env, stdin=subprocess.DEVNULL, stdout=self.out, stderr=self.out)
+
+    def next(self, talk="talk", secs=40):
+        """The one that this one started in its place, once this one has ended."""
+        self.ended(secs)
+        new = Launcher.__new__(Launcher)
+        new.at, new.n, new.talk, new.log, new.out = self.at, self.n, self.at / talk, self.log, open(self.at / "out.txt", "ab")
+        end = time.time() + secs
+        while not (said := (new.talk / "pid").read_text() if (new.talk / "pid").exists() else "").endswith("\n") or int(said) == self.program.pid:
+            check(time.time() < end, "no new one came")
+            time.sleep(.05)
+        new.program = Other(int(said))
+        return new
 
     def test(self, what, rest="", secs=30):
         self.n += 1
@@ -165,7 +229,7 @@ class Launcher:
         self.out.close()
 
     def said(self, words):
-        return words in self.log.read_text("utf-8", "replace")
+        return self.log.exists() and words in self.log.read_text("utf-8", "replace")
 
 
 class Place:
@@ -213,6 +277,39 @@ class Place:
         (self.at / "api/btx-re.json").write_text(json.dumps([{"tag_name": f"btx-v{version}", "draft": False, "prerelease": False, "body": "x", "assets": [
             {"name": n, "size": s, "browser_download_url": f"{self.web.url}/rel/{n}"} for n, s in ((name, len(data)), ("SHA256SUMS", 10))]}]))
         return name
+
+    def newer_launcher(self):
+        """Version 98 of the launcher: what comes in is this one again, as the system's package brings it."""
+        name = "BattleTech-Launcher-98.1.0" + {"nt": "", "posix": "-x86_64.AppImage"}[os.name]
+        env, talk = {}, self.at / "talk2"
+        talk.mkdir()
+        args = ["--write-dir", str(self.at / "wd"), "--window", "1280x720", "--nosound", "--hidden"]
+        run = f"#!/bin/sh\nunset MW3_LAUNCHER_BOX MW3_UPDATE_TARGET\nexport MW3_LAUNCHER_PAGE_TEST='{talk}'\nexec '{self.launcher}' " + " ".join(f"'{a}'" for a in args) + "\n"
+        if os.name == "nt":
+            name = "BattleTech-Launcher-98.1.0-win64.zip"   # a copy with no uninstaller beside it counts as portable
+            env["MW3_UPDATE_PORTABLE"] = str(self.at / "portable")
+            (self.at / "rel/BattleTech-Launcher-Setup-98.1.0.exe").write_text("never started")   # without one it is no release for Windows
+            (self.at / "portable").mkdir(), (self.at / "portable/mw3launcher.exe").write_text("old")
+            with zipfile.ZipFile(self.at / "rel" / name, "w") as z:
+                z.writestr("mw3launcher.exe", self.stand.read_bytes())
+                z.writestr("start", "\n".join(["MW3_LAUNCHER_BOX=", "MW3_UPDATE_PORTABLE=", f"MW3_LAUNCHER_PAGE_TEST={talk}", str(self.launcher), *args]))
+        elif sys.platform == "darwin":
+            name = "BattleTech-Launcher-98.1.0-mac.dmg"
+            env["MW3_UPDATE_TARGET"] = str(self.at / "Applications/MW3 Rebuild.app")
+            for app, words in ((pathlib.Path(env["MW3_UPDATE_TARGET"]), "#!/bin/sh\n"), (self.at / "dmg/MW3 Rebuild.app", run)):
+                (app / "Contents/MacOS").mkdir(parents=True)
+                (app / "Contents/Info.plist").write_text("<plist/>\n")
+                (app / "Contents/MacOS/mw3launcher").write_text(words), (app / "Contents/MacOS/mw3launcher").chmod(0o755)
+            subprocess.run(["/usr/bin/hdiutil", "create", "-quiet", "-fs", "HFS+", "-volname", "MW3 Rebuild", "-srcfolder", self.at / "dmg", "-format", "UDZO", self.at / "rel" / name], check=True)
+        else:
+            env["MW3_UPDATE_TARGET"] = str(self.at / "BattleTech.AppImage")
+            (self.at / "BattleTech.AppImage").write_text("#!/bin/sh\n"), (self.at / "rel" / name).write_text(run)
+        data = (self.at / "rel" / name).read_bytes()
+        sums = f"{hashlib.sha256(data).hexdigest()}  {name}\n".encode()
+        (self.at / "rel/SHA256SUMS").write_bytes(sums), (self.at / "rel/SHA256SUMS.sig").write_text(signature(sums).hex() + "\n")
+        (self.at / "api/launcher.json").write_text(json.dumps([{"tag_name": "v98.1.0", "draft": False, "prerelease": False, "body": "x", "assets": [
+            {"name": n, "size": (self.at / "rel" / n).stat().st_size, "browser_download_url": f"{self.web.url}/rel/{n}"} for n in sorted(os.listdir(self.at / "rel"))]}]))
+        return env
 
     def wait(self, true, words, secs=20):
         end = time.time() + secs
@@ -464,6 +561,59 @@ def test_first_is_silent(p, start):
         check(p.second() == 3, "how it ended")
     check("is open already, but it doesn't answer" in (p.at / "second.txt").read_text("utf-8", "replace"), "it said nothing")
     check(not list((p.at / "wd/locks").glob("come-*")), "its wish is still there")
+
+
+def test_new_version_opens(p, start):
+    """UPDATE LAUNCHER: the new one opens once the old one has ended."""
+    env = p.newer_launcher()
+    l = start(**env)
+    l.eval("launcher.ask('setting_set', {key: 'update_launcher_automatically', value: false}).then(a => a.ok)")
+    l.until("launcher.state.launcher.update?.version === '98.1.0'")
+    l.press("updates")
+    new = l.next("talk2")
+    try:
+        new.test("ready")
+        new.quit()
+    finally:
+        new.kill()
+
+
+def test_box_update(p, start):
+    """The window can't go on: UPDATE in the system's box puts the new launcher in with no window."""
+    env = p.newer_launcher()
+    l = start(MW3_LAUNCHER_BOX="update", **env)
+    l._plain("fail graphics")
+    new = l.next("talk2")
+    try:
+        new.test("ready")
+        new.quit()
+    finally:
+        new.kill()
+
+
+def test_box_again(p, start):
+    """The last start ended while the window was opening: the box says so, and TRY AGAIN opens it."""
+    (p.at / "wd/window").mkdir(), (p.at / "wd/window/window-opening").write_text("pages\n")
+    l = start(ready=False, MW3_LAUNCHER_BOX="again")
+    if sys.platform == "darwin":
+        l = l.next()   # Chromium starts once in a process there: the launcher starts anew
+    p.wait(lambda: l.said("(last_time): again") or l.said("have come up"), "no box")
+    try:
+        l.test("ready")
+        l.quit()
+    finally:
+        l.kill()
+    said = (p.at / "out.txt").read_text("utf-8", "replace") + l.log.read_text("utf-8", "replace")   # Windows: the log alone
+    check("ended while its window was opening" in said, "the box didn't say why")
+
+
+def test_box_quit(p, start):
+    """No update can be had: the box says so and comes again. QUIT ends the launcher."""
+    l = start(MW3_LAUNCHER_BOX="update,quit")
+    l._plain("fail sandbox")
+    l.ended()
+    said = l.log.read_text("utf-8")
+    check("The protection its pages run in" in said and "Couldn't check the launcher. Check your connection and try again. (quit)" in said, "not said")
 
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_") and (k != "test_shown" or SCREEN)}
