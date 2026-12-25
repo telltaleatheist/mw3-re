@@ -383,6 +383,106 @@ def test_install(p, start):
     l.quit()
 
 
+def test_update(p: "0.1.0", start):
+    """With automatic updates off UPDATE in its banner brings the new version, and the player's own files stay."""
+    l = start()
+    check(l.eval("launcher.ask('setting_set', {key: 'update_games_automatically', value: false}).then(a => a.ok)"), "the switch")
+    l.quit()
+    p.release("0.2.0")
+    (p.at / "wd/mine.txt").write_text("a pilot")
+    l = start(MW3_GAMES_AUTO_UPDATE="1")   # a check updates none by itself without it
+    l.pick()
+    l.until(f"{GAME}.update")
+    time.sleep(1)
+    check(p.version() == "0.1.0", "it was updated by itself")
+    l.press("update", "#banner")
+    l.until(f"{GAME}.installed.version === '0.2.0' && {GAME}.next.action === 'play'")
+    check(p.version() == "0.2.0" and "tag=btx-v0.2.0" in (p.game / "rebuild-game.txt").read_text(), f"on the disk: {p.version()}")
+    l.quit()
+    check((p.at / "wd/mine.txt").read_text() == "a pilot", "the player's file")
+
+
+def test_updates_by_itself(p: "0.1.0", start):
+    """With automatic updates on, as it comes, nobody presses anything."""
+    p.release("0.2.0")
+    l = start(MW3_GAMES_AUTO_UPDATE="1")
+    p.wait(lambda: p.version() == "0.2.0", "it wasn't updated")
+    l.until(f"{GAME}.installed.version === '0.2.0' && {GAME}.next.action === 'play'")
+    l.quit()
+
+
+def test_uninstall(p, start):
+    """UNINSTALL asks first: KEEP IT keeps the game, UNINSTALL takes what the launcher installed and nothing else."""
+    p.release("0.1.0")
+    other = p.at / "games/Another"
+    other.mkdir(), (other / "save.txt").write_text("mine")
+    l = start()
+    l.pick(), l.press("first"), l.answer("yes", "where")
+    l.until(f"{GAME}.next.action === 'play'")
+    (p.game / "mine.txt").write_text("mine")
+    l.press("gear", "#banner"), l.press("uninstall", "#game")
+    words = l.answer("no", "uninstall")
+    check("UNINSTALL GAME X?" in words, f"the question: {words}")
+    l.until("!launcher.state.asking")
+    check(p.version() == "0.1.0", "KEEP IT took it")
+    l.press("uninstall", "#game"), l.answer("yes", "uninstall")
+    l.until(f"!{GAME}.installed")
+    left = sorted(os.listdir(p.game))
+    check("mine.txt" in left and not {f"btx{EXE}", "status", "pad.bin", "rebuild-game.txt"} & set(left), f"left: {left}")
+    check((other / "save.txt").read_text() == "mine" and (p.at / "games/rebuild-games.txt").exists(), "something beside it went")
+    l.press("back", "#game")
+    l.quit()
+
+
+def test_files_found(p: "0.1.0", start):
+    """A game whose files are missing: FIND THE GAME finds a copy, USE sets it up, and the game can be played."""
+    ready_game(p, setup=1, describe={"done": True, "ok": True, "title": "Game X", "find_words": "Show us.", "pick_words": "a file"},
+               search={"done": True, "ok": True, "path": str(p.at / "copy")}, look={"done": True, "ok": True, "words": "A copy."}, install={"done": True, "ok": True, "where": str(p.at / "copy"), "summary": "Game X is set up."})
+    status = json.loads((p.game / "status").read_text())
+    (p.game / "status").write_text(json.dumps({**status, "files": {"state": "missing"}}))
+    l = start()
+    l.pick(), l.press("gear", "#banner"), l.press("locate", "#game .files")
+    l.until("launcher.state.finder?.words === 'Show us.'")
+    l.press("search", "#find")
+    l.until("launcher.state.asking")
+    (p.game / "status").write_text(json.dumps(status))
+    words = l.answer("yes", "use_files")
+    check("copy" in words, f"the question: {words}")
+    l.until(f"{GAME}.next.action === 'play'")
+    asked = (p.game / "asked").read_text()
+    check("--setup --search" in asked and "--setup --install" in asked, asked)
+    l.press("back", "#game")
+    l.quit()
+
+
+def test_quit_during_install(p, start):
+    """The window closed while a game comes: KEEP GOING goes on, QUIT AND STOP ends it with nothing half installed, and the next start can install."""
+    held = p.release("0.2.0", pad=2 << 20)
+    p.web.held.add(held)
+    l = start()
+    l.pick(), l.press("first"), l.answer("yes", "where")
+    l.until("launcher.state.jobs.some(j => j.status === 'working' && j.fraction > 0.2)")
+    quit = "void launcher.ask('quit') || 1"   # as the window's own X: the screen of the work has no QUIT
+    l.eval(quit)
+    words = l.answer("no", "quit")
+    check("QUIT NOW?" in words, f"the question: {words}")
+    l.until("!launcher.state.asking && launcher.state.jobs.some(j => j.status === 'working')")
+    l.eval(quit)
+    try:
+        l.answer("yes", "quit")
+    except RuntimeError:   # it ended before it could say that it was pressed
+        if l.program.poll() is None:
+            raise
+    l.ended()
+    check(p.version() is None and not (p.game / f"btx{EXE}").exists(), "a half installed game")
+    p.web.held.clear()
+    l = start()
+    l.pick(), l.press("first"), l.answer("yes", "where")
+    l.until(f"{GAME}.next.action === 'play'")
+    check(p.version() == "0.2.0", f"on the disk: {p.version()}")
+    l.quit()
+
+
 def test_press_to_action(p, start):
     """With nothing at work: a press reaches the launcher, and what it changed the page, at once."""
     p.release("0.2.0")
