@@ -16,6 +16,8 @@ new names (BT-206, docs/launcher.md, The next launcher) is passed over, for good
 launcher's own and "tag" to name one release instead of the newest. "offer" false, or no such file, and nothing is
 offered: publishing that takes a next one back.
 
+"pages" beside them are the packages of the launcher's pages, written by the kit's tools/pages/pages.py: kept as they are.
+
 The releases lists come from `gh api` (signed in: GitHub's hourly limit does not apply); MW3_RELEASES_STANDIN=<dir>
 (checks) reads <dir>/<repo>.json instead, and its assets' addresses may be file://.
 
@@ -221,10 +223,11 @@ def set_game(text, key, entry):
 
 
 def set_launcher(text, entry, following=None):
+    kept = (json.loads(text).get('launcher') or {}).get('pages')
     text = re.sub(r'\n  "launcher": [^\n]*,(?=\n)', '', text)
-    if entry is None:
+    entry = {**({'latest': entry} if entry else {}), **({'next': following} if entry and following else {}), **({'pages': kept} if kept else {})}
+    if not entry:
         return text
-    entry = {'latest': entry, **({'next': following} if following else {})}
     m = re.search(r'\n  "catalog_sources": ', text) or re.search(r'\n  "families": ', text)
     if not m:
         raise Refused('the catalog has no "catalog_sources" or "families" line to put "launcher" before')

@@ -2568,6 +2568,10 @@ takes:
 
     "launcher": {"latest": {...}, "next": {"tag", "notes", "repo", "needs", "files"}}
 
+A `pages` beside them (BT-258, the kit's `docs/plan-launcher-pages.md`) lists the packages of the launcher's pages. The kit's
+`tools/pages/pages.py` writes it; `catalog_latest.py` keeps it as it is. The built-in catalog never has it: a launcher takes
+`launcher` from a fetched catalog only, and has pages of its own.
+
 - **`latest` stays on the last release with the old names**, for good. Launchers before this one read nothing else
   there: from 2.3.0 on, each takes a catalog with `next` as it takes one without
   (`tools/package/check_old_launchers_take.py --field next`), and so does every game's own updater.

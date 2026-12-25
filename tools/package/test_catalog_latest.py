@@ -108,6 +108,19 @@ class Latest(unittest.TestCase):
         self.assertEqual((again, said2), (text, []))  # nothing new: the same text, nothing said
         self.assertIn('"revision": 8', catalog_latest.raise_revision(text))
 
+    def test_the_pages_are_kept(self):
+        """launcher.pages (the kit's tools/pages/pages.py writes them) stay, whatever is written beside them."""
+        pages = [{'number': 14, 'launcher': '3.0.0', 'file': 'a-pages-14.zip', 'urls': ['https://example.invalid/a, b.zip']}]
+        listed = CATALOG.replace('\n  "catalog_sources"', '\n  "launcher": ' + json.dumps({'pages': pages}) + ',\n  "catalog_sources"')
+        text, said = self.apply(listed)  # no launcher released: nothing but them
+        self.assertEqual((json.loads(text)['launcher'], said), ({'pages': pages}, []))
+        self.release('mw3-re', 'v2.6.0', {'L.zip': b'l'})
+        text, said = self.apply(text)
+        self.assertEqual(said, ['launcher: latest v2.6.0'])
+        self.assertEqual((json.loads(text)['launcher']['latest']['tag'], json.loads(text)['launcher']['pages']), ('v2.6.0', pages))
+        self.assertEqual(self.apply(text), (text, []))
+        self.assertEqual(catalog_latest.strip(text), CATALOG)  # never in the built-in copy
+
     def test_refusals(self):
         self.release('mw3-re', 'v2.6.0', {'L.zip': b'l'})
         self.release('revenge-re', 'chr-v1.0.0', {'R.zip': b'r'}, signer=self.other)
