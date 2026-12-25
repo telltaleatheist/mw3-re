@@ -1,0 +1,24 @@
+{
+  "pages": "battletech",
+  "repo": "telltaleatheist/mw3-re",
+  "tag": "launcher-pages",
+  "addresses": [
+    "https://reverse-engineered.com/launcher/pages/{file}",
+    "https://github.com/telltaleatheist/mw3-re/releases/download/launcher-pages/{file}",
+    "https://git.owenmorgan.com/telltaleatheist/mw3-re/releases/download/launcher-pages/{file}"
+  ],
+  "programs": {
+    "windows": "BattleTech/mw3launcher.exe",
+    "mac-arm64": "MechWarrior 3.app/Contents/MacOS/mw3launcher",
+    "mac-intel": "MechWarrior 3.app/Contents/MacOS/mw3launcher",
+    "linux": "*.AppImage"
+  },
+  "downloads": {
+    "windows": "BattleTech-Launcher-{tag}-windows.zip",
+    "mac-arm64": "BattleTech-Launcher-{tag}-mac-arm64.dmg",
+    "mac-intel": "BattleTech-Launcher-{tag}-mac-intel.dmg",
+    "linux": "BattleTech-Launcher-{tag}-linux.AppImage"
+  },
+  "launchers": [],
+  "packages": []
+}
