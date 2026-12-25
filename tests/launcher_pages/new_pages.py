@@ -181,8 +181,8 @@ def test_check_pages(p, start):
 
     def look():   # but what the system itself keeps there for whatever opens a window: Linux's list of fonts, Windows' own
         return {f for f in p.at.rglob("*") if p.at / "tmp" not in f.parents and not {"fontconfig", "Microsoft"} & set(f.parts)}
-    # On the Mac Chromium opens a list of Google's there after a while, and leaves it empty; no switch of it is known.
-    chromium = {p.at / "home" / d for d in ("Library", "Library/Application Support", "Library/Application Support/Google")} if sys.platform == "darwin" else set()
+    # macOS makes this one, empty, for whatever program opens a window: it looks there for the program's last crash.
+    system = {p.at / "home" / d for d in ("Library", "Library/Application Support", "Library/Application Support/CrashReporter")} if sys.platform == "darwin" else set()
     before = look()
 
     def one(*args):
@@ -195,7 +195,7 @@ def test_check_pages(p, start):
     code, said = one(bad)
     check(code == 1 and "made to fail" in said and said.endswith("\nnot good"), f"the bad one: {code} {said}")
     after = look()
-    made = {f for f in after - before if f not in chromium and "RLZ" not in f.parts} if chromium else after - before
+    made = after - before - system
     check(not made and not before - after and not list((p.at / "tmp").iterdir()), f"made: {made} {list((p.at / 'tmp').iterdir())}")
 
 
