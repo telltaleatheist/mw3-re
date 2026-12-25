@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-<!-- "Launcher Window Helper (Renderer)" alone: Chromium turns a page's JavaScript into machine code there. -->
+<!-- "mw3launcher Helper (Renderer)" alone: Chromium turns a page's JavaScript into machine code there. -->
 <dict>
 	<key>com.apple.security.cs.allow-jit</key><true/>
 </dict>

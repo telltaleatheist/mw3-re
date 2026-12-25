@@ -98,7 +98,7 @@ cp assets/launcher/launcher-settings.json "$APP/Contents/Resources/assets/launch
 if [ -n "$CEF" ]; then
   step "Chromium"
   cp -R assets/launcher/pages "$APP/Contents/Resources/assets/launcher/"
-  ditto build-mac-pkg/extern/re-kit/launcher/src/window/files "$APP/Contents/Frameworks"
+  extern/re-kit/launcher/src/window/mac/in_app.sh build-mac-pkg/extern/re-kit/launcher/src/window/files "$APP" mw3launcher
   mkdir -p "$APP/Contents/Resources/licenses/chromium"
   cp "$CEF/LICENSE.txt" "$CEF/CREDITS.html" "$APP/Contents/Resources/licenses/chromium/"
 fi
@@ -298,13 +298,17 @@ if [ -n "$CEF" ]; then
   KNOWN="$PWD/build-mac/chromium-files.txt"
   python3 -I $CHROMIUM packed "mac-$CPU" "$APP/$FRAMEWORK" "$CEF" "$KNOWN"
   python3 -I $CHROMIUM sign "mac-$CPU" "$APP/$FRAMEWORK" "$KNOWN" ${RE_SIGNED_CHROMIUM:+--kept "$RE_SIGNED_CHROMIUM"}
-  SIGN_MORE=(--signed "$FRAMEWORK" --entitlements-for "Contents/Frameworks/Launcher Window Helper (Renderer).app" tools/macos/pages.entitlements)
+  SIGN_MORE=(--signed "$FRAMEWORK" --entitlements-for "Contents/Frameworks/mw3launcher Helper (Renderer).app" tools/macos/pages.entitlements)
 fi
 "$SIGNER" app "$APP" --entitlements tools/macos/mw3.entitlements ${SIGN_MORE[@]+"${SIGN_MORE[@]}"}
 # The launcher alone, as the app's executable: no game program in it.
 [ -x "$APP/Contents/MacOS/mw3launcher" ] || { echo "no mw3launcher in the app" >&2; exit 1; }
 for p in mw3 mw3pm mw1 mw3import; do [ ! -e "$APP/Contents/MacOS/$p" ] || { echo "$p in the launcher's app" >&2; exit 1; }; done
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")" = mw3launcher ] || { echo "the app does not start the launcher" >&2; exit 1; }
+if [ -n "$CEF" ]; then  # a copy started hidden: the hardened runtime stops what an unsigned build does (the kit's script)
+  step "the signed app started"
+  python3 -I extern/re-kit/tools/window/start_mac.py "$APP" assets/launcher/pages battletech
+fi
 # Notarizing: the app's own ticket stapled before it goes into the DMG (2026-11-29, 2.3.1: until then only the DMG
 # and the copy left in dist were stapled, so the app a player dragged out asked Apple online at its first open).
 # Nothing may start the app before this: a launched bundle cannot be stapled (stapler error 73).

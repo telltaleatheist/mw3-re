@@ -2613,7 +2613,10 @@ A `pages` beside them (BT-258, the kit's `docs/plan-launcher-pages.md`) lists th
 - **The local-path checks** (`check_paths.py --known`, `check_dist.ps1 -Known`) let Chromium's own files through by their
   sums alone; the kit's docs/launcher-window.md, A package's Chromium, says which sum is checked where.
 - **Signing (Mac):** the framework first (or its kept copy), then the window's library, the three helper apps and the app.
-  Only the pages' helper, "(Renderer)", may make code while it runs (`tools/macos/pages.entitlements`).
+  Only the pages' helper, "mw3launcher Helper (Renderer)", may make code while it runs (`tools/macos/pages.entitlements`).
+  Chromium finds the helpers by the program's name (the kit's `launcher/src/window/mac/in_app.sh`). Before notarizing, a
+  copy of the signed app is started hidden, in a home of its own (the kit's `tools/window/start_mac.py`): the build stops
+  unless its pages come up and each process runs from a helper of its kind.
 - **An update to another Chromium (Setup):** the other version's folder goes once the new launcher is in place
   (`RemoveEarlierFiles`, `RemoveOurs`): only `chromium-<numbers and dots>` in the launcher's own folder, never through a link.
   A Setup that fails or is stopped leaves the old launcher its Chromium.
