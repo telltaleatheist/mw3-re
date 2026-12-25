@@ -752,20 +752,21 @@ def with_banner(p, items, signed=True):
 
 
 def test_banner(p, start):
-    """The signed list's banner items: words, a checked picture, and a link that opens in the player's browser (a hidden
-    launcher only says so). Of a list nobody signed: nothing."""
+    """The signed list's banner items: words, a checked picture, a link that opens in the player's browser (a hidden
+    launcher only says so), and what is put away stays away. Of a list nobody signed: nothing."""
     small = lambda color: b"\x89PNG\r\n\x1a\n" + b"".join(len(d).to_bytes(4, "big") + k + d + zlib.crc32(k + d).to_bytes(4, "big") for k, d in (
         (b"IHDR", bytes([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0])), (b"IDAT", zlib.compress(b"\0" + color)), (b"IEND", b"")))
     (p.at / "art").mkdir()
     (p.at / "art/kites.png").write_bytes(small(b"abc")), (p.at / "art/other.png").write_bytes(small(b"xyz"))
     sum_ = hashlib.sha256(small(b"abc")).hexdigest()
-    items = [{"key": "kites", "title": "Kites", "words": "One line.", "link": "https://example.invalid/kites", "pictures": [{"name": "wide", "file": "kites.png", "sha256": sum_}]},
-             {"key": "changed", "title": "Its picture isn't the list's", "pictures": [{"name": "wide", "file": "other.png", "sha256": sum_}]},
+    items = [{"key": "kites", "title": "Kites", "words": "One line.", "link": "https://example.invalid/kites", "pictures": [{"name": "small", "file": "kites.png", "sha256": sum_}]},
+             {"key": "changed", "title": "Its picture isn't the list's", "pictures": [{"name": "small", "file": "other.png", "sha256": sum_}]},
              {"key": "plain", "title": "No https", "link": "http://example.invalid/plain"}]
     with_banner(p, items, signed=False)
     l = start()
     l.until("launcher.state.games.length > 0")
     check(l.eval("launcher.state.banner.items.length") == 0 and l.eval(f"!{GAME}"), "it took a list that isn't signed")
+    check(not l.eval("document.querySelector('#strip').checkVisibility()"), "a strip with nothing in it")
     l.quit()
     with_banner(p, items)
     l = start()
@@ -774,13 +775,19 @@ def test_banner(p, start):
     check(l.eval("launcher.state.banner.items.map(i => i.id).join()") == "kites,changed", "the item without https is there")
     check(l.eval(f"Object.keys({of % 1}.art).length") == 0, "a picture with a wrong sum is shown")
     check(not list((p.at / "wd").rglob("other.png")), "a picture with a wrong sum was kept")
-    l.until(f"(window.pic ||= Object.assign(new Image(), {{src: {of % 0}.art.wide}})).naturalWidth === 1")
-    l.eval(f"(document.body.append(Object.assign(document.createElement('button'), {{id: 'item', style: 'position: fixed; inset: 0; z-index: 99', onclick: () => launcher.ask('open_link', {{item: {of % 0}.id, link: {of % 0}.link}})}})), 1)")
-    check(l.eval("(document.querySelector('#item').click(), launcher.ask('open_link', {item: 'kites', link: 'web'}).then(a => a.error?.code))") == "no_press", "it opens with no press")
+    l.until("document.querySelector('#strip .pic').naturalWidth === 1")
+    check(l.eval("(document.querySelector('#strip .news').click(), launcher.ask('open_link', {item: 'kites', link: 'web'}).then(a => a.error?.code))") == "no_press", "it opens with no press")
     check(not l.said("launcher: opens "), "it opened something by itself")
-    l.test("click", "#item")
+    l.until("[...document.querySelectorAll('#strip .news > .title, #strip .news > .text')].every(e => e.textContent === e.dataset.words && e.clientWidth > 20)")
+    l.press("news", "#strip")
     p.wait(lambda: l.said("launcher: opens https://example.invalid/kites\n"), "it didn't open the link")
-    l.eval("(document.querySelector('#item').remove(), 1)")
+    l.press("hide", "#strip")
+    l.until("document.querySelector('#strip .title')?.dataset.words.startsWith('Its picture')")
+    l.quit()
+    l = start()
+    l.until("launcher.state.banner.items.map(i => i.hidden).join() === 'true,false'")
+    l.press("hide", "#strip")
+    l.until("!document.querySelector('#strip').checkVisibility()")
     l.quit()
 
 

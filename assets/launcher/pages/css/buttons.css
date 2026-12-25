@@ -48,6 +48,10 @@ button .label { word-spacing: var(--airy); }
 .cover { --back: #141920; --line: var(--edge); --ink: var(--text); --lit-back: #1b222b; --lit-line: #8c6432; }
 .cover[aria-current] { --back: #1b222b; --line: var(--gold); --lit-line: var(--gold); }
 
+/* The strip of news (css/main.css has its inside). One without a link can't be pressed, and looks no different. */
+.news { --back: #141920; --line: var(--edge); --ink: var(--text); --lit-back: #1b222b; --lit-line: var(--amber-edge); }
+.news[aria-disabled="true"] { --lit-back: #141920; --lit-line: var(--edge); --down: #141920; }
+
 /* How they look: lit, pressed, dim */
 .steered button:focus, :root:not(.steered) button:hover { background: var(--lit-back); border-color: var(--lit-line); color: var(--lit-ink); }
 .steered :is(.amber, .seg, .cover[aria-current]):focus { outline: .15rem solid #fff0d0; }  /* bright already: a line around it too */

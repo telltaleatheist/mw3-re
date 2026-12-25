@@ -5,6 +5,7 @@ import * as games from "./games.js";
 import * as quietly from "./quietly.js";
 import * as settings from "./settings.js";
 import {steered} from "./steer.js";
+import * as strip from "./strip.js";
 import * as updates from "./updates.js";
 import * as view from "./view.js";
 
@@ -122,6 +123,7 @@ export function draw() {
   show($("#top .quiet"), !!line), fitted($("#top .quiet"), line);
   $("#view").inert = over, $("#top").inert = box;
 
+  strip.draw(over);
   show($("#banner"), !!now), show($("#library"), !!now);
   if (now) banner(now, over);
   covers(all, now, over);

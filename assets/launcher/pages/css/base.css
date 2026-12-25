@@ -40,6 +40,7 @@ img { display: block; }
 .icon { display: block; background: currentColor; mask: center / 100% 100% no-repeat; }
 .icon.cog { mask-image: url("../art/cog.png"); }
 .icon.check { mask-image: url("../art/check.png"); }
+.icon.cross { mask: linear-gradient(45deg, #0000 43%, #000 44% 56%, #0000 57%), linear-gradient(-45deg, #0000 43%, #000 44% 56%, #0000 57%); }
 .icon.download { mask-image: url("../art/download.png"); }
 
 .status { font-size: 1.3rem; color: var(--amber-edge); }

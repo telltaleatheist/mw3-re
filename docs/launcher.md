@@ -2670,6 +2670,9 @@ on the Mac and Linux only (they don't build on Windows) `launcher_judged_from_th
   opacity, transform and colors move, and nothing while the window is behind others or a game runs.
 - `js/quietly.js`: with automatic updates on there is no UPDATE button, but where the player is needed. It reads the
   background's jobs: `working`, `waiting` (`code` "held", or "needs_permission"), `failed` and `done`.
+- `js/strip.js`: the slim strip over the picked game, with the first of the signed list's banner items the player hasn't put
+  away (The banner's items, above). Pressed, its link opens in the browser; its cross puts it away for good. Its picture is the item's one named
+  `small`, drawn square. With no item there is no strip, and the keys never start on it.
 - `questions.css` is the look of the kit's questions, within the kit's limits.
 
 `tests/launcher_pages` (Linux, with a test build of the kit's `launcher-window`, hidden):

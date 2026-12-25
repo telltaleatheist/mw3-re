@@ -51,7 +51,7 @@ function focusFirst(name, came) {
   view.at.focus = "";
   if (!came && !wanted) return;
   const tries = [wanted, ...(came ? screens[name].focus?.() || [] : [])].filter(Boolean).map(s => $(s));
-  const first = tries.find(usable) || (came && (usable(left[name]) ? left[name] : [...document.querySelectorAll("button")].find(usable)));
+  const first = tries.find(usable) || (came && (usable(left[name]) ? left[name] : [...document.querySelectorAll("button")].find(b => usable(b) && !b.closest("#strip"))));
   if (first) first.focus();
 }
 
