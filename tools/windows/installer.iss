@@ -667,7 +667,8 @@ begin
   Result := ChromiumLacks();
   if Result = '' then exit;
   Say('refused, nothing changed: ' + Result + ' is not what this update goes with');
-  { The launcher that started this has gone: open it again, as it was. It then gets the whole Setup. }
+  { The launcher that started this has gone: open it again, as it was. It noted that this small one was
+    started (launcher-update-small.txt), so it gets the whole one next. }
   if OpenAgain() and FileExists(ExpandConstant('{app}\mw3launcher.exe')) then
     ExecAsOriginalUser(ExpandConstant('{app}\mw3launcher.exe'), '{#ReopenHidden}', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
   Result := 'This Setup only updates a launcher that is in this folder already, and the one there is missing or was changed. Nothing was changed. Get {#Stem}-{#AppVersion}-windows-setup.exe instead: it installs all of it.';
