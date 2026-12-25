@@ -1,7 +1,7 @@
 """What catalog/launcher-next.json says of the next launcher's files, taken from the files themselves (docs/launcher.md, The
-next launcher; DEPLOY.md): the oldest system each needs and its installed size.
+next launcher; DEPLOY.md): the oldest system each needs, its installed size, and its small package's sums (the kit's tools/window/small_update.py).
 
-    next_offer.py measured <windows|linux|mac-arm64|mac-intel> <its folder, unpacked> <to.json>    by combined.sh and .cmd
+    next_offer.py measured <windows|linux|mac-arm64|mac-intel> <its folder, unpacked> <to.json> [<small.json> <the finished files>]    by combined.sh and .cmd
     next_offer.py offer <catalog/launcher-next.json> <measured.json>...                            written, "offer" as it was, or false
 """
 import json
@@ -64,7 +64,20 @@ def size(folder):
     return sum(f.stat().st_size for f in pathlib.Path(folder).rglob('*') if f.is_file() and not f.is_symlink())
 
 
-def measured(system, folder, to):
+def small_of(system, said, finished):
+    """{"tag", "files": {whole file: {"keeps", "whole"}}}, its small file there beside it."""
+    files, tags = json.loads(pathlib.Path(said).read_text()), set()
+    for n in FILES[system]:
+        got = [f.name for f in pathlib.Path(finished).iterdir() if f.name.endswith(f'-{n}')]
+        if n not in files or len(got) != 1 or not (pathlib.Path(finished) / got[0]).with_suffix('.update').is_file():
+            sys.exit(f'next_offer.py: {finished}: no small package for {n}')
+        tags.add(got[0][len('BattleTech-Launcher-'):-len(n) - 1])
+    if len(tags) != 1:
+        sys.exit(f'next_offer.py: {finished}: files of {sorted(tags)}')
+    return {'tag': tags.pop(), 'files': files}
+
+
+def measured(system, folder, to, small=None, finished=None):
     at = folder
     if system == 'windows':
         needs = {'windows': WINDOWS}
@@ -75,6 +88,8 @@ def measured(system, folder, to):
         needs = {'mac': v}
     # An AppImage stays as it is downloaded: the launcher goes by the file.
     said = {'needs': needs, 'unpacked': {} if system == 'linux' else {n: size(at) for n in FILES[system]}}
+    if small:
+        said['small'] = small_of(system, small, finished)
     pathlib.Path(to).write_text(json.dumps(said, indent=2) + '\n')
     print(f'next_offer.py: {system}: {json.dumps(said)}')
 
@@ -82,21 +97,28 @@ def measured(system, folder, to):
 def offer(to, parts):
     to = pathlib.Path(to)
     was = json.loads(to.read_text()) if to.is_file() else {}
-    needs, unpacked = {}, {}
+    needs, unpacked, small, tags = {}, {}, {}, set()
     for p in parts:
         said = json.loads(pathlib.Path(p).read_text())
         unpacked.update(said['unpacked'])
+        if 'small' in said:
+            small.update(said['small']['files'])
+            tags.add(said['small']['tag'])
         for k, v in said['needs'].items():
             needs[k] = newest([v, needs.get(k, v)])
     if sorted(needs) != ['linux', 'mac', 'windows'] or len(unpacked) != 4:
         sys.exit(f'next_offer.py: measured files for windows, linux, mac-arm64 and mac-intel are needed; these give {sorted(needs)} and {sorted(unpacked)}')
-    now = {**was, 'offer': was.get('offer', False), 'needs': needs, 'unpacked': unpacked}
+    if len(tags) > 1 or len(small) not in (0, 5):
+        sys.exit(f'next_offer.py: small packages of {sorted(tags)}, for {sorted(small)}: one release, and every file or none')
+    now = {**{k: v for k, v in was.items() if k != 'small'}, 'offer': was.get('offer', False), 'needs': needs, 'unpacked': unpacked}
+    if small:
+        now['small'] = {'tag': tags.pop(), 'files': small}
     to.write_text(json.dumps(now, indent=2) + '\n')
     print(to.read_text(), end='')
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 5 and sys.argv[1] == 'measured' and sys.argv[2] in FILES:
+    if len(sys.argv) in (5, 7) and sys.argv[1] == 'measured' and sys.argv[2] in FILES:
         measured(*sys.argv[2:])
     elif len(sys.argv) > 3 and sys.argv[1] == 'offer':
         offer(sys.argv[2], sys.argv[3:])

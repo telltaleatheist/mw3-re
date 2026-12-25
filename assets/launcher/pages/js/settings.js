@@ -32,6 +32,6 @@ export function draw() {
     click: () => games.ask("setting_set", {key: s.key, value: !s.value}),
   })));
   const {name, version, update, online} = launcher.state.launcher;
-  text($("#settings .hand .words"), `${name} ${version}` + (update ? `. Version ${update.version} is ready.` : online === false ? ". Can't connect to the internet." : ""));
+  text($("#settings .hand .words"), `${name} ${version}` + (update ? `. Version ${update.version} is ready${update.status !== "restart" && games.size(update) ? ` (${games.size(update)})` : ""}.` : online === false ? ". Can't connect to the internet." : ""));
   buttons($("#settings .hand .buttons"), [check()]);
 }

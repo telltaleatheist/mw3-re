@@ -40,8 +40,8 @@ pushd "%DIR%" || exit /b 1
 call tools\windows\package.cmd %CEFARG% || (popd & exit /b 1)
 popd
 if not defined CEF goto :plain
-for %%n in (-setup.exe .zip -portable.zip) do copy /y "%DIR%\build-win\dist\BattleTech-Launcher-*-windows%%n" "%OUT%\" >nul || exit /b 1
-for /d %%d in ("%DIR%\build-win\dist\BattleTech-Launcher-*-windows") do python -I tools\package\next_offer.py measured windows "%%d" "%W%\next-windows.json" || exit /b 1
+for %%n in (-setup.exe .zip -portable.zip -setup.update .update) do copy /y "%DIR%\build-win\dist\BattleTech-Launcher-*-windows%%n" "%OUT%\" >nul || exit /b 1
+for /d %%d in ("%DIR%\build-win\dist\BattleTech-Launcher-*-windows") do python -I tools\package\next_offer.py measured windows "%%d" "%W%\next-windows.json" "%DIR%\build-win\dist\small-windows.json" "%OUT%" || exit /b 1
 python tools\package\sums.py "%OUT%" || exit /b 1
 dir /b "%OUT%"
 exit /b 0

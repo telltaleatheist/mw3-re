@@ -182,6 +182,11 @@ def read_offer(repo):
     unpacked = offer.get('unpacked', {})
     if not isinstance(unpacked, dict) or any(k not in NEXT_FILES or type(v) is not int or v <= 0 for k, v in unpacked.items()):
         raise Refused(f'{f.name}: "unpacked" does not give bytes for some of {", ".join(NEXT_FILES)}')
+    small = offer.get('small')
+    if small is not None and (not isinstance(small, dict) or version_of(str(small.get('tag')), LAUNCHER_PREFIX) is None or not isinstance(small.get('files'), dict) or
+                              any(k not in NEXT_FILES or not isinstance(v, dict) or 'keeps' not in v or not set(v) <= {'keeps', 'whole'} or
+                                  any(not re.fullmatch('[0-9a-f]{64}', str(s)) for s in v.values()) for k, v in small['files'].items())):
+        raise Refused(f'{f.name}: "small" does not give a tag, and the sums of small packages for some of {", ".join(NEXT_FILES)}')
     return offer if offer['offer'] else None
 
 
@@ -206,6 +211,16 @@ def next_entry(offer, doc, latest, publics):
         out['repo'] = repo
     sizes = {f'{NEXT_STEM}{entry["tag"]}-{n}': v for n, v in offer.get('unpacked', {}).items()}
     files = [{**f, 'unpacked': sizes[f['name']]} if f['name'] in sizes else f for f in entry['files']]
+    small = offer.get('small')
+    if small is not None:  # of this very release: another one's sums would send every launcher to the whole package
+        if small['tag'] != entry['tag']:
+            raise Refused(f'launcher-next.json has the small packages of {small["tag"]}, not {entry["tag"]}: next_offer.py writes them')
+        for n, said in small['files'].items():
+            whole = f'{NEXT_STEM}{entry["tag"]}-{n}'
+            name = whole[:whole.rindex('.')] + '.update'
+            if name not in names:
+                raise Refused(f'{repo} {entry["tag"]}: no {name}: not offered')
+            files = [{**f, 'small': {'name': name, **said}} if f['name'] == whole else f for f in files]
     return {**out, 'needs': offer['needs'], 'files': files}
 
 

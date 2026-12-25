@@ -265,6 +265,16 @@ class Latest(unittest.TestCase):
         self.assertEqual((got['tag'], got['repo']), ('v3.1.0', 'battletech-re'))
         files = json.loads(apply(served, {**offer, 'tag': 'v3.0.0', 'unpacked': {'mac-arm64.dmg': 300, 'windows.zip': 200}})[0])['launcher']['next']['files']  # installed sizes
         self.assertEqual({f['name']: f['unpacked'] for f in files if 'unpacked' in f}, {names[0].replace(catalog_latest.NEXT_FILES[0], 'mac-arm64.dmg'): 300, names[0].replace(catalog_latest.NEXT_FILES[0], 'windows.zip'): 200})
+        one = {'keeps': 'a' * 64, 'whole': 'b' * 64}  # a small package, in its whole one's entry
+        small = lambda tag, n: {**offer, 'tag': 'v3.0.0', 'small': {'tag': tag, 'files': {n: one}}}
+        text, _ = apply(served, small('v3.0.0', 'linux.AppImage'))
+        files = json.loads(text)['launcher']['next']['files']
+        self.assertEqual({f['name']: f['small'] for f in files if 'small' in f}, {'BattleTech-Launcher-v3.0.0-linux.AppImage': {'name': 'BattleTech-Launcher-v3.0.0-linux.update', **one}})
+        self.assertEqual(catalog_latest.lags(json.loads(text), [public(self.key)], offer=small('v3.0.0', 'linux.AppImage')), ([], []))
+        with self.assertRaisesRegex(catalog_latest.Refused, 'small packages of v2.9.0, not v3.0.0'):
+            apply(served, small('v2.9.0', 'linux.AppImage'))
+        with self.assertRaisesRegex(catalog_latest.Refused, 'no BattleTech-Launcher-v3.0.0-windows.update'):
+            apply(served, small('v3.0.0', 'windows.zip'))
         with self.assertRaisesRegex(catalog_latest.Refused, 'no home names'):
             apply(CATALOG, offer)
         with self.assertRaisesRegex(catalog_latest.Refused, 'has no such release'):
@@ -284,7 +294,11 @@ class Latest(unittest.TestCase):
         for text, want in (({'offer': True, 'needs': needs}, True), ({'offer': False, 'needs': needs}, False), ({'offer': True, 'needs': needs, 'unpacked': {'linux.AppImage': 5}}, True)):
             f.write_text(json.dumps(text))
             self.assertEqual(catalog_latest.read_offer(self.dir) is not None, want)
-        for bad in ([], {}, {'offer': 'yes', 'needs': needs}, {'offer': True}, {'offer': True, 'needs': {'mac': '13.0'}}, {'offer': True, 'needs': {**needs, 'mac': 'Ventura'}},
+        small = lambda **v: {'offer': True, 'needs': needs, 'small': {'tag': 'v3.0.0', 'files': {'linux.AppImage': {'keeps': 'a' * 64}}, **v}}
+        f.write_text(json.dumps(small()))
+        self.assertIsNotNone(catalog_latest.read_offer(self.dir))
+        for bad in (small(tag='3'), small(files={'linux': {'keeps': 'a' * 64}}), small(files={'linux.AppImage': {}}), small(files={'linux.AppImage': {'keeps': 'a'}}),
+                    small(files={'linux.AppImage': {'keeps': 'a' * 64, 'name': 'x'}}), [], {}, {'offer': 'yes', 'needs': needs}, {'offer': True}, {'offer': True, 'needs': {'mac': '13.0'}}, {'offer': True, 'needs': {**needs, 'mac': 'Ventura'}},
                     {'offer': True, 'needs': needs, 'repo': 'other/x'}, {'offer': True, 'needs': needs, 'repo': 'a..b'}, {'offer': True, 'needs': needs, 'tag': 'latest'},
                     {'offer': True, 'needs': needs, 'unpacked': {'linux': 5}}, {'offer': True, 'needs': needs, 'unpacked': {'linux.AppImage': '5'}}):
             f.write_text(json.dumps(bad))

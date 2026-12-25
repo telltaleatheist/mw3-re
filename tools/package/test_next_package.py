@@ -44,6 +44,39 @@ class NextPackage(unittest.TestCase):
         run('next_offer.py', 'offer', to, *parts)
         self.assertEqual((json.loads(to.read_text())['offer'], json.loads(to.read_text())['tag']), (True, 'v3.0.0'))
 
+    def test_small(self):
+        """The small packages' sums, of one release and for every file or none."""
+        out, one = self.d / 'out', {'keeps': 'a' * 64}
+        out.mkdir()
+        systems = {'windows': ('windows-setup.exe', 'windows.zip'), 'linux': ('linux.AppImage',), 'mac-arm64': ('mac-arm64.dmg',), 'mac-intel': ('mac-intel.dmg',)}
+        needs = {'windows': {'windows': '10.0'}, 'linux': {'linux': '2.35'}}
+        sys.path.insert(0, str(HERE))
+        self.addCleanup(sys.path.remove, str(HERE))
+        import next_offer
+        parts = []
+        for s, files in systems.items():
+            for n in files:
+                (out / f'BattleTech-Launcher-v3.0.1-{n}').write_bytes(b'')
+                small = (out / f'BattleTech-Launcher-v3.0.1-{n}').with_suffix('.update')
+                with self.assertRaisesRegex(SystemExit, 'no small package'):
+                    (self.d / 'said').write_text(json.dumps({n: one for n in files}))
+                    next_offer.small_of(s, self.d / 'said', out)
+                small.write_bytes(b'')
+            parts.append(self.d / s)
+            parts[-1].write_text(json.dumps({'needs': needs.get(s, {'mac': '13.0'}), 'unpacked': {} if s == 'linux' else {n: 1 for n in files}, 'small': next_offer.small_of(s, self.d / 'said', out)}))
+        to = self.d / 'launcher-next.json'
+        self.assertEqual(run('next_offer.py', 'offer', to, *parts).returncode, 0)
+        self.assertEqual(json.loads(to.read_text())['small'], {'tag': 'v3.0.1', 'files': {n: one for f in systems.values() for n in f}})
+        said = json.loads(parts[0].read_text())
+        parts[0].write_text(json.dumps({**said, 'small': {**said['small'], 'tag': 'v3.0.0'}}))
+        self.assertIn('one release', run('next_offer.py', 'offer', to, *parts).stderr)
+        parts[0].write_text(json.dumps({k: v for k, v in said.items() if k != 'small'}))
+        self.assertIn('every file or none', run('next_offer.py', 'offer', to, *parts).stderr)
+        for p in parts:  # a release without them leaves none of the last one's
+            p.write_text(json.dumps({k: v for k, v in json.loads(p.read_text()).items() if k != 'small'}))
+        self.assertEqual(run('next_offer.py', 'offer', to, *parts).returncode, 0)
+        self.assertNotIn('small', json.loads(to.read_text()))
+
     @unittest.skipUnless(sys.platform == 'darwin', "reads a Mac's programs")
     def test_mac(self):
         app = self.d / 'A.app/Contents'

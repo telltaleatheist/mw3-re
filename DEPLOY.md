@@ -252,6 +252,16 @@ They have the new names alone and no copies by older ones. `RE_SIGNED_CHROMIUM` 
 framework is kept, the same folder for every release (the kit's docs/launcher-window.md, A package's Chromium). The Mac's
 two are built one after the other; `MW3_BUILD_JOBS=2` holds a build to that many jobs.
 
+A stop on the Mac loses nothing that is done: the same command with `--go-on` keeps a finished package, and an app that is
+notarized. An image that fails with "Resource busy" is tried five times by itself.
+
+Each build also makes the small packages (`.update`, docs/launcher.md, Small updates). Publish them with the whole files;
+their sums come into `launcher-next.json` with `next_offer.py`, for that one tag: publishing refuses another release's, or a
+missing file. A small update works only from a release with the same Chromium and, on the Mac, the same kept
+framework. To see it with the last release's files, before publishing (else every player has the whole download):
+
+    python3 -I extern/re-kit/tools/window/small_update.py check linux <new .update> <new .AppImage> <small-linux.json> <last .AppImage>
+
 **The homes' "downloads" addresses** (BT-206) go in after the step to the next launcher (2.7.0) is live, as a catalog
 revision of their own. Launchers from 2.5.4 on then take their updates by the catalog alone. In `catalog/games.json`'s
 `"homes"`, each after its `"releases"`:

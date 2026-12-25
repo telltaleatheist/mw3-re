@@ -88,6 +88,7 @@ step "the libraries (linuxdeploy)"
 LD_LIBRARY_PATH="$PREFIX/lib:$LD_LIBRARY_PATH" "$TOOLS/linuxdeploy-x86_64.AppImage" --appdir "$APPDIR" $EXES \
   -d "$DESKTOP" -i tools/linux/mw3.png
 KNOWN=""
+SORTED=()
 if [ -n "$CEF" ]; then  # after linuxdeploy, which would change its files
   step "Chromium"
   cp -R build-linux-pkg/extern/re-kit/launcher/src/window/files/. "$APPDIR/usr/bin/"
@@ -95,6 +96,14 @@ if [ -n "$CEF" ]; then  # after linuxdeploy, which would change its files
   python3 -I $CHROMIUM packed linux "$(echo "$APPDIR"/usr/bin/chromium-*)" "$CEF" "$KNOWN"
   WINDOW=$(echo "$APPDIR"/usr/bin/chromium-*/launcher-window)
   readelf -d "$WINDOW" | grep -qF 'path: [$ORIGIN]' || { echo "$WINDOW doesn't look for Chromium in its own folder" >&2; exit 1; }
+  # Chromium's files first and in one run of bytes, for a small update's sake (the kit's docs/launcher-window.md).
+  rm -rf build-linux-pkg/appimagetool && mkdir -p build-linux-pkg/appimagetool
+  (T=$(realpath "$TOOLS/appimagetool-x86_64.AppImage"); cd build-linux-pkg/appimagetool && "$T" --appimage-extract usr/bin/mksquashfs >/dev/null)
+  SMALL=extern/re-kit/tools/window/small_update.py
+  ORDER="$PWD/build-linux-pkg/chromium-order.txt"
+  python3 -I $SMALL run "$KNOWN" "$APPDIR" "usr/bin/$(basename "$APPDIR"/usr/bin/chromium-*)" build-linux-pkg/appimagetool/squashfs-root/usr/bin/mksquashfs "$ORDER" \
+    -comp zstd -Xcompression-level 22 -b 128K -root-owned -noappend -no-fragments -mkfs-time 0
+  SORTED=(--mksquashfs-opt -no-fragments --mksquashfs-opt -sort --mksquashfs-opt "$ORDER")
   python3 -I extern/re-kit/tools/window/libraries.py "$(echo "$APPDIR"/usr/bin/chromium-*)" "$APPDIR/usr/share/doc/mw3/licenses/linux-libraries"
 fi
 step "the AppDir's checks"
@@ -108,5 +117,10 @@ step "the AppImage"
 mkdir -p build-linux-pkg/dist
 OUT="build-linux-pkg/dist/BattleTech-Launcher-$VER-$([ -n "$CEF" ] && echo linux || echo x86_64).AppImage"
 ARCH=x86_64 "$TOOLS/appimagetool-x86_64.AppImage" --runtime-file "$TOOLS/runtime-x86_64" \
-  ${CEF:+--comp zstd --mksquashfs-opt -Xcompression-level --mksquashfs-opt 22} "$APPDIR" "$OUT"
+  ${CEF:+--comp zstd --mksquashfs-opt -Xcompression-level --mksquashfs-opt 22} ${SORTED[@]+"${SORTED[@]}"} "$APPDIR" "$OUT"
+if [ -n "$CEF" ]; then
+  step "the small package"
+  python3 -I $SMALL make linux "$OUT" "${OUT%.AppImage}.update" build-linux-pkg/small-linux.json
+  python3 -I $SMALL check linux "${OUT%.AppImage}.update" "$OUT" build-linux-pkg/small-linux.json
+fi
 echo "$OUT"

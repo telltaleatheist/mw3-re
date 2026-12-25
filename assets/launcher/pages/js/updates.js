@@ -13,9 +13,9 @@ export function waiting() {
   const {launcher: about} = launcher.state;
   const all = (quietly.gamesAlone() ? [] : games.listed()).filter(g => g.update).map(g => ({
     key: g.key, name: g.name, version: (g.installed?.version ? g.installed.version + kArrow : "") + g.update.version,
-    can: !g.running && g.can.update === true, how: g.running ? "running: close it to update" : g.can.update === true ? "" : g.can.update || ""}));
+    can: !g.running && g.can.update === true, how: g.running ? "running: close it to update" : g.can.update === true ? games.size(g.update) : g.can.update || ""}));
   if (quietly.launcherAlone()) return all;
-  if (about.update) all.push({key: "", name: about.name, version: about.version.split("-")[0] + kArrow + about.update.version, can: true, how: "last: it restarts"});
+  if (about.update) all.push({key: "", name: about.name, version: about.version.split("-")[0] + kArrow + about.update.version, can: true, how: ["last: it restarts", games.size(about.update)].filter(Boolean).join(" · ")});
   else if (about.pages?.offered) all.push({key: "", name: about.name, version: "new screens", can: !about.pages.coming, how: about.pages.coming ? "on their way" : "from its next start"});
   return all;
 }

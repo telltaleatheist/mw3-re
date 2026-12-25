@@ -2639,6 +2639,11 @@ A `pages` beside them (BT-258, the kit's `docs/plan-launcher-pages.md`) lists th
 - **An update to another Chromium (Setup):** the other version's folder goes once the new launcher is in place
   (`RemoveEarlierFiles`, `RemoveOurs`): only `chromium-<numbers and dots>` in the launcher's own folder, never through a link.
   A Setup that fails or is stopped leaves the old launcher its Chromium.
+- **Small updates** (the kit's docs/launcher-window.md, A small update): `windows-setup.update`, `windows.update`,
+  `mac-arm64.update`, `mac-intel.update` and `linux.update` beside the whole files, of the same kind but without
+  Chromium's own files. The ending keeps anyone from opening one by mistake. `windows-setup.update` is a Setup built with
+  `/DSmall`: `ChromiumLacks` compares the installed Chromium first. If it differs, it changes nothing, opens the launcher
+  again and names the whole Setup. The sums go into the catalog by way of `launcher-next.json`'s `small`.
 - **The uninstaller** takes what Chromium kept for itself, `%LOCALAPPDATA%\mw3launcher\window-<8 letters and digits>`, and
   that folder when nothing else is in it. Only the account's that uninstalls: others keep theirs, of no use to
   anyone else. A portable copy has it in its own folder.

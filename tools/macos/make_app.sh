@@ -16,6 +16,8 @@
 # launcher/src/window/mac/frameworks.sh). RE_SIGNED_CHROMIUM is the folder of the one signed copy of the framework for
 # each Chromium version (the kit's tools/window/chromium.py, sign); without it, it is signed anew.
 #
+#   ... --image    after a stop past the app (notarized by then): the same command with it makes the rest from that app
+#
 # Signing (2026-11-26: releases are Developer ID signed and notarized from 1.7.0) is the setup kit's
 # (extern/re-kit/tools/macos/sign_notarize.sh, its header and README), from the environment, so no name or
 # team is ever in the repo:
@@ -36,18 +38,20 @@ set -euo pipefail
 . "$(dirname "$0")/../package/err_trap.sh"
 cd "$(dirname "$0")/../.."
 SIGNER=extern/re-kit/tools/macos/sign_notarize.sh
-DEPS="" CEF="" CPU=""
+DEPS="" CEF="" CPU="" IMAGE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --identity) export RE_SIGN_IDENTITY="${2:?--identity needs a name}"; shift 2 ;;
     --cef) CEF=$(cd "${2:?--cef needs a folder}" && pwd); shift 2 ;;
     --cpu) CPU="${2:?--cpu arm64 or intel}"; shift 2 ;;
+    --image) IMAGE=1; shift ;;
     --deps) DEPS="$PWD/build-deps/mac/prefix"; shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
 if [ -n "$DEPS" ] && [ ! -d "$DEPS/lib" ]; then echo "no $DEPS: run tools/deps/build_deps.sh mac first" >&2; exit 1; fi
 CHROMIUM=extern/re-kit/tools/window/chromium.py
+SMALL=extern/re-kit/tools/window/small_update.py
 case "$CEF:$CPU" in :) ;; ?*:arm64) ARCH=arm64 ;; ?*:intel) ARCH=x86_64 ;; *) echo "--cef and --cpu arm64|intel go together" >&2; exit 2 ;; esac
 if [ -n "$CEF" ]; then python3 -I $CHROMIUM cef "mac-$CPU" "$CEF"; fi
 # Notarized, or said why not, before anything is built.
@@ -63,8 +67,13 @@ BUNDLE_ID="com.owenmorgan.mw3rebuild"
 OUT=build-mac/dist
 APP="$OUT/$NAME.app"
 
+KNOWN=""; if [ -n "$CEF" ]; then KNOWN="$PWD/build-mac/chromium-files.txt"; fi
+READY=build-mac/app-ready WHAT="mac${CPU:+-$CPU} $MODE $(git rev-parse HEAD)"  # written once the app needs nothing more
+if [ -n "$IMAGE" ]; then
+  [ "$(cat "$READY" 2>/dev/null)" = "$WHAT" ] && [ -d "$APP" ] || { echo "--image: no finished app of this build here: run it without" >&2; exit 1; }
+else  # as far as the app is notarized
 # The build, from scratch, as package.cmd does on Windows.
-rm -rf build-mac-pkg
+rm -rf build-mac-pkg "$READY"
 CONF=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DMW3_PACKAGE=ON)
 if [ -n "$DEPS" ]; then
   CONF+=(-DCMAKE_PREFIX_PATH="$DEPS" -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0)
@@ -287,17 +296,20 @@ if [ -n "$DEPS" ]; then
   done
 fi
 
+# SDL's library for this kind of Mac alone, as the rest is.
+if [ -n "$CEF" ]; then for f in "$APP"/Contents/Frameworks/libSDL3*.dylib; do lipo "$f" -thin "$ARCH" -output "$f"; done; fi
+
 step "signing the app"
 # Signing: every Mach-O inside first (the libraries), then the app (the kit's script). With an identity: the
 # hardened runtime and a secure timestamp. tools/macos/mw3.entitlements grants nothing: no JIT, nothing loaded at
 # run time, no sandbox.
 # On its web pages, the pages' own helper alone may make code while it runs (Chromium's JavaScript).
-SIGN_MORE=() KNOWN=""
+SIGN_MORE=()
 if [ -n "$CEF" ]; then
   FRAMEWORK="Contents/Frameworks/Chromium Embedded Framework.framework"
-  KNOWN="$PWD/build-mac/chromium-files.txt"
   python3 -I $CHROMIUM packed "mac-$CPU" "$APP/$FRAMEWORK" "$CEF" "$KNOWN"
   python3 -I $CHROMIUM sign "mac-$CPU" "$APP/$FRAMEWORK" "$KNOWN" ${RE_SIGNED_CHROMIUM:+--kept "$RE_SIGNED_CHROMIUM"}
+  python3 -I "$SMALL" list "mac-$CPU" "$KNOWN" "$FRAMEWORK" "$APP/Contents/Resources/chromium-files.txt"  # sealed with the app
   SIGN_MORE=(--signed "$FRAMEWORK" --entitlements-for "Contents/Frameworks/mw3launcher Helper (Renderer).app" tools/macos/pages.entitlements)
 fi
 "$SIGNER" app "$APP" --entitlements tools/macos/mw3.entitlements ${SIGN_MORE[@]+"${SIGN_MORE[@]}"}
@@ -313,6 +325,10 @@ fi
 # and the copy left in dist were stapled, so the app a player dragged out asked Apple online at its first open).
 # Nothing may start the app before this: a launched bundle cannot be stapled (stapler error 73).
 if [ "$NOTARIZE" = 1 ]; then step "notarizing the app"; "$SIGNER" notarize "$APP"; fi
+echo "$WHAT" > "$READY"
+fi
+VER="$(cat build-mac-pkg/mw3_version.txt)"
+trap 'rc=$?; [ $rc = 0 ] || echo "make_app.sh: the app itself is finished. To go on from it: the same command with --image (combined.sh: with --go-on)" >&2' EXIT
 
 step "the DMG"
 # The DMG: the app and a link to Applications, compressed, signed.
@@ -326,7 +342,13 @@ cp build-mac/README.txt "$STAGE/Read me.txt"
 # No local path or user name in anything shipped (release.md, Privacy).
 python3 -I tools/deps/check_paths.py "$STAGE" ${KNOWN:+--known "$KNOWN"} || exit 1
 # LZMA with Chromium in it: every macOS that runs it reads it, and it is 40 MB smaller.
-hdiutil create -volname "$NAME" -srcfolder "$STAGE" -ov ${CEF:+-fs APFS} -format "$([ -n "$CEF" ] && echo ULMO || echo UDZO)" "$DMG" >/dev/null
+# On a busy Mac it may stop with "Resource busy", minutes after it worked: five tries for that, none for anything else.
+for try in 1 2 3 4 5; do
+  if hdiutil create -volname "$NAME" -srcfolder "$STAGE" -ov ${CEF:+-fs APFS} -format "$([ -n "$CEF" ] && echo ULMO || echo UDZO)" "$DMG" > build-mac/image.log 2>&1; then break; fi
+  cat build-mac/image.log >&2
+  if [ $try = 5 ] || ! grep -q "Resource busy" build-mac/image.log; then echo "make_app.sh: no image (try $try)" >&2; exit 1; fi
+  sleep $((try * ${MW3_IMAGE_PAUSE:-15}))
+done
 
 # The DMG signed; when notarizing, its ticket stapled to it and to the app here, Gatekeeper's verdict on both, and
 # a rejection stops the build with Apple's log (the kit's script).
@@ -341,6 +363,11 @@ if [ "$NOTARIZE" = 1 ]; then
   rmdir "$MNT" 2>/dev/null || true
   [ "$ok" = 1 ] || { echo "the app inside the DMG carries no stapled ticket" >&2; exit 1; }
   echo "the app inside the DMG: its ticket stapled"
+fi
+if [ -n "$CEF" ]; then  # from the finished app, its ticket in it
+  step "the small package"
+  python3 -I $SMALL make "mac-$CPU" "$APP" "${DMG%.dmg}.update" "build-mac/small-mac-$CPU.json"
+  python3 -I $SMALL check "mac-$CPU" "${DMG%.dmg}.update" "$DMG" "build-mac/small-mac-$CPU.json"
 fi
 echo "App: $APP"
 echo "DMG: $DMG"

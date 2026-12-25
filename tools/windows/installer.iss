@@ -114,7 +114,10 @@ ArchitecturesInstallIn64BitMode=x64compatible
 SetupIconFile=mw3.ico
 UninstallDisplayIcon={app}\mw3launcher.exe
 UninstallDisplayName=BattleTech launcher
-#ifdef Chromium
+#ifdef Small
+; /DSmall: the package without Chromium's own files (package.cmd): only over a launcher that has them (ChromiumLacks).
+OutputBaseFilename={#Stem}-{#AppVersion}-windows-setup-small
+#elif Defined(Chromium)
 OutputBaseFilename={#Stem}-{#AppVersion}-windows-setup
 #else
 OutputBaseFilename={#Stem}-Setup-{#AppVersion}
@@ -138,6 +141,9 @@ Source: "{#Dist}\*"; DestDir: "{app}"; Excludes: "\portable.txt,\user-data,\mw3l
 Source: "{#Dist}\README.txt"; DestDir: "{app}"; DestName: "fail-for-test.txt"; BeforeInstall: FailForTest
 #endif
 Source: "{#Dist}\mw3launcher.exe"; DestDir: "{app}"; Flags: ignoreversion
+#ifdef Small
+Source: "{#Dist}\{#Chromium}\chromium-files.txt"; Flags: dontcopy
+#endif
 
 [Icons]
 ; The launcher is the shortcut (each game is its own download, docs/launcher.md, Games on demand).
@@ -618,12 +624,53 @@ begin
 #endif
 end;
 
+#ifdef Small
+{ The first of Chromium's files the launcher in this folder lacks or has otherwise ("<sha256>  <path>" lines); '' none.
+  The launcher looked too (small_update.cpp); this is for what changed since, and for a Setup started by hand. }
+function ChromiumLacks(): String;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+  P: String;
+begin
+  Result := 'chromium-files.txt';
+  ExtractTemporaryFile('chromium-files.txt');
+  if not LoadStringsFromFile(ExpandConstant('{tmp}\chromium-files.txt'), Lines) or (GetArrayLength(Lines) = 0) then exit;
+  for I := 0 to GetArrayLength(Lines) - 1 do begin
+    Result := Copy(Lines[I], 67, Length(Lines[I]));
+    P := ExpandConstant('{app}\') + Result;
+    StringChangeEx(P, '/', '\', True);
+    if not FileExists(P) then exit;
+    try
+      if CompareText(GetSHA256OfFile(P), Copy(Lines[I], 1, 64)) <> 0 then exit;
+    except
+      exit;
+    end;
+  end;
+  Result := '';
+end;
+#endif
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+#ifdef Small
+var
+  Code: Integer;
+#endif
 begin
   Result := '';
   WaitForLaunchers();
 #ifdef Twin
   Result := TwinRefuses();
+#endif
+#ifdef Small
+  if Result <> '' then exit;
+  Result := ChromiumLacks();
+  if Result = '' then exit;
+  Say('refused, nothing changed: ' + Result + ' is not what this update goes with');
+  { The launcher that started this has gone: open it again, as it was. It then gets the whole Setup. }
+  if OpenAgain() and FileExists(ExpandConstant('{app}\mw3launcher.exe')) then
+    ExecAsOriginalUser(ExpandConstant('{app}\mw3launcher.exe'), '{#ReopenHidden}', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
+  Result := 'This Setup only updates a launcher that is in this folder already, and the one there is missing or was changed. Nothing was changed. Get {#Stem}-{#AppVersion}-windows-setup.exe instead: it installs all of it.';
 #endif
 end;
 

@@ -63,6 +63,10 @@ def next_catalogs(text):
            'files': [f(stem + n, 150000000 + i) for i, n in enumerate((
                'mac-arm64.dmg', 'mac-intel.dmg', 'mac-arm64.update', 'mac-intel.update', 'windows-setup.exe', 'windows-setup.update',
                'windows.zip', 'windows.update', 'windows-portable.zip', 'linux.AppImage', 'linux.update', 'files.txt'))]}
+    for e in nxt['files']:  # a whole file's small one (BT-206 c2)
+        n = e['name'][:e['name'].rindex('.')] + '.update'
+        if n != e['name'] and any(o['name'] == n for o in nxt['files']):
+            e['small'] = {'name': n, 'keeps': 'cd' * 32, 'whole': 'ef' * 32}
     return with_launcher(text, {'latest': latest}), with_launcher(text, {'latest': latest, 'next': nxt, 'later': {'x': 1}})
 
 

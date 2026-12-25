@@ -86,6 +86,8 @@ if not defined CHROMIUM (echo No chromium folder in the package. & exit /b 1)
 set KNOWN=%CD%\build-win\dist\chromium-files.txt
 python -I extern\re-kit\tools\window\chromium.py packed windows "%CHROMIUM%" "%CEF%" "%KNOWN%" || exit /b 1
 set KNOWNARG=-Known "%KNOWN%"
+rem What a launcher that has it needs to know it by (the kit's docs/launcher-window.md, A small update).
+for %%d in ("%CHROMIUM%") do python -I extern\re-kit\tools\window\small_update.py list windows "%KNOWN%" %%~nxd "%CHROMIUM%\chromium-files.txt" || exit /b 1
 xcopy /e /i /q /y assets\launcher\pages "%DIST%\assets\launcher\pages" >nul || exit /b 1
 mkdir "%DIST%\licenses\chromium" || exit /b 1
 copy /y "%CEF%\LICENSE.txt" "%DIST%\licenses\chromium\" >nul || exit /b 1
@@ -143,6 +145,18 @@ if not defined ISCC (
   goto :done
 )
 "%ISCC%" /Qp "/DAppVersion=%VER%" "/DDist=%CD%\%DIST%" "/DStem=%MW3_PKG_STEM%" "/O%CD%\build-win\dist" tools\windows\installer.iss || exit /b 1
+if not defined CEF goto :done
+rem The small packages: the same without Chromium's own files, as a Setup and a zip that no one opens by mistake.
+set SMALL=build-win\dist\%NAME%-small
+if exist "%SMALL%" rmdir /s /q "%SMALL%"
+mkdir "%SMALL%" || exit /b 1
+python -I extern\re-kit\tools\window\small_update.py make windows "%DIST%" "%SMALL%\BattleTech" build-win\dist\small-windows.json || exit /b 1
+if exist "build-win\dist\%NAME%*.update" del "build-win\dist\%NAME%*.update"
+tar -a -c -f "build-win\dist\%NAME%-small.zip" -C "%SMALL%" BattleTech || exit /b 1
+ren "build-win\dist\%NAME%-small.zip" "%NAME%.update" || exit /b 1
+"%ISCC%" /Qp "/DAppVersion=%VER%" "/DDist=%CD%\%SMALL%\BattleTech" /DSmall "/DStem=%MW3_PKG_STEM%" "/O%CD%\build-win\dist" tools\windows\installer.iss || exit /b 1
+ren "build-win\dist\%NAME%-setup-small.exe" "%NAME%-setup.update" || exit /b 1
+python -I extern\re-kit\tools\window\small_update.py check windows "build-win\dist\%NAME%.update" "build-win\dist\%NAME%.zip" build-win\dist\small-windows.json || exit /b 1
 if defined CEF (echo Setup:   build-win\dist\%NAME%-setup.exe) else echo Setup:   build-win\dist\%MW3_PKG_STEM%-Setup-%VER%.exe
 
 :done

@@ -14,6 +14,7 @@ export const percent = fraction => `${Math.round((fraction || 0) * 100)}%`;
 
 const kMb = 1e6;
 export const megabytes = bytes => `${bytes / kMb < 10 ? (bytes / kMb).toFixed(1) : Math.round(bytes / kMb)} MB`;
+export const size = update => update.download_bytes ? megabytes(update.download_bytes) : "";
 
 // UPDATE ALL's jobs: the updates of one press. A game's own UPDATE is one too, until the page or a second job says
 // it is more than that.

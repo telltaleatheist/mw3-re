@@ -247,7 +247,8 @@
     },
     "update": {
      "version": "1.1.1",
-     "held": false
+     "held": false,
+     "download_bytes": 21000000
     },
     "next": {
      "action": "play",
@@ -545,7 +546,8 @@
     },
     "update": {
      "version": "1.0.3",
-     "held": false
+     "held": false,
+     "download_bytes": 9000000
     },
     "next": {
      "action": "play",
