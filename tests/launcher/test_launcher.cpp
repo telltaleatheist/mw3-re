@@ -6413,6 +6413,7 @@ TEST(sdl_program_launcher_updates_games_in_the_background) {
     EXPECT(waited(pid, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
     const std::string log = read(dir + "/launcher.log"), record = read(L + "/rebuild-game.txt");
     std::printf("auto games, %s:\n", name);
+    EXPECT(read(dir + "/wd/updated.txt") == (c == "off" ? "" : "btx\t0.1.0\t0.2.0\n"));  // for the player to be told (BT-266)
     for (const char* what : {"btx: btx-v0.2.0 downloads", "background update:", "not put in place", "is updated to"})
       for (size_t a = 0; (a = log.find(what, a)) != std::string::npos; ++a) std::printf("    %s\n", log.substr(a, log.find('\n', a) - a).c_str());
     if (!has(log, "background update:"))
@@ -12470,7 +12471,7 @@ TEST(launcher_installs_work_with_the_real_files_and_no_window) {
     };
     on.running = [](int) { return std::nullopt; };
     on.comes_by_itself = [](int) { return false; };
-    on.updated_by_itself = [](int, const std::string&) {};
+    on.ended_by_itself = [](int, bool, const std::string&, const std::string&, const std::string&) {};
     on.answer_needed = [](int) {};
     on.files_will_change = [](int) { return nullptr; };
     on.work_begins = [](int, bool) {};
