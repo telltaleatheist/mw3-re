@@ -67,8 +67,7 @@ function draw() {
   if (name !== "main") head(name), show($("#updates"), false), show($("#settings"), false);
   screens[name].draw();
   const picker = $("#picker");
-  show(picker, state.picking), text(picker, view.at.picking === "folder" ? "Opening the folder picker..." : "Opening the file picker...");
-  if (!state.picking) view.at.picking = "";
+  show(picker, state.picking), text(picker, state.picking_what === "folder" ? "Opening the folder picker..." : "Opening the file picker...");
   fit(), main.edges();
   focusFirst(name, came);
 }

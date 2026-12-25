@@ -6,7 +6,7 @@ import * as view from "./view.js";
 
 const back = () => games.ask("files_close", {game: launcher.state.finder.game});
 export {back};
-const pick = kind => () => { view.at.picking = kind, games.ask("files_pick", {kind}); };
+const pick = kind => () => games.ask("files_pick", {kind});
 
 function status(finder) {
   if (finder.refused) return {words: finder.refused.words, kind: "bad"};

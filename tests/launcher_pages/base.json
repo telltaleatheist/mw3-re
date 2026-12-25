@@ -222,6 +222,7 @@
    }
   },
   "picking": false,
+  "picking_what": null,
   "asking": false,
   "games": [
    {

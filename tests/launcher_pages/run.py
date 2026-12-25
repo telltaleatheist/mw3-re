@@ -3,6 +3,8 @@ own, presses the page's buttons in its window (a test build's, REKIT_WINDOW_TEST
   run.py <mw3launcher> <launcher_stand> [--only TEST[,TEST]] [--keep]
   run.py --sign
 RUN_VIDEO_DRIVER=cocoa (a Mac): SDL with its own application object, as a player's start has it; still no window.
+RUN_SCREEN=:97 (Linux): the real window on that screen, an Xvfb's, never the player's; with RUN_VIDEO_DRIVER=x11 and
+xdotool, import (ImageMagick) and zenity, test_shown has the real file window too.
 MW3_VULKAN_CHECK=ok is set, for WSL has no Vulkan and the launcher's box about it would come before every screen; the ledger's
 launcher tests need it there too.
 Everything is in a folder that is removed; nothing of the player's is read or written. Windows, Mac and Linux."""
@@ -10,6 +12,7 @@ import argparse, contextlib, hashlib, http.server, json, os, pathlib, shutil, su
 
 EXE = ".exe" if os.name == "nt" else ""
 HERE = pathlib.Path(__file__).resolve().parent
+SCREEN = os.environ.get("RUN_SCREEN")   # ":97": a screen of the test's own, for test_shown
 READY = {"kit": 1, "game": "btx", "files": {"state": "ready", "where": "."}, "first_run": {"pending": []}, "needs": []}
 
 
@@ -70,7 +73,7 @@ class Launcher:
         self.out = open(at / "out.txt", "ab")
         env = {**env, "MW3_LAUNCHER_PAGE_TEST": str(self.talk)}
         self.started = time.time()
-        self.program = subprocess.Popen([str(program), "--write-dir", str(at / "wd"), "--window", "1280x720", "--nosound", "--hidden", *args],
+        self.program = subprocess.Popen([str(program), "--write-dir", str(at / "wd"), "--window", "1280x720", "--nosound", *([] if "DISPLAY" in env else ["--hidden"]), *args],
                                         env=env, stdin=subprocess.DEVNULL, stdout=self.out, stderr=self.out)
 
     def test(self, what, rest="", secs=30):
@@ -192,6 +195,8 @@ class Place:
                     "MW3_GAMES_API": self.web.url + "/api/{repo}.json", "MW3_GAMES_DIR": str(at / "games"), "MW3_CATALOG_URL": (at / "catalog.json").as_uri(),
                     "MW3_UPDATE_API": self.web.url + "/api/launcher.json", "MW3_USUAL_FOLDER": str(at / "usual"), "MW3_PREF_ROOT": str(at / "pref"), "MW3_PM_WRITE_DIR": str(at / "pmwd"),
                     "MW3_SOURCES_FILE": str(at / "sources.json"), "MW3_VULKAN_CHECK": "ok", "MW3_NO_IMPORT": "1", "MW3_DOWNLOAD_LOCAL_HTTP": "1", "MW3_COUNTS_TO": nowhere + "hit", "MW3_REPORT_TO": nowhere + "report",
+                    **({"DISPLAY": SCREEN} if SCREEN else {}),
+                    **{f"SDL_{d}": "0" for d in ("JOYSTICK_HIDAPI", "JOYSTICK_RAWINPUT", "JOYSTICK_DIRECTINPUT", "JOYSTICK_WGI", "JOYSTICK_GAMEINPUT", "JOYSTICK_MFI", "JOYSTICK_IOKIT", "XINPUT_ENABLED")},  # never a real controller
                     **{f"MW3_{g}_BIN": "" for g in ("PM", "MW1", "MW1R", "CHI", "CHIRM")}}
 
     def release(self, version, pad=0):
@@ -218,7 +223,7 @@ class Place:
     def second(self, *args):
         """Another start on this data folder, to its end: what it ended with."""
         with open(self.at / "second.txt", "wb") as out:
-            return subprocess.run([str(self.launcher), "--write-dir", str(self.at / "wd"), "--nosound", "--hidden", *args], env=self.env, stdin=subprocess.DEVNULL, stdout=out, stderr=out, timeout=40).returncode
+            return subprocess.run([str(self.launcher), "--write-dir", str(self.at / "wd"), "--nosound", "--hidden", *args], env={k: v for k, v in self.env.items() if k != "DISPLAY"}, stdin=subprocess.DEVNULL, stdout=out, stderr=out, timeout=40).returncode
 
     @contextlib.contextmanager
     def held_window(self, state):
@@ -380,6 +385,34 @@ def test_file_picked(p, start):
     l.quit()
 
 
+def test_shown(p, start):
+    """The real window and the system's real file window over it, on the screen RUN_SCREEN alone (an Xvfb's)."""
+    x = {**p.env, "PATH": os.environ["PATH"]}
+
+    def ask(*command):
+        return subprocess.run(command, env=x, capture_output=True, text=True).stdout.split("\n")[0]
+    file = p.at / "notes.zip"
+    file.write_bytes(b"no game")
+    l = start()
+    p.wait(lambda: ask("xdotool", "search", "--onlyvisible", "--name", "BattleTech"), "no window")
+    window = ask("xdotool", "search", "--onlyvisible", "--name", "BattleTech")
+    l.eval("void launcher.ask('install_file', {game: 'mcg'}) || 1")
+    l.until("launcher.state.picking_what === 'file'")
+    p.wait(lambda: ask("xdotool", "search", "--onlyvisible", "--class", "zenity"), "no file window")
+    files = ask("xdotool", "search", "--onlyvisible", "--class", "zenity")
+    told = [c.read_bytes() for c in pathlib.Path("/proc").glob("[0-9]*/cmdline") if os.access(c, os.R_OK)]   # zenity 4 doesn't use it any more
+    check(any(b"--file-selection" in c and f"--attach\0{int(window):#x}\0".encode() in c for c in told), "the file window wasn't told whose it is: " + str([c for c in told if b"file-selection" in c]))
+    time.sleep(2), ask("xdotool", "windowfocus", files)
+    if to := os.environ.get("RUN_PICTURES"):
+        subprocess.run(["import", "-window", "root", f"{to}/file_window.png"], env=x)
+    ask("xdotool", "type", str(file)), time.sleep(.5), ask("xdotool", "key", "Return")
+    l.until("!launcher.state.picking")
+    p.wait(lambda: l.said("the picker answered (a pick)"), "the pick didn't come back")
+    if to:
+        time.sleep(2), subprocess.run(["import", "-window", "root", f"{to}/after.png"], env=x)
+    l.quit()
+
+
 def test_dropped(p: "0.1.0", start):
     """A file let go of over the window goes to the game's files screen; elsewhere the page says where it belongs."""
     ready_game(p, setup=1, describe={"done": True, "ok": True, "title": "Game X", "find_words": "Show us.", "pick_words": "a file"}, look={"done": True, "ok": False, "summary": "Not here."})
@@ -433,7 +466,7 @@ def test_first_is_silent(p, start):
     check(not list((p.at / "wd/locks").glob("come-*")), "its wish is still there")
 
 
-TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
+TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_") and (k != "test_shown" or SCREEN)}
 
 
 def run(name, a):
