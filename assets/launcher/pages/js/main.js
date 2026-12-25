@@ -131,12 +131,12 @@ export function draw() {
   if (none)
     text(empty, about.online === false ? "Can't connect to the internet, and no game is installed yet.\n\nCheck your connection or firewall, then press CHECK FOR UPDATES to try again." : "");
 
-  const count = updates.waiting().length, own = quietly.launcherNeeds(), alone = quietly.gamesAlone();
+  const waits = updates.waiting(), count = waits.length, own = quietly.launcherNeeds(), alone = quietly.gamesAlone();
   buttons($("#top .buttons"), [
     {key: "settings", kind: "gear", "aria-label": "LAUNCHER SETTINGS", "aria-expanded": String(view.at.settings), draw: icon("cog"), on: !box, click: settings.toggle},
     ...own ? [flat("launcher", own.word, own.click, {kind: "flat check want", "aria-label": `${own.word}: ${about.name} ${about.update.version}`, on: !over})] : [],
     ...about.checking && !(alone && !none) ? [settings.check({kind: "flat check"})]
-      : count && alone ? [amber("updates", "UPDATE LAUNCHER", () => games.ask("update_launcher"), {kind: "amber check breathing", on: !over})]
+      : count && alone ? [amber("updates", "UPDATE LAUNCHER", () => games.ask("update_launcher"), {kind: "amber check breathing", on: !over && waits[0].can})]
       : count ? [amber("updates", `UPDATE ALL (${count})`, updates.askWhich, {kind: "amber check breathing", on: !over})]
       : alone && !none ? []  // the settings have it
       : [settings.check({kind: "flat check", on: !over})],

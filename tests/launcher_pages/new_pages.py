@@ -142,18 +142,22 @@ def test_room_by_the_list(p, start):
 
 
 def test_pages_with_the_switch_off(p, start):
-    """No package without the player; UPDATE ALL's action fetches it."""
+    """No package without the player; UPDATE ALL and its box fetch it."""
     site = Site(p)
     l = start()
     check(l.eval("launcher.ask('setting_set', {key: 'update_launcher_automatically', value: false}).then(a => a.ok)"), "the switch")
+    check(l.eval("launcher.ask('setting_set', {key: 'update_games_automatically', value: false}).then(a => a.ok)"), "the games' switch")   # else UPDATE LAUNCHER, without a box
     l.quit()
     site.offer(14, site.pack(14))
     l = start()
     l.until(f"{PAGES}.offered === 14")
     time.sleep(1)
     check(site.kept() == [] and not [x for x in p.web.asked if "/pages/" in x], "fetched by itself")
-    check(l.eval("launcher.ask('update_all', {games: [], launcher: true}).then(a => a.ok)"), "refused")
+    l.press("updates", "#top")
+    l.until("document.querySelector('#updates').innerText.includes('new screens')")
+    l.press("go", "#updates")
     l.until(f"{PAGES}.waiting === 14 && {PAGES}.offered === null && launcher.state.messages.some(m => m.kind === 'good')")
+    l.until("!document.querySelector('#top').innerText.includes('UPDATE ALL')")
     l.quit()
     l = start()
     check(number(l) == 14, "the next start")
