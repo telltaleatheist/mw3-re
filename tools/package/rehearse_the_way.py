@@ -4,11 +4,13 @@ one player's folder, take v2.7.0, then the first web-page launcher whole, then t
 docs/launcher.md, The way to 3.0.0 rehearsed, says what is checked, what stands in for what, and what no rehearsal shows.
 
   python3 -I tools/package/rehearse_the_way.py --old <folder> --first <folder> [--next <folder>] --stand <launcher_stand> --work <folder>
-        [--kind appimage|portable|setup|app[,...]] [--from v2.3.0,v2.5.2,v2.7.0,button] [--live <folder>] [--not-started] [--keep]
+        [--kind appimage|portable|setup|app[,...]] [--from v2.3.0,v2.5.2,v2.7.0,button] [--live <folder>] [--offer <file>] [--notes <file>] [--not-started] [--keep]
 
   --old    <folder>/<tag>/ with each released launcher's files, SHA256SUMS and SHA256SUMS.sig (gh release download <tag> -D <folder>/<tag>)
   --first, --next   a release's finished files for this system, with what the build measured (small-*.json, next-*.json)
   --not-started   the first web-page launcher is put in place and never started (a notarized Mac app from a terminal)
+  --offer  the first one's launcher-next.json as it is to be published ("offer": true); else one made from what the build measured
+  --notes  the first one's release page
   --stand  the build's launcher_stand (extern/re-kit/launcher/tests/app/stand.cpp), the installed games' program
   --live   the lists as they are out today, kept there: fetched when the folder isn't there
   --work   a new folder; removed at the end but with --keep or after a failure
@@ -149,7 +151,7 @@ class Pack:
         check(names, f'{folder}: no web-page launcher in it')
         self.tag = re.fullmatch(r'BattleTech-Launcher-(.+?)-(?:windows|linux|mac)[-.].+', next(iter(names.values())).name)[1]
         check(re.fullmatch(r'v\d+\.\d+\.\d+', self.tag), f"{folder}: {self.tag} is no release's tag: no launcher would take it")
-        self.version, self.at = self.tag[1:], at / self.tag
+        self.version, self.at, self.notes = self.tag[1:], at / self.tag, 'What is new in it.'
         self.at.mkdir(parents=True)
         names.update(instead or {})
         self.own = {k: self.at / f'BattleTech-Launcher-{self.tag}-{k}' for k in names}
@@ -173,7 +175,7 @@ class Pack:
             shutil.copyfile(sums, self.at / 'SHA256SUMS'), shutil.copyfile(folder / 'SHA256SUMS.sig', self.at / 'SHA256SUMS.sig')
 
     def release(self, host):
-        return {'tag_name': self.tag, 'name': self.tag, 'body': 'What is new in it.', 'draft': False, 'prerelease': False, 'html_url': f'https://{host}/{REPO}/releases/tag/{self.tag}',
+        return {'tag_name': self.tag, 'name': self.tag, 'body': self.notes, 'draft': False, 'prerelease': False, 'html_url': f'https://{host}/{REPO}/releases/tag/{self.tag}',
                 'assets': [{'name': p.name, 'size': p.stat().st_size, 'browser_download_url': f'https://{host}{HUB}{self.tag}/{p.name}'} for p in sorted(self.at.iterdir())]}
 
 
@@ -183,7 +185,7 @@ def pages_release(host):
             'assets': [{'name': n, 'size': 700000, 'browser_download_url': f'https://{host}{HUB}launcher-pages/{n}'} for n in ('battletech-pages-1.zip', 'SHA256SUMS', 'SHA256SUMS.sig')]}
 
 
-def with_next(live, pack, more):
+def with_next(live, pack, more, given=None):
     """The list out today with what the web-page launcher's release adds, as catalog_latest.py writes it."""
     import catalog_latest as c
     text = live.catalog
@@ -197,6 +199,9 @@ def with_next(live, pack, more):
     latest = doc['launcher']['latest']
     check(latest['tag'] == STEP, f"the list's latest is {latest['tag']}, not {STEP}")
     offer = {'offer': True, 'needs': pack.needs, **({'small': {'tag': pack.tag, 'files': pack.small}} if pack.small else {})}
+    if given:  # the release's own launcher-next.json, read and checked as publishing does
+        offer = c.read_offer(given)
+        check(offer, 'the launcher-next.json given does not offer anything')
     text = c.set_launcher(text, latest, c.next_entry(offer, doc, latest, [TEST_KEY, *live.sources['keys']]))
     return re.sub(r'"revision": (\d+)', lambda m: f'"revision": {int(m[1]) + more}', text, count=1)
 
@@ -207,7 +212,7 @@ class Server:
     def __init__(self, at, live, old):
         self.live, self.old, self.lists, self.packs = live, old, {}, []
         self.asked, self.outside, self.lock = [], [], threading.Lock()
-        self.not_started = False
+        self.not_started, self.given, self.at = False, None, at
         self.step = {}   # a file of v2.7.0's that is another here: its Setup's twin
         openssl = shutil.which('openssl') or r'C:\Program Files\Git\usr\bin\openssl.exe'
         subprocess.run([openssl, 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=rehearsal', '-keyout', str(at / 'server.key'), '-out', str(at / 'server.pem')],
@@ -258,7 +263,8 @@ class Server:
     def offer(self, *packs):
         """From now on the last of them is what the list offers, and all are out."""
         self.packs = packs
-        text = with_next(self.live, packs[-1], 1000 + len(packs)).encode()
+        text = with_next(self.live, packs[-1], 1000 + len(packs), self.given if len(packs) == 1 else None).encode()
+        (self.at / f'catalog-{len(packs)}.json').write_bytes(text)  # what the launchers read, to look at
         self.lists = {}
         for u in self.live.sources['catalog']:
             self.lists[u], self.lists[u + '.sig'] = text, signature(text).hex().encode() + b'\n'
@@ -696,6 +702,7 @@ def main():
     ap.add_argument('--stand', type=path, required=True), ap.add_argument('--work', type=path, required=True), ap.add_argument('--live', type=path)
     ap.add_argument('--kind', default='app' if MAC else 'portable,setup' if WINDOWS else 'appimage')
     ap.add_argument('--from', dest='ways', default='v2.3.0,v2.5.2,v2.7.0,button'), ap.add_argument('--keep', action='store_true')
+    ap.add_argument('--offer', type=path), ap.add_argument('--notes', type=path)
     ap.add_argument('--not-started', action='store_true', help="up to the first web-page launcher in place, by UPDATE; it is never started, not even for its --version")
     a = ap.parse_args()
     check(not a.work.exists(), f'{a.work} is there already')
@@ -707,10 +714,15 @@ def main():
         KINDS['app'] = ('mac-arm64.dmg' if subprocess.run(['sysctl', '-n', 'hw.optional.arm64'], capture_output=True, text=True).stdout.strip() == '1' else 'mac-intel.dmg', '-mac.dmg')
     server = Server(a.work, live, a.old)
     server.not_started = a.not_started
+    if a.offer:
+        server.given = a.work / 'offer'
+        (server.given / 'catalog').mkdir(parents=True)
+        shutil.copyfile(a.offer, server.given / 'catalog/launcher-next.json')
     for kind in a.kind.split(','):
         name, ending = KINDS[kind]
         at = a.work / 'packs' / kind
         packs = [Pack(f, at) for f in (a.first, a.next) if f]
+        notes = a.notes.read_text('utf-8') if a.notes else packs[0].notes
         wants = {p.tag: unpacked(kind, p.own['windows.zip' if kind == 'setup' else name], at / f'{p.tag}-in') for p in packs}
         real = None
         for tag in {STEP, *(w for w in ways if w != 'button')}:
@@ -722,6 +734,7 @@ def main():
             a.twins = {tag: twin(tag, wants[tag], at) for tag in wants if tag not in [p.tag for p in packs]}
             packs = [Pack(f, a.work / 'packs/twins', twins_of(p, wants[p.tag], at)) for f, p in zip((a.first, a.next), packs)]
             server.step = step_with(a.old / STEP, a.twins[STEP], at / 'step')
+        packs[0].notes = notes
         for way in ways:
             w = None
             try:

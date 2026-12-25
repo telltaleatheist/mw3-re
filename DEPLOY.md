@@ -268,6 +268,7 @@ its finished files in `<first>` and a next version's in `<next>` (without `--nex
 
     python3 -I tools/package/rehearse_the_way.py --old <old> --first <first> --next <next> --stand <launcher_stand> --work <new folder>
 
+With `--offer <launcher-next.json> --notes <release page>` the old launchers read the offer and the page to be published.
 The Mac's takes `--not-started` with notarized files. The checkout needs the old releases' tags (Windows' twins).
 
 **The homes' "downloads" addresses** (BT-206) go in after the step to the next launcher (2.7.0) is live, as a catalog
