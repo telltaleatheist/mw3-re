@@ -12471,7 +12471,7 @@ TEST(launcher_installs_work_with_the_real_files_and_no_window) {
     };
     on.running = [](int) { return std::nullopt; };
     on.comes_by_itself = [](int) { return false; };
-    on.ended_by_itself = [](int, bool, const std::string&, const std::string&, const std::string&) {};
+    on.ended_by_itself = [](int, bool, const std::string&, const std::string&, const sdlfe::own::Result&) {};
     on.answer_needed = [](int) {};
     on.files_will_change = [](int) { return nullptr; };
     on.work_begins = [](int, bool) {};
@@ -12755,15 +12755,15 @@ TEST(launcher_finishes_a_background_update_being_put_in_place) {
 }
 
 #if defined(__APPLE__)
-// The disk fills up while UPDATE ALL unpacks the first of two games (a disk image of 8 MB; its new version needs 30): it
-// failed (the words, today's, don't name the disk), its old version stays whole, and the next game, a small one, still
+// The disk fills up while UPDATE ALL unpacks the first of two games (a disk image of 100 MB; its new version needs 120,
+// which nothing said before): it failed and says so (BT-260), its old version stays whole, and the next game, a small one, still
 // goes in.
 TEST(launcher_update_all_with_a_full_disk) {
   namespace fs = std::filesystem;
   const std::string dir = std::string(MW3_TEST_TMP) + "/launcher_full_disk";
   std::error_code ec;
   fs::remove_all(dir, ec);
-  GameX x(dir, "file://" + dir, true, false, true, size_t{30} << 20);
+  GameX x(dir, "file://" + dir, true, false, true, size_t{120} << 20);
   add_game(x, {'Y', true});
   const auto said = [](const std::string& command) {
     std::string out;
@@ -12789,7 +12789,7 @@ TEST(launcher_update_all_with_a_full_disk) {
   EXPECT(::mkdtemp(at.data()) != nullptr);
   disk.at = at;
   const std::string image = dir + "/disk.dmg";
-  const std::string made = said("/usr/bin/hdiutil create -size 8m -fs HFS+ -volname several " + image);
+  const std::string made = said("/usr/bin/hdiutil create -size 100m -fs HFS+ -volname several " + image);
   const std::string attached = said("/usr/bin/hdiutil attach -nobrowse -noautoopen -mountpoint '" + at + "' " + image);
   if (const size_t dev = attached.find("/dev/disk"); dev != std::string::npos) disk.device = attached.substr(dev, attached.find_first_of(" \t\n", dev) - dev);
   EXPECT(!disk.device.empty());
@@ -12802,7 +12802,7 @@ TEST(launcher_update_all_with_a_full_disk) {
   x.env.push_back({"MW3_LAUNCHER_UPDATE_ALL", "1"});
   const std::string log = x.end(x.start()), ended = all_ended(log);
   std::printf("  %s\n", ended.c_str());
-  EXPECT(ended.rfind("Game X 0.2.0: failed: ", 0) == 0 && has(ended, "could not unpack") && has(ended, "; Game Y 0.2.0: done"));
+  EXPECT(ended.rfind("Game X 0.2.0: failed: ", 0) == 0 && has(ended, "there is no room for it on the disk. Nothing was installed") && has(ended, "; Game Y 0.2.0: done"));
   EXPECT(same_files(old, files_under(at + "/games/Game X")) && tag_in(dir, "Game Y") == "bty-v0.2.0" && !leftovers(dir));
   if (!check::failures) fs::remove(dir + "/games", ec);
 }

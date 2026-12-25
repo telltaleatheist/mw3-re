@@ -2538,6 +2538,8 @@ download (less what is kept) where it lands, and what is installed beside the ol
 else three times the package (an AppImage: its own size). Folders on one disk count together, with the kit's spare
 (`rekit::space_spare`, 64 MB). Too little: UPDATE says how much is needed and how much there is, a background one only the
 log; it isn't an update that failed, so the next start looks again. `MW3_FREE_SPACE` stands in for the free bytes.
+A game's download is looked at in the same way (BT-260), with what every other download has yet to write (`sdlfe::Room`).
+Without the catalog's `unpacked` a game counts its file's own size once more, not three times: nothing is kept out by a guess.
 
 **A stopped download goes on (BT-206).** The launcher's own update keeps its part in `launcher-download/` in the data
 folder: `<file>.part`, and `<file>.part.txt` with the whole file's sum and size. A quit, a crash or a lost connection
