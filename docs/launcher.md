@@ -850,6 +850,8 @@ setup's own fractions.
   host), then `setting up`.
 - CANCEL stops the whole press: parts installed stay, the partial file is
   removed, UPDATE ALL's rows still waiting are skipped ("canceled").
+  While a game is unpacked too (BT-255), for a picked file as well; once its
+  files go in it finishes, and CANCEL is off.
 - The log: `job: <name>: <parts> (<total> in all)` at the press, a line as
   the part changes and once a second, `job: <key> left out: <why>`, and
   `job: ended at <in> of <total>: ...`. The SHA256SUMS fetched first (a few

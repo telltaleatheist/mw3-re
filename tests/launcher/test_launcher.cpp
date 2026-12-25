@@ -12225,8 +12225,7 @@ void add_game_y(const GameX& x) { add_game(x, {}); }
 }  // namespace
 
 // CANCEL half way through each: the game's folder and its settings as they were, nothing of the download left, the game
-// told to stop where it does the work itself. "update": the next UPDATE goes through. "file": its words, an error's, are
-// today's behavior, not what they should be (a story of its own).
+// told to stop where it does the work itself. "update": the next UPDATE goes through.
 TEST(launcher_stopped_half_way_leaves_the_game_as_it_was) {
   namespace fs = std::filesystem;
   struct Case {
@@ -12239,7 +12238,7 @@ TEST(launcher_stopped_half_way_leaves_the_game_as_it_was) {
                         Case{"linked_itself", "GAME X UPDATE", "", "work stage: At it", "launcher: Canceled."},
                         Case{"uninstall_itself", "GAME X SETTINGS", "UNINSTALL|UNINSTALL", "work stage: At it", "Nothing was removed: Canceled."},
                         Case{"uninstall_behind_an_update", "GAME X SETTINGS", "UNINSTALL|UNINSTALL", "work stage: Stopping its update", "Canceled. Nothing was removed."},
-                        Case{"file", "GAME X SETTINGS", "LOCATE THE REBUILD", "work stage: Unpacking", "Nothing was installed: canceled."}}) {
+                        Case{"file", "GAME X SETTINGS", "LOCATE THE REBUILD", "work stage: Unpacking", "Canceled. Nothing was installed."}}) {
     const std::string n = c.name, dir = std::string(MW3_TEST_TMP) + "/launcher_stopped_" + n, L = dir + "/games/Game X", to = dir + "/Picked", linked = dir + "/linked/btx";
     const bool installs = n == "install" || n == "file", link = n.rfind("linked", 0) == 0, asked = n == "linked_itself" || n.rfind("uninstall", 0) == 0;
     std::error_code ec;
@@ -12437,7 +12436,7 @@ TEST(launcher_installs_work_with_the_real_files_and_no_window) {
   std::error_code ec;
   fs::remove_all(dir, ec);
   EXPECT(sdlfe::games::file_work().missing().empty());
-  const GameX x(dir, "file://" + dir, false);
+  const GameX x(dir, "file://" + dir, false, false, true, size_t{100} << 20);  // long enough at the unpacking for a CANCEL
   put_btx(mine, "0.3.0", dir, "");
   std::fflush(stdout);
   const pid_t pid = fork();
@@ -12455,6 +12454,7 @@ TEST(launcher_installs_work_with_the_real_files_and_no_window) {
     core::Games games([](const core::Question&, const std::atomic<bool>&) { return core::Answer(); });
     core::Jobs jobs(&games, [](int) {}, [](const core::Job&, const sdlfe::own::Result&) {});
     std::string said, kept;
+    bool canceled = false;
     const auto look = [&](int) {
       u::InstalledGame record;
       std::string prog;
@@ -12478,7 +12478,7 @@ TEST(launcher_installs_work_with_the_real_files_and_no_window) {
     on.keep = [&](const std::string& k, const std::string& v) { kept += k + "=" + v + "\n"; };
     on.keep_entry = [](const std::string&) {};
     on.look_again = look;
-    on.install_ended = [&](const sdlfe::own::Result& r) { said = r.summary; };
+    on.install_ended = [&](const sdlfe::own::Result& r) { said = r.summary, canceled = r.cancelled; };
     on.list_may_be_newer = [] {};
     on.counted = [](const core::Count&) {};
     on.game_is_in = [&](const sdlfe::games::Done&, const std::optional<core::Where>&, bool, bool) { look(i); };
@@ -12495,6 +12495,11 @@ TEST(launcher_installs_work_with_the_real_files_and_no_window) {
       std::printf("    %s\n", said.c_str());
       return !jobs.now();
     };
+    const auto stopped_at = [&](const char* stage) {  // CANCEL once that is said (BT-255)
+      for (int k = 0; k < 60000 && jobs.now() && !jobs.now()->done && jobs.now()->progress().stage.rfind(stage, 0) != 0; ++k) std::this_thread::sleep_for(std::chrono::microseconds(200));
+      canceled = false;
+      return over(true) && canceled && said == "Canceled. Nothing was installed.";
+    };
     core::Where to;
     to.game = i, to.folder = L;
     check("every function is there", installs.missing().empty());
@@ -12508,6 +12513,9 @@ TEST(launcher_installs_work_with_the_real_files_and_no_window) {
     installs.update(i);
     check("an update stopped at once changes nothing", over(true) && same_files(was, files_under(L)));
     installs.update(i);
+    check("an update stopped as it is unpacked changes nothing", stopped_at("Installing Game X 0.2.0") && same_files(was, files_under(L)) && files_under(dir + "/tmp").empty());
+    std::ofstream(L + "/rebuild-game.txt") << "game=btx\ntag=btx-v0.1.0\nfrom=github\n", look(i);
+    installs.update(i);
     check("an update", over() && has(text_of(L + "/rebuild-game.txt"), "tag=btx-v0.2.0"));
     fs::create_directories(L + "/install"), std::ofstream(L + "/install/theirs.dat") << "x";
     installs.uninstall({i, L + "/install"});  // not marked as ours: left alone
@@ -12515,6 +12523,29 @@ TEST(launcher_installs_work_with_the_real_files_and_no_window) {
     fs::remove_all(L);
     installs.check_file({dir + "/rel/btx-v0.2.0-test.zip", "", i});
     check("a file checked", over() && checked.game == i && checked.sha256.size() == 64);
+    installs.install_file(checked, to, dir + "/games", std::vector<std::string>(static_cast<size_t>(u::game_count()), dir + "/games/Game X"));
+    check("a picked file stopped as it is unpacked leaves nothing", stopped_at("Unpacking") && !fs::exists(L + "/btx") && !fs::exists(L + "/.incoming"));
+#if defined(__APPLE__) || defined(__linux__)
+    {  // the system's own kind of package, stopped at its second file or as it unpacks itself
+      const std::string src = dir + "/src";
+      fs::create_directories(src + "/X.app/Contents");
+      for (const char* n : {"a", "b", "c"}) std::ofstream(src + "/X.app/Contents/" + n) << n;
+#if defined(__APPLE__)
+      const std::string file = dir + "/x.dmg";
+      std::system(("/usr/bin/hdiutil create -quiet -fs HFS+ -volname X -srcfolder '" + src + "' -format UDZO '" + file + "'").c_str());
+      unsetenv("TMPDIR");  // macOS mounts nothing on an outside drive's folder
+#else
+      const std::string file = dir + "/x.AppImage";
+      std::ofstream(file) << "#!/bin/sh\nmkdir squashfs-root\nexec sleep 30\n";
+#endif
+      int asked = 0;
+      const auto from = std::chrono::steady_clock::now();
+      const sdlfe::games::Done d = sdlfe::games::install_file(dir + "/games", nullptr, file, "", [&](double, const std::string& w) { return w != "Unpacking" || ++asked < 5; });
+      std::printf("    %s\n", d.words.c_str());
+      check("the system's own package stopped as it is unpacked leaves nothing",
+            d.cancelled && !d.ok && d.words == "Canceled. Nothing was installed." && !fs::exists(dir + "/games/.incoming") && std::chrono::steady_clock::now() - from < std::chrono::seconds(25));
+    }
+#endif
     sdlfe::games::claim_game_folder(L, g, &why);  // as DOWNLOAD and INSTALL do once asked where
     installs.install_file(checked, to, dir + "/games", std::vector<std::string>(static_cast<size_t>(u::game_count()), dir + "/games/Game X"));
     check("a picked file", over() && fs::exists(L + "/btx") && has(text_of(L + "/rebuild-game.txt"), checked.sha256.c_str()) && !fs::exists(dir + "/games/Game X"));
