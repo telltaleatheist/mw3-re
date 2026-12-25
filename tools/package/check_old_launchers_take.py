@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The check that launchers already released take a catalog carrying a new field: "report" (BT-100), or the launcher's
-"next" (BT-206) or its "pages" (BT-258), or the games' files' "unpacked" (BT-269).
+"next" (BT-206), its "pages" (BT-258) or its "banner" (BT-247), or the games' files' "unpacked" (BT-269).
 
 Each release's own Mac app (downloaded from its GitHub release, run from a copy, never installed) reads two catalogs
 signed by a key made for this run: this checkout's catalog/games.json with every address's host made example.invalid
@@ -8,11 +8,11 @@ and its revision raised, once as it is and once with the field added. A launcher
 one with the field too: the same revision in use, and no catalog line in its log that the plain one's lacks. For
 "next" both name a newer release under "latest", the releases lists hold it and each game's newest too, and the whole
 log must be the same: that release offered and its file asked for, each game's release offered, nothing of the "next"
-one said. "pages" and "unpacked" are checked the same way. That is done twice, with the homes as they are and with a "downloads" address, which 2.5.4 on needs to go
+one said. "pages", "banner" and "unpacked" are checked the same way. That is done twice, with the homes as they are and with a "downloads" address, which 2.5.4 on needs to go
 by the catalog alone. Mac only (hdiutil, ditto); headless, no sound,
 no network but the downloads.
 
-  python3 -I tools/package/check_old_launchers_take.py <work folder> [--field next|pages|unpacked] [--tags v2.5.2,v2.4.3,...]
+  python3 -I tools/package/check_old_launchers_take.py <work folder> [--field next|pages|banner|unpacked] [--tags v2.5.2,v2.4.3,...]
   (default: every launcher release from v2.3.0 on; the work folder must be empty or not exist)
 """
 import argparse
@@ -75,6 +75,14 @@ def pages_catalogs(text):
     return plain, with_launcher(plain, {'latest': json.loads(plain)['launcher']['latest'], 'pages': entries})
 
 
+def banner_catalogs(text):
+    """The plain catalog as above, and the one with items of the launcher's banner beside "latest"."""
+    plain = next_catalogs(text)[0]
+    items = [{'key': 'news', 'title': 'Some news', 'words': 'One line about it.', 'link': 'https://example.invalid/news', 'until': '2099-12-31',
+              'pictures': [{'name': 'wide', 'file': 'news.png', 'sha256': 'ab' * 32}]}, {'key': 'calm', 'title': 'Words alone'}]
+    return plain, with_launcher(plain, {'latest': json.loads(plain)['launcher']['latest'], 'banner': items})
+
+
 def unpacked_catalogs(text):
     """The plain catalog as above without a size, and the one where each game's files say theirs."""
     plain = re.sub(r', "unpacked": \d+', '', next_catalogs(text)[0])
@@ -107,6 +115,8 @@ def catalogs(work, key, field, downloads=False):
         text, with_field = next_catalogs(text)
     elif field == 'pages':
         text, with_field = pages_catalogs(text)
+    elif field == 'banner':
+        text, with_field = banner_catalogs(text)
     elif field == 'unpacked':
         text, with_field = unpacked_catalogs(text)
     else:
@@ -211,7 +221,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('work')
     ap.add_argument('--tags')
-    ap.add_argument('--field', choices=('report', 'next', 'pages', 'unpacked'), default='report')
+    ap.add_argument('--field', choices=('report', 'next', 'pages', 'banner', 'unpacked'), default='report')
     a = ap.parse_args()
     work = Path(a.work).resolve()
     if work.exists() and any(work.iterdir()):

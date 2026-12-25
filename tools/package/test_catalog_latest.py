@@ -168,6 +168,18 @@ class Latest(unittest.TestCase):
         self.assertEqual(self.apply(text), (text, []))
         self.assertEqual(catalog_latest.strip(text), CATALOG)  # never in the built-in copy
 
+    def test_the_banner_is_kept(self):
+        """launcher.banner, written by hand, stays too, with and without pages beside it."""
+        banner = [{'key': 'kites', 'title': 'Kites, "and" more', 'link': 'https://example.invalid/a,b'}]
+        for had in ({'banner': banner}, {'pages': [{'number': 14}], 'banner': banner}):
+            text = CATALOG.replace('\n  "catalog_sources"', '\n  "launcher": ' + json.dumps(had) + ',\n  "catalog_sources"')
+            self.release('mw3-re', 'v2.6.0', {'L.zip': b'l'})
+            text, _ = self.apply(text)
+            now = json.loads(text)['launcher']
+            self.assertEqual((now.pop('latest')['tag'], now), ('v2.6.0', had))
+            self.assertEqual(self.apply(text), (text, []))
+            self.assertEqual(catalog_latest.strip(text), CATALOG)
+
     def test_refusals(self):
         self.release('mw3-re', 'v2.6.0', {'L.zip': b'l'})
         self.release('revenge-re', 'chr-v1.0.0', {'R.zip': b'r'}, signer=self.other)
@@ -278,6 +290,28 @@ class Latest(unittest.TestCase):
             f.write_text(json.dumps(bad))
             with self.assertRaises(catalog_latest.Refused, msg=bad):
                 catalog_latest.read_offer(self.dir)
+
+    def test_check_catalog_banner(self):
+        """The banner's items: a good list passes, and each thing the launcher would leave out is named."""
+        import hashlib
+        import check_catalog
+        (self.dir / 'a.png').write_bytes(b'a')
+        sum_ = hashlib.sha256(b'a').hexdigest()
+        pic = {'name': 'wide', 'file': 'a.png', 'sha256': sum_}
+        good = {'key': 'kites', 'title': 'Kites', 'words': 'One line.', 'link': 'https://example.invalid/a?b=c', 'until': '2027-01-31', 'pictures': [pic]}
+        faults = lambda items, games=(): check_catalog.banner_faults(items, games, self.dir)
+        self.assertEqual(faults([good, {'key': 'calm', 'title': 'Words alone'}], [{'cover': 'a.png', 'cover_sha256': sum_}]), [])
+        for change, said in (({'key': 'A b'}, 'no key'), ({'title': ''}, 'no title'), ({'title': 'x' * 101}, 'no title'), ({'words': 'a\nb'}, 'no title'), ({'links': []}, 'no launcher knows'),
+                             ({'link': 'http://example.invalid/'}, 'its link'), ({'link': ''}, 'its link'), ({'link': 'https://a.invalid/a b'}, 'its link'), ({'link': 'https://me@a.invalid/'}, 'its link'),
+                             ({'until': '31.1.2027'}, 'its until'), ({'until': None}, 'its until'), ({'pictures': pic}, 'its pictures'), ({'pictures': [pic, pic]}, 'its pictures'),
+                             ({'pictures': [{**pic, 'file': '../a.png'}]}, 'plain .png'), ({'pictures': [{**pic, 'file': 'b.png'}]}, 'is not in'), ({'pictures': [{**pic, 'sha256': 'ab' * 32}]}, 'is not its sha256')):
+            with self.subTest(change):
+                bad = faults([{**good, **change}])
+                self.assertEqual(len(bad), 1)
+                self.assertIn(said, bad[0])
+        self.assertIn('there twice', faults([good, good])[0])
+        self.assertIn('at most 8', faults([{'key': f'n{i}', 'title': 'x'} for i in range(9)])[0])
+        self.assertIn("a game's", faults([good], [{'cover': 'a.png', 'cover_sha256': 'cd' * 32}])[0])
 
     def test_check_catalog_rule(self):
         self.release('revenge-re', 'chr-v1.0.0', {'R.zip': b'r'})

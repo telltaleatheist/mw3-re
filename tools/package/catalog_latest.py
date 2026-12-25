@@ -21,6 +21,7 @@ launcher's own and "tag" to name one release instead of the newest. "offer" fals
 offered: publishing that takes a next one back.
 
 "pages" beside them are the packages of the launcher's pages, written by the kit's tools/pages/pages.py: kept as they are.
+So is "banner", the items of its banner, written by hand (docs/launcher.md, The banner's items).
 
 The releases lists come from `gh api` (signed in: GitHub's hourly limit does not apply); MW3_RELEASES_STANDIN=<dir>
 (checks) reads <dir>/<repo>.json instead, and its assets' addresses may be file://.
@@ -253,9 +254,10 @@ def set_game(text, key, entry):
 
 
 def set_launcher(text, entry, following=None):
-    kept = (json.loads(text).get('launcher') or {}).get('pages')
+    had = json.loads(text).get('launcher') or {}
+    kept = {k: had[k] for k in ('pages', 'banner') if had.get(k)}
     text = re.sub(r'\n  "launcher": [^\n]*,(?=\n)', '', text)
-    entry = {**({'latest': entry} if entry else {}), **({'next': following} if entry and following else {}), **({'pages': kept} if kept else {})}
+    entry = {**({'latest': entry} if entry else {}), **({'next': following} if entry and following else {}), **kept}
     if not entry:
         return text
     m = re.search(r'\n  "catalog_sources": ', text) or re.search(r'\n  "families": ', text)

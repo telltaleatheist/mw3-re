@@ -8,7 +8,7 @@ xdotool, import (ImageMagick) and zenity, test_shown has the real file window to
 MW3_VULKAN_CHECK=ok is set, for WSL has no Vulkan and the launcher's box about it would come before every screen; the ledger's
 launcher tests need it there too.
 Everything is in a folder that is removed; nothing of the player's is read or written. Windows, Mac and Linux."""
-import argparse, contextlib, hashlib, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, traceback, zipfile
+import argparse, contextlib, hashlib, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, traceback, zipfile, zlib
 
 EXE = ".exe" if os.name == "nt" else ""
 HERE = pathlib.Path(__file__).resolve().parent
@@ -741,6 +741,47 @@ def test_window_by_hand(p, start):
     asked = (pack / "asked").read_text() if (pack / "asked").exists() else "nothing"
     (pack / "stop").write_text("")
     check(code == 0 and asked == "PLAY\n", f"the launcher wasn't started, alone: {code} {said} {asked}")   # the stand-in's word for no arguments
+
+
+def with_banner(p, items, signed=True):
+    """The place's list with these items of the launcher's banner."""
+    text = json.dumps({**json.loads((HERE / "run/catalog.json").read_text()), "launcher": {"banner": items}}).encode()
+    (p.at / "catalog.json").write_bytes(text)
+    if signed:
+        (p.at / "catalog.json.sig").write_text(signature(text).hex() + "\n")
+
+
+def test_banner(p, start):
+    """The signed list's banner items: words, a checked picture, and a link that opens in the player's browser (a hidden
+    launcher only says so). Of a list nobody signed: nothing."""
+    small = lambda color: b"\x89PNG\r\n\x1a\n" + b"".join(len(d).to_bytes(4, "big") + k + d + zlib.crc32(k + d).to_bytes(4, "big") for k, d in (
+        (b"IHDR", bytes([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0])), (b"IDAT", zlib.compress(b"\0" + color)), (b"IEND", b"")))
+    (p.at / "art").mkdir()
+    (p.at / "art/kites.png").write_bytes(small(b"abc")), (p.at / "art/other.png").write_bytes(small(b"xyz"))
+    sum_ = hashlib.sha256(small(b"abc")).hexdigest()
+    items = [{"key": "kites", "title": "Kites", "words": "One line.", "link": "https://example.invalid/kites", "pictures": [{"name": "wide", "file": "kites.png", "sha256": sum_}]},
+             {"key": "changed", "title": "Its picture isn't the list's", "pictures": [{"name": "wide", "file": "other.png", "sha256": sum_}]},
+             {"key": "plain", "title": "No https", "link": "http://example.invalid/plain"}]
+    with_banner(p, items, signed=False)
+    l = start()
+    l.until("launcher.state.games.length > 0")
+    check(l.eval("launcher.state.banner.items.length") == 0 and l.eval(f"!{GAME}"), "it took a list that isn't signed")
+    l.quit()
+    with_banner(p, items)
+    l = start()
+    l.until("launcher.state.banner.items.length === 2")
+    of = "launcher.state.banner.items[%d]"
+    check(l.eval("launcher.state.banner.items.map(i => i.id).join()") == "kites,changed", "the item without https is there")
+    check(l.eval(f"Object.keys({of % 1}.art).length") == 0, "a picture with a wrong sum is shown")
+    check(not list((p.at / "wd").rglob("other.png")), "a picture with a wrong sum was kept")
+    l.until(f"(window.pic ||= Object.assign(new Image(), {{src: {of % 0}.art.wide}})).naturalWidth === 1")
+    l.eval(f"(document.body.append(Object.assign(document.createElement('button'), {{id: 'item', style: 'position: fixed; inset: 0; z-index: 99', onclick: () => launcher.ask('open_link', {{item: {of % 0}.id, link: {of % 0}.link}})}})), 1)")
+    check(l.eval("(document.querySelector('#item').click(), launcher.ask('open_link', {item: 'kites', link: 'web'}).then(a => a.error?.code))") == "no_press", "it opens with no press")
+    check(not l.said("launcher: opens "), "it opened something by itself")
+    l.test("click", "#item")
+    p.wait(lambda: l.said("launcher: opens https://example.invalid/kites\n"), "it didn't open the link")
+    l.eval("(document.querySelector('#item').remove(), 1)")
+    l.quit()
 
 
 ONLY = {"test_shown": bool(SCREEN), "test_window_by_hand": os.name == "nt"}

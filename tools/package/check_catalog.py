@@ -9,20 +9,68 @@ The newest releases (BT-97, catalog_latest.py) are the exception: a launcher's o
 catalog built into it, and every release raises the live revision. So the built-in copy is the live one less its
 "latest" entries and its "launcher" line, at the live revision or one before it that differs only in those
 (publish_catalog.py ran since). The launcher takes the newest releases from a fetched catalog only, one whose
-revision is at least its built-in one's. `--write` writes the built-in copy so from the live one.
+revision is at least its built-in one's. The live list's banner items (BT-247) are held to what the launcher takes, each
+picture in catalog/art at its sum. `--write` writes the built-in copy so from the live one.
 
     python3 -I tools/package/check_catalog.py [<checkout>]           exit 0 when it holds; else 1, saying what to do
     python3 -I tools/package/check_catalog.py --write [<checkout>]   the built-in copy written from the live one first
 """
+import datetime
 import hashlib
 import json
 import pathlib
+import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import catalog_latest  # noqa: E402
 
 ART = ('cover', 'banner')  # what 2.5.0 draws
+
+
+def banner_faults(items, games, art):
+    """What the launcher would leave out of "launcher.banner" (the kit's src/catalog.cpp, read_banner), or never show."""
+    if not isinstance(items, list) or len(items) > 8:
+        return ['launcher banner: not a list of at most 8']
+    bad, keys = [], set()
+    text = lambda v, most: isinstance(v, str) and len(v.encode()) <= most and not any(ord(c) < 32 for c in v)
+    plain = lambda v: isinstance(v, str) and re.fullmatch('[a-z0-9_-]{1,40}', v) is not None
+    of_games = {g.get(f): g.get(f + '_sha256') for g in games for f in ('badge', 'heading_badge', 'card', 'cover', 'banner') if g.get(f)}
+    for n, b in enumerate(items):
+        where = f'launcher banner[{n}]'
+        if not isinstance(b, dict) or not plain(b.get('key')) or b['key'] in keys:
+            bad.append(f'{where}: no key of a-z, 0-9, - and _, or one that is there twice')
+            continue
+        keys.add(b['key'])
+        where += f' ({b["key"]})'
+        for unknown in sorted(set(b) - {'key', 'title', 'words', 'link', 'until', 'pictures'}):
+            bad.append(f'{where}: no launcher knows {unknown!r}')
+        if not b.get('title') or not text(b['title'], 100) or not text(b.get('words', ''), 300):
+            bad.append(f'{where}: no title, or its title is longer than 100 bytes, or its words than 300')
+        link = b.get('link', 'https://a.b/')
+        host = re.fullmatch(r'https://([A-Za-z0-9.-]+)(/[!-\[\]-~]*)?', link) if isinstance(link, str) else None
+        if not host or '.' not in host[1] or '..' in link:
+            bad.append(f'{where}: its link {link!r} is not https:// and a plain host')
+        try:
+            if 'until' in b and datetime.date.fromisoformat(b['until']).isoformat() != b['until']:
+                raise ValueError
+        except (TypeError, ValueError):
+            bad.append(f'{where}: its until {b["until"]!r} is not a date (YYYY-MM-DD)')
+        pictures = b.get('pictures', [])
+        if not isinstance(pictures, list) or len(pictures) > 4 or any(not isinstance(p, dict) for p in pictures) or len({str(p.get('name')) for p in pictures}) != len(pictures):
+            bad.append(f'{where}: its pictures are not a list of at most 4, each with a name of its own')
+            continue
+        for p in pictures:
+            file, want = p.get('file'), p.get('sha256')
+            if not plain(p.get('name')) or not isinstance(file, str) or not re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]{0,59}\.png', file) or '..' in file:
+                bad.append(f'{where}: a picture without a plain name and a plain .png file')
+            elif not (art / file).is_file():
+                bad.append(f'{where}: its picture {file} is not in {art}')
+            elif hashlib.sha256((art / file).read_bytes()).hexdigest() != want:
+                bad.append(f'{where}: {art / file} is not its sha256')
+            elif of_games.get(file, want) != want:
+                bad.append(f'{where}: its picture {file} is named as a game\'s')
+    return bad
 
 
 def main():
@@ -86,6 +134,8 @@ def main():
                     or '\\' in d or any(d.count(m) != 1 for m in ('{repo}', '{tag}', '{name}'))):
                 bad.append(f'{name}: homes {h.get("key")}: downloads {d!r} is not https:// and a plain host with {{repo}}, '
                            f'{{tag}} and {{name}} once each')
+    if 'banner' in (live_full.get('launcher') or {}):
+        bad += banner_faults(live_full['launcher']['banner'], live_full.get('games', []), root / 'catalog' / 'art')
     carried = root / 'assets' / 'launcher'
     for g in built_in.get('games', []):
         for field in ART:

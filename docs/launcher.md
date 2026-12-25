@@ -2585,6 +2585,20 @@ A `pages` beside them (BT-258, the kit's `docs/plan-launcher-pages.md`) lists th
 `tools/pages/pages.py` writes it; `catalog_latest.py` keeps it as it is. The built-in catalog never has it: a launcher takes
 `launcher` from a fetched catalog only, and has pages of its own.
 
+**The banner's items** (BT-247): a `banner` beside them, news or another launcher, shown without a launcher release:
+
+    "banner": [{"key": "kites", "title": "The kite launcher", "words": "One line.", "link": "https://...",
+                "until": "2027-01-31", "pictures": [{"name": "wide", "file": "kites.png", "sha256": "..."}]}]
+
+- Written by hand; `catalog_latest.py` keeps it as it is, and `check_catalog.py` says what a launcher wouldn't take. All but
+  `key` and `title` may be left out. `until` is the last day it is shown. At most eight.
+- A picture is a PNG in `catalog/art`, fetched as the games' are and shown only while it has the list's sum. A changed one
+  gets a new file name, so launchers with the older list keep theirs.
+- What a page gets, and how the link opens: the kit's `docs/plan-launcher-pages.md`, 2.2 and 2.3.
+- Launchers before 3.0.0 pass over it (`check_old_launchers_take.py --field banner`).
+- Tests: `catalog_reads_the_banner_items`, `catalog_leaves_out_a_bad_banner_item_alone`, `app_banner`,
+  `window_banner_link` (the kit's), `tests/launcher_pages/run.py --only banner` and `tools/package/test_catalog_latest.py`.
+
 - **`latest` stays on the last release with the old names**, for good. Launchers before this one read nothing else
   there: from 2.3.0 on, each takes a catalog with `next` as it takes one without
   (`tools/package/check_old_launchers_take.py --field next`), and so does every game's own updater.
