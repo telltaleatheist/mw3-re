@@ -1,6 +1,7 @@
 [
  {"name": "game", "about": "A game's page: ready, with an update", "do": [["click", "#banner .gear"]], "today": "game_mcg", "sizes": [[854, 480], [1920, 1080], [1024, 768]], "patch": {"by_hand": ["games", "launcher"]}},
  {"name": "game_up_to_date", "about": "Nothing newer", "patch": {"store": {"picked": "mw3"}}, "do": [["click", "#banner .gear"]], "today": "game_mw3"},
+ {"name": "game_delisted", "about": "No longer in the games list: it plays, nothing newer comes", "patch": {"store": {"picked": "mw3"}, "games": {"mw3": {"delisted": true}}}, "do": [["click", "#banner .gear"]]},
  {"name": "game_needs", "about": "It needs two others, one's files missing: SET UP picks the first missing one", "patch": {"store": {"picked": "mw1"}}, "do": [["click", "#banner .amber"], ["key", "Down"], ["key", "Up"]], "today": "game_mw1", "sizes": [[854, 480]]},
  {"name": "game_needs_first", "about": "Not installed, and what it needs comes first", "patch": {"store": {"picked": "mw1"}, "games": {"mw1": {"status": "available", "installed": null, "can": {"install": true, "uninstall": false}, "next": {"action": "install", "input": {}}, "files": {"0": {"status": "with_game", "words": "Downloaded with the game."}}}, "pm": {"is": "no_build"}}}, "do": [["click", "#banner .gear"]]},
  {"name": "game_available", "about": "Not installed: DOWNLOAD", "patch": {"store": {"picked": "mw1r"}}, "do": [["click", "#banner .gear"]], "today": "game_mw1r"},

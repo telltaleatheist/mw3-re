@@ -19,7 +19,7 @@ function stands(g) {
     const version = here.version ? `Version ${here.version}` : "";
     if (here.from === "package") return version ? `${version}, part of this package.` : "Part of this package.";
     if (here.from === "linked") return version ? `${version}, linked.` : "Linked.";
-    return (version || "Installed") + (!update ? ", up to date." : quietly.gamesAlone() ? `. ${quietly.stands(g)}` : `. Update ${update.version} is ready.`) + (g.linked_too ? " Another copy is linked too." : "");
+    return (version || "Installed") + (g.delisted ? ". Nothing newer comes: it is no longer in the games list." : !update ? ", up to date." : quietly.gamesAlone() ? `. ${quietly.stands(g)}` : `. Update ${update.version} is ready.`) + (g.linked_too ? " Another copy is linked too." : "");
   }
   if (g.status === "checking") return "Not installed. Checking GitHub for the newest version...";
   if (g.status === "coming") return "Not installed. Coming soon.";

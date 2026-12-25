@@ -10,6 +10,7 @@
   "status": "ready",
   "running": "",
   "installed": null,
+  "delisted": false,
   "linked_too": false,
   "newest": null,
   "update": null,
@@ -290,9 +291,6 @@
     "art": {
      "cover": "launcher://art/mw3/cover",
      "scene": "launcher://art/mw3/scene"
-    },
-    "look": {
-     "data_folder": "launcher"
     },
     "installed": {
      "version": "1.13.0",

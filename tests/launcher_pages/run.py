@@ -3,6 +3,8 @@ own, presses the page's buttons in its window (a test build's, REKIT_WINDOW_TEST
   run.py <mw3launcher> <launcher_stand> [--only TEST[,TEST]] [--keep]
   run.py --sign
 RUN_VIDEO_DRIVER=cocoa (a Mac): SDL with its own application object, as a player's start has it; still no window.
+MW3_VULKAN_CHECK=ok is set, for WSL has no Vulkan and the launcher's box about it would come before every screen; the ledger's
+launcher tests need it there too.
 Everything is in a folder that is removed; nothing of the player's is read or written. Windows, Mac and Linux."""
 import argparse, contextlib, hashlib, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, traceback, zipfile
 

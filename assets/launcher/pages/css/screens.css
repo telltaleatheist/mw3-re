@@ -58,6 +58,8 @@
 #controls .title { top: .6rem; }
 #controls .words { position: absolute; top: 3.6rem; left: 8rem; width: 48rem; font-size: 1.3rem; line-height: 1.8rem; color: #b4bac4; }
 #controls .ask { position: absolute; top: 11.2rem; left: 8rem; width: 48rem; font-size: 2.4rem; }
+#controls .hold { position: absolute; top: 15.4rem; left: 8rem; width: 48rem; height: .8rem; background: #101216; }
+#controls .hold i { display: block; height: 100%; background: var(--amber); transform: scaleX(var(--held)); transform-origin: left; }
 #controls .plates { top: 11.2rem; height: 12.8rem; overflow: hidden auto; }
 #controls .plates button { height: 4rem; }
 #controls .plates .label { font-size: 1.7rem; }

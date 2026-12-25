@@ -19,9 +19,10 @@ export function launcherNeeds() {
   const {update} = launcher.state.launcher;
   return launcherAlone() && update ? needed(job(""), () => games.ask("update_launcher")) : null;
 }
+const forPlayer = j => j.code === "needs_permission" || j.code === "needs_player";
 function needed(j, click) {
   if (j?.status === "failed") return {word: "TRY AGAIN", why: j.error?.words || j.words, click};
-  if (j?.status === "waiting" && j.code === "needs_permission") return {word: "UPDATE", why: j.words, click};
+  if (j?.status === "waiting" && forPlayer(j)) return {word: "UPDATE", why: j.words, click};
   return null;
 }
 
@@ -37,7 +38,7 @@ export function line() {
   const failed = by("failed"), work = by("working"), done = by("done"), waiting = by("waiting"), said = [];
   if (failed.length) said.push(`Not updated: ${listing(failed.map(name))}${failed.length === 1 ? `. ${ended(failed[0].error?.words || failed[0].words)}` : ""}`);
   if (work.length) said.push(`Updating ${listing(work.map(to))}${work.length === 1 && work[0].fraction ? ` · ${games.percent(work[0].fraction)}` : ""}`);
-  said.push(...waiting.map(j => (j.code === "needs_permission" ? `${name(j)}: ` : "") + ended(j.words)));
+  said.push(...waiting.map(j => j.code === "busy_elsewhere" ? `${name(j)}: another launcher is at work on it` : (forPlayer(j) ? `${name(j)}: ` : "") + ended(j.words)));
   if (done.length) said.push(`Updated ${listing(done.map(to))}`);
   if (!mine.some(j => !j.game) && launcherAlone() && about.update?.status === "restart") said.push(`${about.name} ${about.update.version} goes in the next time you open it`);
   return said.join(" · ");
@@ -46,8 +47,9 @@ export function line() {
 // A game's own line for its page: how its update stands.
 export function stands(g) {
   const {version} = g.update, j = job(g.key), does = needs(g);
-  if (does) return does.word === "UPDATE" ? `Version ${version} needs your permission.` : `Version ${version} couldn't be installed.`;
+  if (does) return does.word === "UPDATE" ? `Version ${version} ${j.code === "needs_permission" ? "needs your permission" : "is ready"}.` : `Version ${version} couldn't be installed.`;
   if (j?.status === "working") return `Updating to ${version}${j.fraction ? `, ${games.percent(j.fraction)}` : ""}.`;
+  if (j?.code === "busy_elsewhere") return `Version ${version} comes once the other launcher is done with the game.`;
   if (j?.status === "waiting" || g.update.held) return `Version ${version} goes in when the game closes.`;
   return `Version ${version} comes by itself.`;
 }

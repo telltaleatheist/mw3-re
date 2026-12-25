@@ -6,6 +6,8 @@
     tools/test_ledger.py status <test binary> [--tests a,b,...] [--programs bin,...] [--data path,...]
     tools/test_ledger.py selftest
 
+In WSL the launcher's tests need MW3_VULKAN_CHECK=ok: there is no Vulkan there, and the launcher says so before anything else.
+
 It builds nothing. The code a test ran on is its fingerprint: the content of
 every source, header and library the test binary (and each program it starts,
 --programs) is made from, as the Ninja build lists them (`ninja -t inputs` and

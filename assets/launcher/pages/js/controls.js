@@ -21,6 +21,8 @@ export function draw() {
       "that can be skipped. In the game, the controller's hotkey and its top button open the menu; the hotkey and Start held a second quit.");
     text($("#controls .ask"), "");
   }
+  const held = $("#controls .hold");
+  show(held, !!up?.hold), held.style.setProperty("--held", up?.hold || 0);
   const none = !up && devices.length < 2, run = !!g?.running;
   buttons($("#controls .plates"), up ? [] : devices.map(d => plate(d.id, `SET UP ${capital(d)}`, run ? "Close the game first" : d.words, () => games.ask("controls_start", {game: controls.game, device: d.id}), {on: !run})));
   show($("#controls .none"), none);

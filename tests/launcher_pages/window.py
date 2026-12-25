@@ -59,7 +59,7 @@ class Window:
             if self.on_action:
                 self.on_action(name, given)
             self.say(f"answer {number} {json.dumps(answer)}")
-        elif what in ("error", "failed") or (what == "log" and "page:" in rest):
+        elif what in ("error", "failed") or (what == "log" and "page:" in rest and "Slow network is detected" not in rest):
             self.errors.append(line)
         elif what == "answered":
             self.answered.append(rest)
