@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The check that launchers already released take a catalog carrying a new field: "report" (BT-100), or the launcher's
-"next" (BT-206).
+"next" (BT-206) or its "pages" (BT-258).
 
 Each release's own Mac app (downloaded from its GitHub release, run from a copy, never installed) reads two catalogs
 signed by a key made for this run: this checkout's catalog/games.json with every address's host made example.invalid
@@ -8,11 +8,11 @@ and its revision raised, once as it is and once with the field added. A launcher
 one with the field too: the same revision in use, and no catalog line in its log that the plain one's lacks. For
 "next" both name a newer release under "latest", the releases lists hold it and each game's newest too, and the whole
 log must be the same: that release offered and its file asked for, each game's release offered, nothing of the "next"
-one said. That is done twice, with the homes as they are and with a "downloads" address, which 2.5.4 on needs to go
+one said. "pages" is checked the same way. That is done twice, with the homes as they are and with a "downloads" address, which 2.5.4 on needs to go
 by the catalog alone. Mac only (hdiutil, ditto); headless, no sound,
 no network but the downloads.
 
-  python3 -I tools/package/check_old_launchers_take.py <work folder> [--field next] [--tags v2.5.2,v2.4.3,...]
+  python3 -I tools/package/check_old_launchers_take.py <work folder> [--field next|pages] [--tags v2.5.2,v2.4.3,...]
   (default: every launcher release from v2.3.0 on; the work folder must be empty or not exist)
 """
 import argparse
@@ -66,6 +66,15 @@ def next_catalogs(text):
     return with_launcher(text, {'latest': latest}), with_launcher(text, {'latest': latest, 'next': nxt, 'later': {'x': 1}})
 
 
+def pages_catalogs(text):
+    """The plain catalog as above, and the one with the pages' packages beside "latest", as pages.py writes them."""
+    plain = next_catalogs(text)[0]
+    about = json.loads((ROOT / 'catalog' / 'pages.json').read_text())
+    entries = [{'number': n, 'launcher': NEXT[1:], 'file': f'{about["pages"]}-pages-{n}.zip', 'size': 700000, 'sha256': 'ab' * 32, 'sig': ['cd' * 64],
+                'urls': [a.replace('{file}', f'{about["pages"]}-pages-{n}.zip') for a in about['addresses']]} for n in (15, 14)]
+    return plain, with_launcher(plain, {'latest': json.loads(plain)['launcher']['latest'], 'pages': entries})
+
+
 def lists(work, text):
     """The stand-in releases lists: each game's newest release and the launcher's, as the plain catalog names them."""
     cat = json.loads(text)
@@ -87,11 +96,13 @@ def catalogs(work, key, field, downloads=False):
         assert n, 'no home'
     if field == 'next':
         text, with_field = next_catalogs(text)
+    elif field == 'pages':
+        text, with_field = pages_catalogs(text)
     else:
         with_field = text.replace('  "counts": ', '  "report": "https://example.invalid/launcher/report",\n  "counts": ', 1)
     assert with_field != text, 'no "counts" line to put "report" beside'
     files = {}
-    if field == 'next':
+    if field != 'report':
         lists(work, text)
     for name, t in (('plain', text), (field, with_field)):
         f = work / f'catalog-{name}.json'
@@ -164,7 +175,7 @@ def take(tag, exe, work, files, sources, field, downloads):
         code, text, lines = run(exe, work, files[name], sources, name)
         said[name] = (code, f'revision {REVISION}, fetched' in text, lines, text)
     extra = [l for l in said[field][2] if l not in said['plain'][2]]
-    if field == 'next':
+    if field != 'report':
         plain, with_field = (untimed(said[n][3]) for n in ('plain', field))
         extra = [f'only {"without" if l in plain else "with"} it: {l}' for l in sorted(set(plain) ^ set(with_field))]
         log = said[field][3]
@@ -189,7 +200,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('work')
     ap.add_argument('--tags')
-    ap.add_argument('--field', choices=('report', 'next'), default='report')
+    ap.add_argument('--field', choices=('report', 'next', 'pages'), default='report')
     a = ap.parse_args()
     work = Path(a.work).resolve()
     if work.exists() and any(work.iterdir()):
@@ -202,7 +213,7 @@ def main():
     tags = a.tags.split(',') if a.tags else releases()
     failed = 0
     apps = {tag: app_of(tag, work) for tag in tags}
-    for downloads in (False, True) if a.field == 'next' else (False,):
+    for downloads in (False, True) if a.field != 'report' else (False,):
         files, sources = catalogs(work, key, a.field, downloads)
         for tag in tags:
             failed += not take(tag, apps[tag], work, files, sources, a.field, downloads)
