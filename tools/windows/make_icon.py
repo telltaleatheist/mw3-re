@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Writes tools/windows/mw3.ico: the rebuild's placeholder icon, ours (a green
+"""Writes packaging/icons/<size>.png: the rebuild's placeholder icon, ours (a green
 targeting reticle on a dark rounded square), nothing from the game or its
-publisher. PNG images inside the .ico (Windows Vista and later), at 16, 32, 48
-and 256 pixels; standard library only.
+publisher; the kit makes the Windows and Mac icons of them. Standard library only.
+(linux.png, the AppImage's, is another picture.)
 
     python3 tools/windows/make_icon.py
 """
@@ -58,19 +58,7 @@ def png(n):
             chunk(b'IDAT', zlib.compress(rows, 9)) + chunk(b'IEND', b''))
 
 
-def main():
-    sizes = [16, 32, 48, 256]
-    images = [png(n) for n in sizes]
-    head = struct.pack('<HHH', 0, 1, len(images))
-    offset = 6 + 16 * len(images)
-    entries = b''
-    for n, data in zip(sizes, images):
-        entries += struct.pack('<BBBBHHII', n % 256, n % 256, 0, 0, 1, 32, len(data), offset)
-        offset += len(data)
-    out = pathlib.Path(__file__).with_name('mw3.ico')
-    out.write_bytes(head + entries + b''.join(images))
-    print(f'{out}: {", ".join(str(n) for n in sizes)} px')
-
-
 if __name__ == '__main__':
-    main()
+    to = pathlib.Path(__file__).resolve().parents[2] / 'packaging/icons'
+    for n in (16, 32, 48, 64, 128, 256, 512, 1024):
+        (to / f'{n}.png').write_bytes(png(n))

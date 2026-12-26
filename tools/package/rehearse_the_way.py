@@ -671,7 +671,7 @@ def watch(to):
 
 
 def twin(tag, folder, at, small=False, iss=None):
-    """A release's Setup with stand-in AppIds, from its own installer.iss and its own files."""
+    """A release's Setup with stand-in AppIds, from its own installer.iss (before the kit had it) and its own files."""
     f = at / f'{tag}.iss'
     if iss is None:
         f.write_bytes(subprocess.run(['git', '-C', str(ROOT), 'show', f'{tag}:tools/windows/installer.iss'], check=True, capture_output=True, creationflags=QUIET).stdout)
@@ -691,7 +691,9 @@ def step_with(folder, setup, at):
 
 def twins_of(pack, folder, at):
     """The web-page launcher's Setups, whole and small, as twins in the names' place."""
-    iss = ROOT / 'tools/windows/installer.iss'
+    iss = at / 'joined.iss'
+    r = subprocess.run([sys.executable, '-I', str(KIT / 'tools/package/installer.py'), str(iss)], cwd=ROOT, capture_output=True, text=True, creationflags=QUIET)
+    check(r.returncode == 0, f'installer.py: {r.stderr}')
     out = {'windows-setup.exe': twin(pack.tag, folder, at, iss=iss)}
     if 'windows.update' in pack.own:
         out['windows-setup.update'] = twin(pack.tag, unpacked('portable', pack.own['windows.update'], at / f'{pack.tag}-small-in'), at, small=True, iss=iss)

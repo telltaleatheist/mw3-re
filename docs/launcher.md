@@ -2435,7 +2435,7 @@ program files are replaced.
    per-machine install; that needs someone at the PC. Found on the way and
    fixed: since the two homes, every Windows package built on this PC failed
    `check_dist.ps1`, because the user name was inside git.owenmorgan.com's
-   API address. It and `tools/deps/check_paths.py` now allow the backup's
+   API address. It and `check_paths.py` (the kit's `tools/package` since BT-278) now allow the backup's
    addresses, as they allow GitHub's.
 5. **the hard rule, checked**: the upgrade test (`sdl_program_package_upgrade_keeps_the_players_files`)
    run through the updater's own swap, the settings folders unchanged by
@@ -2623,7 +2623,7 @@ same names. A wrong one is left out alone. BattleTech's list gives none, as its 
 - **The Windows Setup** refuses such a Windows itself, whole or small, before anything is changed: somebody may start it by
   hand over a launcher that works. The number is `MinWindows` in `installer.iss`, and `needs` is taken from there
   (`next_offer.py`). It ends with code 1. A launcher never meets it: 2.7.0 asks `needs` first, and earlier ones are only
-  ever given `latest`. Checked: `setup_cases.ps1` case 27 and `test_next_package.py`.
+  ever given `latest`. Checked: `setup_cases.ps1` case 27 and the kit's `test_next_offer.py`.
 - **A system too old for it** is told once a release, on the line beside CHECK FOR UPDATES (`launcher-too-old.txt` in
   the data folder), and again whenever CHECK FOR UPDATES is pressed. The launcher goes on as it is.
 - **The download** must have the catalog's size and sum. One that doesn't is tried again after 1, 2, 4, then every 7
@@ -2635,13 +2635,14 @@ same names. A wrong one is left out alone. BattleTech's list gives none, as its 
 
 **What its packages hold.** Today's files, the pages (`assets/launcher/pages`), Chromium and the window
 (`chromium-<version>/` beside the program; on the Mac in `Contents/Frameworks`), and Chromium's licenses
-(`licenses/chromium`). `tools/windows/package.cmd <CEF>`, `tools/macos/make_app.sh --cef <CEF> --cpu arm64|intel` and
-`tools/linux/make-appimage.sh PREFIX TOOLS <CEF>` build them; without a CEF each builds today's launcher.
+(`licenses/chromium`). The kit's `tools/package` builds them: `package.cmd <CEF>`, `make_app.sh --cef <CEF> --cpu arm64|intel` and
+`make-appimage.sh PREFIX TOOLS <CEF>`, with this launcher's names from `packaging/` and family.json (BT-278). The launcher
+without Chromium is built from v2.7.0's tag with that tag's scripts (DEPLOY.md).
 
 - **The local-path checks** (`check_paths.py --known`, `check_dist.ps1 -Known`) let Chromium's own files through by their
   sums alone; the kit's docs/launcher-window.md, A package's Chromium, says which sum is checked where.
 - **Signing (Mac):** the framework first (or its kept copy), then the window's library, the three helper apps and the app.
-  Only the pages' helper, "mw3launcher Helper (Renderer)", may make code while it runs (`tools/macos/pages.entitlements`).
+  Only the pages' helper, "mw3launcher Helper (Renderer)", may make code while it runs (the kit's `tools/package/pages.entitlements`).
   Chromium finds the helpers by the program's name (the kit's `launcher/src/window/mac/in_app.sh`). Before notarizing, a
   copy of the signed app is started hidden, in a home of its own (the kit's `tools/window/start_mac.py`): the build stops
   unless its pages come up and each process runs from a helper of its kind.
@@ -2658,7 +2659,7 @@ same names. A wrong one is left out alone. BattleTech's list gives none, as its 
   anyone else. A portable copy has it in its own folder.
 - **The shortcuts** have the window's own taskbar id (`mw3launcher`), as the window is another program's.
 - Checked: `setup_cases.ps1` case 26 (twins; its breaks: neither folder removed, links gone through, no id),
-  `test_next_package.py`, the kit's `tools/window/test_chromium.py` and `window_libraries`.
+  the kit's `test_next_offer.py`, the kit's `tools/window/test_chromium.py` and `window_libraries`.
 
 `catalog_latest.py` writes both: `latest` from the newest release with an old name, `next` only while
 `catalog/launcher-next.json` offers one (DEPLOY.md, The next launcher).
@@ -2793,7 +2794,7 @@ and one subfolder per game (its program and `install\`), so a game installed on 
 installed by the launcher are one copy; the launcher's uninstaller removes only its own files, so the games'
 subfolders and the folder stay (`dirifempty`); MechWarrior 3 alone's is
 `{8C7000EA-0732-4C93-ACD2-A39F84FC8CCD}` (mech3-re). The old AppId retires. Each new Setup reads the old registration once and takes only its
-own shape (`tools/windows/installer.iss`, [Code]):
+own shape (`packaging/installer-extra.iss`, put into the kit's `tools/package/installer.iss`; BT-278):
 
 | The old folder holds | Whose | The launcher's Setup |
 |---|---|---|
@@ -2891,9 +2892,9 @@ Windows packages come as two zips from one folder (the lead, 2026-11-30): the us
 fetches, and `<zip>-portable.zip` with `portable.txt`, for people. Released clients never strip the mark: kits'
 in-game updates and launchers' game installs fetch by exact name (the catalog's `files`, then `assets`; the recipe),
 launchers up to 2.3.3 update themselves from any `BattleTech-Launcher-*` ending in `-win64.zip` and put every file in
-place. So the portable zip has no catalog, recipe or old-name entry (`old_names.py` skips it), its name never ends in
+place. So the portable zip has no catalog or recipe entry, its name never ends in
 `-win64.zip`, and the mark is deleted before the Setup is made (its `Excludes` leaves it out too).
-`tools/package/test_zip_portable.py` holds `package.cmd`, `installer.iss`, `combined.cmd` and `old_names.py` to that.
+The kit's `tools/package/test_zip_portable.py` holds `package.cmd`, `installer.iss` and `combined.cmd` to that.
 As a second guard for clients from now on, the launcher's update in place (`install_portable`) never puts a zip's mark
 in place: a zip copy without one stays a usual launcher (its games in the usual folders), one with its own keeps it.
 Test: `sdl_update_replaces_a_portable_copy_in_place` (break: the zip's mark put in place: caught on both copies).
@@ -3088,7 +3089,7 @@ or GitHub goes away.
 ## Mac signing (2026-11-26, from 1.7.0)
 
 The Mac launcher is Developer ID signed and notarized from 1.7.0 (every release before it was signed ad hoc, and
-macOS asked once before the first open). `tools/macos/make_app.sh` does it through the setup kit's
+macOS asked once before the first open). The kit's `tools/package/make_app.sh` does it through its
 `tools/macos/sign_notarize.sh` (the same script every game's build uses: the kit's README, Mac signing), which
 takes both from the environment, so no name or team ID is ever in the repo: `RE_SIGN_IDENTITY` (the keychain's
 Developer ID Application identity, its name or SHA-1) and `RE_NOTARY_PROFILE` (a `xcrun notarytool
@@ -3096,7 +3097,7 @@ store-credentials` profile). The `MW3_SIGN_IDENTITY`, `MW3_NOTARY_PROFILE` and `
 too.
 
 - Signed: every Mach-O inside the app (the libraries in Frameworks), then the app, with the hardened runtime and a
-  secure timestamp; `mw3.entitlements` grants nothing (no JIT, nothing loaded at run time, no sandbox). Then the
+  secure timestamp; `app.entitlements` (`mw3.entitlements` until BT-278) grants nothing (no JIT, nothing loaded at run time, no sandbox). Then the
   DMG.
 - Notarized: the DMG, `notarytool submit --wait`; Accepted is stapled to the DMG and to the app beside it,
   `stapler validate`, and `spctl` must say "Notarized Developer ID" for both. A rejection prints Apple's log and
@@ -3104,7 +3105,7 @@ too.
 - A build that would not be notarized (no identity, no profile, or the profile not in the keychain) is refused before
   anything is built unless `RE_ALLOW_UNSIGNED=1` (development and check builds), so an unnotarized DMG never
   reaches a release. Its README.txt keeps the right-click > Open paragraph; a notarized one says it opens like any
-  other app (`[notarized]`/`[unsigned]` in tools/macos/README.txt, picked by make_app.sh).
+  other app (`[notarized]`/`[unsigned]` in packaging/README-mac.txt, picked by make_app.sh).
 - Checked 2026-11-26: a dev DMG notarized at the first submission; the released 1.6.0 (ad hoc) updated itself to it
   through a file:// release, and the swapped app passed `codesign --verify --deep --strict` and `spctl` (Notarized
   Developer ID), its bundle ID and the player's files kept.
@@ -3112,7 +3113,7 @@ too.
   and installs itself carry none, so the launcher's own DMG is the one players meet first.
 - No Windows signing for now.
 
-**When a build stops** (BT-109, 2026-12-21; Linux BT-168). `combined.sh`, `make_app.sh` and `tools/linux/make-appimage.sh` (bash since) source `tools/package/err_trap.sh`:
+**When a build stops** (BT-109, 2026-12-21; Linux BT-168). The kit's `tools/package/combined.sh`, `make_app.sh` and `make-appimage.sh` (bash since) source its `err_trap.sh`:
 each step logs a start line (`make_app.sh: the launcher's build`), and a command that stops the script under
 `set -e` logs `<script>:<line>: stopped, exit <n>: <command>` first. The launcher's build keeps its output in
 `build-mac-pkg/build.log` and prints its last 40 lines when it fails. The 2.5.1 Mac build stopped after
@@ -3120,7 +3121,7 @@ check_catalog with exit 1 and nothing else in its log; stderr was in that log, a
 with nothing on stderr was this build (`cmake --build ... >/dev/null`: Ninja prints what failed on stdout). Run by
 hand it built, and 2.5.2 built too, so the build's own error was never seen. The other places named in the report
 (`rm -rf "$OUT" && mkdir -p "$OUT"`, the `make_app.sh` subshell, `nice` and the redirect) all print on stderr when
-they fail. Checked: `python3 -I tools/package/test_err_trap.py` (a failed `git worktree add` in combined.sh, a
+they fail. Checked: the kit's `tools/package/test_err_trap.py` (a failed `git worktree add` in combined.sh, a
 refused signing check and a failed build in make_app.sh, a failed build in make-appimage.sh (whose build output was never hidden), with a stand-in git, cmake and signer: nothing is built or
 signed).
 

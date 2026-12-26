@@ -638,7 +638,7 @@ setup in the launcher, on MW3_GAME_DIR, behind a shell stand-in for mw3
   `sdl_program_splash_keeps_its_shape_on_a_wide_screen` and
   `sdl_pm_find_screen_lists_its_copy`.
   `sdl_program_plain_start_goes_straight_in_or_to_setup` stays mw3's (d2).
-  **The packaging, on the hub:** `tools/package/combined.sh` and `.cmd`
+  **The packaging, on the hub** (in the kit's `tools/package` since BT-278): `tools/package/combined.sh` and `.cmd`
   build the launcher's package alone from one ref (each game's package is
   its repo's); make_app.sh, package.cmd and make-appimage.sh build
   `mw3launcher` only, with no game program, game font or game-only licence

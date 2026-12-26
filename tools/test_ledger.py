@@ -68,7 +68,7 @@ TOOL_ROOT = Path(__file__).resolve().parent.parent
 SYSTEM_PREFIXES = ('/Applications/Xcode.app/', '/Library/Developer/', '/usr/include/', '/usr/lib/',
                    '/System/Library/')
 VERSION_DEFINE = re.compile(r'-DMW3_VERSION=(\\"[^ ]*\\"|"[^"]*"|\S+)')
-# Written by CMake with the version in them (tools/windows/version.rc.in): left out like the version define.
+# Written by CMake with the version in them (the kit's launcher/package.cmake): left out like the version define.
 VERSIONED = ('.rc', '.manifest')
 RESULT_LINE = re.compile(r'^(ok|FAIL)\s+(\S+)\s*$')
 STUCK_LINE = re.compile(r'^run_capped: pid \d+ is stuck exiting')

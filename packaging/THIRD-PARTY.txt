@@ -1,0 +1,15 @@
+Saira Condensed Bold and Medium ({assets})
+=
+The launcher's lettering. Copyright 2016 The Saira Project Authors,
+https://github.com/Omnibus-Type/Saira. SIL Open Font License 1.1
+(licenses/saira-condensed/OFL.txt). Unchanged, under its reserved name.
+
+
+[games]
+The games
+=
+No game is in this {package}: the launcher downloads each rebuilt game from its
+own release, and each game reads your own copy of the original. Each game's
+own package lists the libraries it uses. BattleTech and MechWarrior are
+trademarks of their owners; this project is not affiliated with or endorsed
+by them.

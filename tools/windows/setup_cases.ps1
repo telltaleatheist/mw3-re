@@ -57,6 +57,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Repo = Resolve-Path (Join-Path $Here '..\..')
+$Kit = Join-Path $Repo 'extern\re-kit\tools'
 $TL = 'B7E5F001-1A2B-4C3D-8E4F-5A6B7C8D9E01'   # the launcher's AppId, stand-in
 $TS = 'B7E5F002-1A2B-4C3D-8E4F-5A6B7C8D9E02'   # the old shared AppId, stand-in
 $RealShared = '920C98A6-550D-41A3-839E-540B93B8F40D'
@@ -64,13 +65,13 @@ $RealLauncher = '5C4ADD42-A118-4624-8CE2-61B0AEDE2BB3'
 $Twin = 'Twin'                                 # installer.iss /DTwin: the twins' shortcut, record and update-folder names
 $Uninstall = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
 $Check = Join-Path $Here 'check_install.ps1'
-. (Join-Path $Here 'twin_safe.ps1')
+. (Join-Path $Kit 'windows\twin_safe.ps1')
 
 if (Test-Path $Work) { if (@(Get-ChildItem -Force $Work).Count) { throw "$Work is not empty" } }
 New-Item -ItemType Directory -Force $Work | Out-Null
 $TwinDir = Join-Path $Work 'twin'                # Twin-Iss -ByMode: the twins' Start menus, desktops, %APPDATA%, swap folder
 $StandIns = @($TL, $TS, $Mw3AppId)
-$WatchAll = Watch-Lines $StandIns               # the whole run's: before anything
+$WatchAll = Watch-Lines $StandIns @() @('BattleTech')               # the whole run's: before anything
 # What every launcher started here has, the ones a Setup opens too, whatever a case sets: nothing sent to the site (a
 # case 21 launcher opened with no MW3_REPORT_TO reported a start there), no folder of the player's (a check run won't
 # start without a usual folder, BT-201; the games' are beside it); and %TEMP% is this run's.
@@ -209,8 +210,12 @@ function Restore-Links() {
 # --- The Setups ------------------------------------------------------------------------------------------
 $Iss = Join-Path $Work 'iss'
 New-Item -ItemType Directory -Force $Iss | Out-Null
-Copy-Item (Join-Path $Here 'mw3.ico') $Iss
-[IO.File]::WriteAllText((Join-Path $Iss 'new.iss'), (Twin-Iss ([IO.File]::ReadAllText((Join-Path $Here 'installer.iss'))) $TwinDir -ByMode))
+Push-Location $Repo
+& python -I (Join-Path $Kit 'package\installer.py') (Join-Path $Iss 'joined.iss')
+$code = $LASTEXITCODE; Pop-Location
+if ($code) { throw 'installer.py failed' }
+Copy-Item (Join-Path $Iss 'joined.ico') (Join-Path $Iss 'mw3.ico')  # beside an earlier .iss, which names it so
+[IO.File]::WriteAllText((Join-Path $Iss 'new.iss'), (Twin-Iss ([IO.File]::ReadAllText((Join-Path $Iss 'joined.iss'))) $TwinDir -ByMode -Families 'BattleTech'))
 # The launcher's Setup before 2.3.0 and MechWarrior 3 alone 1.8.2's, their AppId the stand-in and their shortcuts the
 # twins' names (their texts take no /DTwin).
 function Twin-Names([string]$text) {
@@ -229,10 +234,10 @@ function From-Git([string]$ref, [string]$to) {
   $text = & git -C $Repo show "${ref}:tools/windows/installer.iss"
   $ErrorActionPreference = 'Stop'
   if ($LASTEXITCODE) { throw "git show ${ref} failed" }
-  (Twin-Iss (Twin-Names (Reopen-Hidden ($text -join "`r`n"))) $TwinDir -ByMode) | Set-Content -LiteralPath $to -Encoding UTF8
+  (Twin-Iss (Twin-Names (Reopen-Hidden ($text -join "`r`n"))) $TwinDir -ByMode -Families 'BattleTech') | Set-Content -LiteralPath $to -Encoding UTF8
 }
 From-Git 'cf38b1c2a' (Join-Path $Iss 'old-launcher.iss')
-if ($AloneIss) { (Twin-Iss (Twin-Names (Reopen-Hidden (Get-Content -Raw -LiteralPath $AloneIss))) $TwinDir -ByMode) | Set-Content -LiteralPath (Join-Path $Iss 'alone.iss') -Encoding UTF8 }
+if ($AloneIss) { (Twin-Iss (Twin-Names (Reopen-Hidden (Get-Content -Raw -LiteralPath $AloneIss))) $TwinDir -ByMode -Families 'BattleTech') | Set-Content -LiteralPath (Join-Path $Iss 'alone.iss') -Encoding UTF8 }
 else { From-Git 'v1.8.2' (Join-Path $Iss 'alone.iss') }
 
 # Package folders: the new one as built; the old launcher's (the same files: a real program for --version);
@@ -279,7 +284,7 @@ if ($Cases -contains 23) {
   $text253 = & git -C $Repo show 'e7086289f:tools/windows/installer.iss'
   $ErrorActionPreference = 'Stop'
   if ($LASTEXITCODE) { throw 'git show e7086289f failed' }
-  [IO.File]::WriteAllText((Join-Path $Iss 'v253.iss'), (Twin-Iss (Reopen-Hidden ($text253 -join "`r`n")) $TwinDir -ByMode))
+  [IO.File]::WriteAllText((Join-Path $Iss 'v253.iss'), (Twin-Iss (Reopen-Hidden ($text253 -join "`r`n")) $TwinDir -ByMode -Families 'BattleTech'))
   $Dist253 = Dist '253' @()
   [IO.File]::WriteAllText((Join-Path $Dist253 'assets\launcher\sources.json'), '{"stand-in": "2.5.3 shipped this file"}', (New-Object Text.UTF8Encoding $false))
   $Setup253 = Build 'v253.iss' "$S\v253" @('/DAppVersion=2.5.3', "/DDist=$Dist253", "/DLauncherAppId=$TL", "/DSharedAppId=$TS", "/DTwin=$Twin", "/DFamilyRootStandIn=$FamilyRoot")
@@ -324,7 +329,7 @@ end;
   $textBefore = & git -C $Repo show '0708526db:tools/windows/installer.iss'
   $ErrorActionPreference = 'Stop'
   if ($LASTEXITCODE) { throw 'git show 0708526db failed' }
-  $textBefore = Twin-Iss (Reopen-Hidden ($textBefore -join "`r`n")) $TwinDir -ByMode
+  $textBefore = Twin-Iss (Reopen-Hidden ($textBefore -join "`r`n")) $TwinDir -ByMode -Families 'BattleTech'
   [IO.File]::WriteAllText((Join-Path $Iss 'before.iss'), $textBefore)
   Stop-Iss $textBefore (Join-Path $Iss 'stop-before.iss')
   $d25 = @("/DLauncherAppId=$TL", "/DSharedAppId=$TS", "/DTwin=$Twin", "/DFamilyRootStandIn=$FamilyRoot")
@@ -597,7 +602,7 @@ function Expect-All([string]$name, [System.Collections.Specialized.OrderedDictio
 
 # A case's watch row: no real place changed from its start to its end, judged before anything is cleared.
 function Watch-Case([string]$name, [string[]]$before) {
-  $d = @(Watch-Diff $before (Watch-Lines $StandIns))
+  $d = @(Watch-Diff $before (Watch-Lines $StandIns @() @('BattleTech')))
   $d | ForEach-Object { Log "    REAL PLACE CHANGED: $_" }
   $script:results += [pscustomobject]@{ Case = "$name no real place changed"; Ok = ($d.Count -eq 0) }
   Log ("  {0} no real place changed: {1}" -f $name, $(if ($d.Count) { "FAIL ($($d.Count) lines)" } else { 'PASS' }))
@@ -605,13 +610,13 @@ function Watch-Case([string]$name, [string[]]$before) {
 try {
   foreach ($c in $Cases) {
     Uninstall-All
-    $caseWatch = Watch-Lines $StandIns
+    $caseWatch = Watch-Lines $StandIns @() @('BattleTech')
     switch ($c) {
       1 { Log 'case 1: all users, nothing before'
           $commonAsReal = Join-Path $TwinDir 'common\programs'  # the break below: the twin's all-users Start menu watched as if real
-          $wb = Watch-Lines $StandIns @($commonAsReal)
+          $wb = Watch-Lines $StandIns @($commonAsReal) @('BattleTech')
           $r = Run-Setup $SetupNew 'ALLUSERS' ''
-          $caught = @(Watch-Diff $wb (Watch-Lines $StandIns @($commonAsReal)) | Where-Object { $_ -like "now F $commonAsReal\BattleTech $Twin.lnk *" })
+          $caught = @(Watch-Diff $wb (Watch-Lines $StandIns @($commonAsReal) @('BattleTech')) | Where-Object { $_ -like "now F $commonAsReal\BattleTech $Twin.lnk *" })
           Expect-All '1 break: the watch catches an all-users Start-menu write' ([ordered]@{
             'the shortcut made in the watched folder is a changed line' = ($caught.Count -eq 1) }) ''
           Expect '1 all users' @('-Hive', 'HKLM', '-Dir', $NewAll, '-Version', $Version, '-Desktop', '-OldGone', '-Recorded', '-SetupLog', $r.Log, '-LogText', 'started by this account (')
@@ -1078,7 +1083,7 @@ try {
             'the launcher still there' = (Test-Path -LiteralPath (Join-Path $NewMe 'mw3launcher.exe'))
             'break: a Setup without the line keeps it' = (Test-Path -LiteralPath $src) }) '' }
       24 { Log 'case 24: all users, then the launcher as a standard user (restricted token): it runs from its own folders, cannot write {app}, finds the update and leaves the all-users install alone'
-          . (Join-Path $Here 'restricted.ps1')
+          . (Join-Path $Kit 'windows\restricted.ps1')
           $UserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
           $w = Join-Path $Work 'w24'
           New-Item -ItemType Directory -Force (Join-Path $w 'pkg') | Out-Null
@@ -1353,7 +1358,7 @@ try {
   if (-not $RootHad -and (Test-Path -LiteralPath $RootRecord)) { $bad += "$(Split-Path -Leaf $RootRecord) (left behind)" }
   if ($Tripped.Count) { $bad += $Tripped; Log "TRIPWIRE: a real name made in the twin's folders, or the real record changed: $(($Tripped | Select-Object -Unique) -join ', ')" }
   else { Log 'tripwire: no real-named shortcut made, the real record unchanged' }
-  $whole = @(Watch-Diff $WatchAll (Watch-Lines $StandIns))
+  $whole = @(Watch-Diff $WatchAll (Watch-Lines $StandIns @() @('BattleTech')))
   if ($whole.Count) { $bad += "real places ($($whole.Count) lines)"; Log 'REAL PLACES CHANGED OVER THE RUN:'; $whole | ForEach-Object { Log "  $_" } }
   else { Log "real places unchanged over the run ($($WatchAll.Count) lines)" }
   if ($bad.Count) { Log "SHORTCUTS NOT PUT BACK: $($bad -join ', ') (copies in $Saved)" } else { Log "shortcuts put back: $($SavedList.Count), byte for byte" }

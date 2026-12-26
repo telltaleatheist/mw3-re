@@ -59,21 +59,22 @@ The launcher, from mw3-re's Releases:
 
 | Platform | The launcher (the one updates take) |
 |---|---|
-| Windows | `BattleTech-Launcher-Setup-v<v>.exe` (or `BattleTech-Launcher-v<v>-win64.zip`) |
-| Mac | `BattleTech-Launcher-v<v>-mac.dmg` |
-| Linux | `BattleTech-Launcher-v<v>-x86_64.AppImage` |
+| Windows | `BattleTech-Launcher-v<v>-windows-setup.exe` (or `-windows.zip`; `-windows-portable.zip` keeps everything in its folder) |
+| Mac | `BattleTech-Launcher-v<v>-mac-arm64.dmg`, `-mac-intel.dmg` |
+| Linux | `BattleTech-Launcher-v<v>-linux.AppImage` |
+
+These are the names from 3.0.0 on. Up to 2.7.x they were `BattleTech-Launcher-Setup-v<v>.exe`, `-v<v>-win64.zip`, `-v<v>-mac.dmg` and
+`-v<v>-x86_64.AppImage`, which launchers before 2.7.0 still look for: the games list's `latest` stays on the last release that has them.
 
 The launcher was `MW3-Rebuild-*` up to 2.2.0. Launchers up to 2.2.0, and the
 launcher inside MechWarrior 3 alone 1.8.x, take only an
 `MW3-Rebuild-Setup-*.exe`, `MW3-Rebuild-*-mac.dmg` or
 `MW3-Rebuild-*-x86_64.AppImage`. So each release from 2.3.0 also carries
-byte copies of its files under the old names: `tools/package/old_names.txt`
-lists them (`BattleTech-Launcher- MW3-Rebuild-`), `old_names.py` (mech3-re's,
-unchanged) makes the copies before `sums.py`, and `old_names.py --check`
-after it fails the build unless every new name has its same-bytes old copy,
-both in SHA256SUMS (combined.sh and combined.cmd run all three). 2.3.0 asks
-for `BattleTech-Launcher-*` first and `MW3-Rebuild-*` second. The line goes
-when the download counts show the old names are no longer fetched.
+byte copies of its files under the old names, up to 2.7.x. 3.0.0 and later have the new names alone.
+
+**A 2.7.x hotfix** is built from the `v2.7.0` tag (or the hotfix's own, on top of it) with that tag's own scripts, in a checkout of it:
+`tools/package/combined.sh` and `.cmd`, `old_names.py` and `tools/package/sums.py` as its DEPLOY.md says. The scripts here build only
+the launcher whose screens are web pages.
 
 - **The launcher downloads each game** from that game's own release when the
   player installs it (docs/launcher.md, Games on demand), into a folder of
@@ -145,28 +146,31 @@ Releases are cut by the lead session when the project owner clears them.
 2. **Choose the version.** Features raise the second number, fixes alone the
    third (1.3.9 is followed by 1.3.10).
 3. **Tag locally, don't push yet:** `vX.Y.Z` on the hub's main.
-4. **Build every platform from that tag** (`tools/package`):
-   - Mac: `tools/package/combined.sh mac <v> --deps`
-   - Windows (the PC): `tools\package\combined.cmd <v>`
+4. **Build every platform from that tag**, with the kit's scripts (`extern/re-kit/tools/package`; `tools/package/combined.sh` and
+   `.cmd` only start them), each with an unpacked CEF of the version the kit names
+   (`extern/re-kit/launcher/src/window/CMakeLists.txt`; one for each system, two for the Mac):
+   - Mac: `RE_SIGNED_CHROMIUM=<folder> tools/package/combined.sh mac <tag> --deps --cef <CEF for arm64> <CEF for Intel>`
+   - Windows (the PC): `tools\package\combined.cmd <tag> <CEF folder>`
    - Linux (WSL on the PC, after Windows), in the kit's Ubuntu 22.04 (its docs/linux-base.md: how to make that folder
      and build the prefix in it; built on a newer system, the launcher doesn't start on Ubuntu 22.04 or Debian 12):
-     `RE_LINUX_BASE=<its folder> tools/package/combined.sh linux <v> build-deps/linux/prefix ../deps`
+     `RE_LINUX_BASE=<its folder> tools/package/combined.sh linux <tag> <PREFIX> <TOOLS> <CEF folder>`
+
+   The names, pictures, notices and the Setup's own steps are in `packaging/`: `packaging.json`, `installer-extra.iss` (the
+   earlier launchers a Setup takes over), the read-mes, `THIRD-PARTY.txt` and `icons/`. The kit's docs/make-a-launcher.md, 13,
+   says what each is, and how the libraries are built (`extern/re-kit/tools/deps`).
 
    Each builds the launcher's package in `build-pkg/dist/<platform>/` and
-   runs its checks: every library present, the licences, no game program or
+   runs its checks: every library present, the licenses, no game program or
    game file, no local path or user name, and no version ending in `-dirty`.
    If a platform fails, fix it on main, move the local tag, and rebuild every
    platform from the new tag. The tag is pushed only once all three build.
-5. **Gather, sum and sign:** the eight files in one folder (the four
-   `BattleTech-Launcher-*` and their `MW3-Rebuild-*` copies), each checked
-   against its platform's `SHA256SUMS`, then
+5. **Gather, sum and sign:** every file of the three `build-pkg/dist` folders but their `SHA256SUMS` in one folder (six
+   packages and five `.update`), each checked against its platform's `SHA256SUMS`, then
    `MW3_SIGNING_KEY=<key file> python3 -I extern/re-kit/tools/list/sums.py <folder>`
-   writes the release's `SHA256SUMS` and `SHA256SUMS.sig`, and
-   `python3 -I tools/package/old_names.py --check <folder>` confirms every
-   copy and its line. Without the
+   writes the release's `SHA256SUMS` and `SHA256SUMS.sig`. Without the
    variable it writes no `.sig`, and only GitHub's copy of the release
    installs.
-6. **Push the tag and publish** the `vX.Y.Z` release on mw3-re with the eight
+6. **Push the tag and publish** the `vX.Y.Z` release on mw3-re with the
    files, `SHA256SUMS` and `SHA256SUMS.sig`, not a draft or a prerelease.
 7. **Check it live:** download every asset again and check its checksum, then
    run the previous release's launcher, press its update, and confirm it
@@ -233,7 +237,7 @@ is never `latest`: publishing goes on naming the newest one with the old names. 
 `needs` and the installed sizes are read from the finished files, never written by hand: each platform's package leaves
 `build-pkg/next-<system>.json`, and with all four in one place
 
-    python3 -I tools/package/next_offer.py offer catalog/launcher-next.json next-windows.json next-linux.json next-mac-arm64.json next-mac-intel.json
+    python3 -I extern/re-kit/tools/package/next_offer.py offer catalog/launcher-next.json next-windows.json next-linux.json next-mac-arm64.json next-mac-intel.json
 
 writes them in, `"offer"` as it was (`false` in a new file). (`"repo"` when it isn't released on the launcher's own repo, `"tag"` to name one release instead of the newest, `"unpacked": {"mac-arm64.dmg": <bytes>, ...}` for the installed sizes the
 launcher looks for room with), then
@@ -241,14 +245,7 @@ publish. It is refused without all its files, or while no home in the catalog ha
 back at once:** `"offer": false` (or the file removed), and publish: launchers that have not put it in place stop.
 `catalog_latest.py --live` fails while a published catalog and the file differ.
 
-**Its packages** are built by the same scripts, given an unpacked CEF of the version the kit names
-(`extern/re-kit/launcher/src/window/CMakeLists.txt`; one for each system, two for the Mac):
-
-    tools\package\combined.cmd <tag> <CEF folder>
-    RE_LINUX_BASE=<base> tools/package/combined.sh linux <tag> <PREFIX> <TOOLS> <CEF folder>
-    RE_SIGNED_CHROMIUM=<folder> tools/package/combined.sh mac <tag> --deps --cef <CEF for arm64> <CEF for Intel>
-
-They have the new names alone and no copies by older ones. `RE_SIGNED_CHROMIUM` is where the signed copy of Chromium's
+**Its packages** (Deploying a release, 4) have the new names alone and no copies by older ones. `RE_SIGNED_CHROMIUM` is where the signed copy of Chromium's
 framework is kept, the same folder for every release (the kit's docs/launcher-window.md, A package's Chromium). The Mac's
 two are built one after the other; `MW3_BUILD_JOBS=2` holds a build to that many jobs.
 

@@ -1,4 +1,4 @@
-# Checks a BattleTech launcher install after a Setup run (tools/windows/installer.iss; docs/launcher.md, The
+# Checks a BattleTech launcher install after a Setup run (packaging/installer-extra.iss and the kit's installer.iss; docs/launcher.md, The
 # launcher's Setup): what is registered where, the files, the shortcuts, the earlier registration's fate, and that the
 # program starts (--version). One line per check; exit 1 when one fails.
 # -Breaks also runs each check against a wrong expectation (another hive, another folder, the other count) and fails

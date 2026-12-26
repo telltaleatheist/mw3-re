@@ -1,7 +1,0 @@
-# Old names a released copy still asks for (DEPLOY.md, What a player downloads). Each line: <new prefix> <old prefix>.
-# A file in a release folder whose name starts with the new prefix gets a byte copy under the old prefix, listed in
-# SHA256SUMS like the rest. The launcher was MW3-Rebuild-* up to 2.2.0, and 2.2.0 and older, and the launcher inside
-# MechWarrior 3 alone 1.8.x, take only an MW3-Rebuild-Setup-*.exe, MW3-Rebuild-*-mac.dmg or MW3-Rebuild-*-x86_64.AppImage;
-# 2.3.0 asks for BattleTech-Launcher-* first. The line goes when the download counts show the copies are no longer
-# fetched. (tools/package/old_names.py is mech3-re's, unchanged; this list is the hub's.)
-BattleTech-Launcher- MW3-Rebuild-
