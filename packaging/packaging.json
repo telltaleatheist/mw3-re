@@ -1,0 +1,22 @@
+{
+  "packaging": 1,
+  "family": "assets/launcher/family.json",
+  "built_in_list": "src/upgrades/update/games.json",
+  "list": "catalog/games.json",
+  "list_art": "catalog/art",
+  "publisher": "BattleTech rebuilds (a fan project)",
+  "about": "The launcher for the rebuilt MechWarrior 3, Pirate's Moon and MechWarrior 1; each needs your own copy of the game.",
+  "comment": "MechWarrior 3, Pirate's Moon and MechWarrior 1, rebuilt",
+  "program_comment": "A fan project's launcher: installs, updates and starts the BattleTech rebuilds, which need your own copies of the games. Not sold; not affiliated with the games' rights holders.",
+  "kept": "Your settings, pilots and saved games",
+  "copyright": "A fan rebuild; MechWarrior is a trademark of its owners. Needs your own copy of MechWarrior 3.",
+  "mac_app": "MechWarrior 3",
+  "mac_bundle_id": "com.owenmorgan.mw3rebuild",
+  "menu_comment": "MechWarrior 3, Pirate's Moon and MechWarrior 1 rebuilt, with your own game files",
+  "menu_keywords": ["MechWarrior", "MechWarrior 3", "MW3", "Pirate's Moon", "MechWarrior 1", "BattleTech"],
+  "files_named": "mw3",
+  "art": ["*.png", "font.ttf", "font_body.ttf", "launcher-settings.json", "ui/", "pages/"],
+  "licenses": {"saira-condensed/OFL.txt": "assets/launcher/font-OFL.txt"},
+  "public_hosts": ["git.owenmorgan.com"],
+  "never_in_package": ["mw3", "mw3pm", "mw1", "mw3import", "mw3indeo", "mech3.exe", "sources.json", "*.zbd", "*.zrd", "*.avi", "*.fmv", "*.m1v", "*.wav", "*.ogg", "*.flac", "av*.dll", "sw*.dll"]
+}

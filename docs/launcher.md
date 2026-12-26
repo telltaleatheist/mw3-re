@@ -948,7 +948,7 @@ where to look, each trusted for what it holds:
   `Cache-Control: no-cache` and `Pragma: no-cache` (`curl_get`'s `fresh`;
   the kit's `fetch_url` the same), so a proxy between serves no stale copy:
   the site's server marks its static files good for years.
-- **Signing** (`tools/package/sign.py`, Python's `cryptography`): the
+- **Signing** (`extern/re-kit/tools/list/sign.py`, Python's `cryptography`): the
   private key never goes in a repo; `MW3_SIGNING_KEY` names its file
   (several, `:`-separated, sign with each). `sign.py <file>` writes
   `<file>.sig`, `--public` prints the public keys for family.json's "sources",
@@ -980,7 +980,7 @@ where to look, each trusted for what it holds:
   the newest release's notes from the catalog, merged into the notes cache. When
   an update waits, opening the page asks that game's releases lists once a run
   for the versions between (`page <key>: the notes since <tag> asked of its
-  releases lists`); the start never asks them. `tools/package/catalog_latest.py`
+  releases lists`); the start never asks them. `extern/re-kit/tools/list/catalog_latest.py`
   writes the entries (run by `publish_catalog.py`; DEPLOY.md, The catalog);
   its `--live` checks the published catalogs against the newest releases, the
   last step of every release. A file's own `<name>.sha256` beside it in a
@@ -990,7 +990,7 @@ Checked (BT-97): `games_catalog_reads_the_latest_releases`,
 `games_catalog_latest_merges_and_makes_the_release`, `games_judged_from_the_catalogs_latest`,
 `whats_new_merges_the_catalogs_notes`, `games_catalog_old_launchers_take_every_entry` (a catalog with latest lines),
 `sdl_program_launcher_installs_from_the_catalogs_latest` (nothing asked, no `SHA256SUMS`, a wrong sum installing
-nothing), `sdl_program_launcher_whats_new_asks_the_lists_on_opening`, and `tools/package/test_catalog_latest.py`.
+nothing), `sdl_program_launcher_whats_new_asks_the_lists_on_opening`, and `extern/re-kit/tools/list/test_catalog_latest.py`.
 Rehearsed with the real addresses (BT-206, 2026-12-23): the released 2.5.4, 2.6.0 and 2.6.1 on a catalog signed with a
 test key downloaded 2.6.2 from GitHub, and from the mirror with GitHub out of reach, and took it on Linux and as a
 portable Windows copy (2.5.4 and 2.6.0 by UPDATE; the background way there is their known fault, Updates on their own).
@@ -2547,7 +2547,7 @@ log; it isn't an update that failed, so the next start looks again. `MW3_FREE_SP
 A game's download is looked at in the same way (BT-260), with what every other download has yet to write (`sdlfe::Room`).
 Without the catalog's `unpacked` a game counts its file's own size once more, not three times: nothing is kept out by a guess.
 `catalog_latest.py` writes it for every game's files that a launcher takes (BT-269), taken from the packages by
-`tools/package/unpacked.py`: a zip's files, what the launcher copies off a `.dmg`, and an AppImage's files, as a game's
+`extern/re-kit/tools/list/unpacked.py`: a zip's files, what the launcher copies off a `.dmg`, and an AppImage's files, as a game's
 AppImage is unpacked. What the list says of a file already stays. Launchers before this one pass over the field
 (`check_old_launchers_take.py --field unpacked`: 2.3.0, 2.5.3 and 2.7.0). Checked in the whole launcher by
 `tests/launcher_pages/new_pages.py`'s `room_by_the_list`.
@@ -2602,7 +2602,7 @@ same names. A wrong one is left out alone. BattleTech's list gives none, as its 
 - What a page gets, and how the link opens: the kit's `docs/plan-launcher-pages.md`, 2.2 and 2.3.
 - Launchers before 3.0.0 pass over it (`check_old_launchers_take.py --field banner`).
 - Tests: `catalog_reads_the_banner_items`, `catalog_leaves_out_a_bad_banner_item_alone`, `app_banner`,
-  `window_banner_link` (the kit's), `tests/launcher_pages/run.py --only banner` and `tools/package/test_catalog_latest.py`.
+  `window_banner_link` (the kit's), `tests/launcher_pages/run.py --only banner` and `extern/re-kit/tools/list/test_catalog_latest.py`.
 
 - **`latest` stays on the last release with the old names**, for good. Launchers before this one read nothing else
   there: from 2.3.0 on, each takes a catalog with `next` as it takes one without
@@ -2664,7 +2664,7 @@ same names. A wrong one is left out alone. BattleTech's list gives none, as its 
 `catalog/launcher-next.json` offers one (DEPLOY.md, The next launcher).
 
 `MW3_SYSTEM_VERSION` and `MW3_MAC_CPU` (`arm64`, `intel`) stand in for this computer's in checks. Checked:
-`games_catalog_reads_the_next_launcher`, `update_next_names_and_systems`, and `tools/package/test_catalog_latest.py`;
+`games_catalog_reads_the_next_launcher`, `update_next_names_and_systems`, and `extern/re-kit/tools/list/test_catalog_latest.py`;
 on the Mac and Linux only (they don't build on Windows) `launcher_judged_from_the_catalogs_next`,
 `sdl_update_next_sums_and_taken_back` and `sdl_program_launcher_next_too_old_and_taken_back`.
 

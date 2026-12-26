@@ -131,12 +131,12 @@ Releases are cut by the lead session when the project owner clears them.
    passing (`build/launchertests`), the release notes, and the catalog: a
    change to the games list goes in `catalog/games.json` with its `revision`
    raised, and the built-in copy follows it at the launcher's next release:
-   `python3 -I tools/package/check_catalog.py --write` writes
+   `python3 -I extern/re-kit/tools/list/check_catalog.py --write` writes
    `src/upgrades/update/games.json` from `catalog/games.json` (with its art
    sums) less its `latest` entries, which a launcher takes only from a fetched
    catalog (the built-in may be one revision behind when only those changed),
    and any new badge goes from `catalog/art` into `assets/launcher`. The package build refuses otherwise
-   (`tools/package/check_catalog.py`, run by `combined.sh` and
+   (`extern/re-kit/tools/list/check_catalog.py`, run by `combined.sh` and
    `combined.cmd` on the tag's checkout): a launcher with an older built-in
    shows an older list on any start without a signed cache (1.8.0 shipped
    revision 1, with no Revenge, while 4 was live). The checks use their own
@@ -160,7 +160,7 @@ Releases are cut by the lead session when the project owner clears them.
 5. **Gather, sum and sign:** the eight files in one folder (the four
    `BattleTech-Launcher-*` and their `MW3-Rebuild-*` copies), each checked
    against its platform's `SHA256SUMS`, then
-   `MW3_SIGNING_KEY=<key file> python3 -I tools/package/sums.py <folder>`
+   `MW3_SIGNING_KEY=<key file> python3 -I extern/re-kit/tools/list/sums.py <folder>`
    writes the release's `SHA256SUMS` and `SHA256SUMS.sig`, and
    `python3 -I tools/package/old_names.py --check <folder>` confirms every
    copy and its line. Without the
@@ -193,7 +193,7 @@ are live, so the catalog names it):
    mw3launcher --launcher-shot <file>.bmp --nosound --write-dir <scratch>/wd`
    (`MW3_LAUNCHER_LIST_Y=<px>` scrolls the list). The real key signs only
    what was looked at.
-1. `MW3_SIGNING_KEY=<key file> python3 -I tools/package/publish_catalog.py <folder>`
+1. `MW3_SIGNING_KEY=<key file> python3 -I extern/re-kit/tools/list/publish_catalog.py <folder>`
    checks that it reads as a catalog, writes each game's newest release and
    the launcher's into it (`catalog_latest.py`, BT-97: each releases list read
    through `gh`, signed in; each release's `SHA256SUMS` checked against its
@@ -217,7 +217,7 @@ are live, so the catalog names it):
 4. Check the live copy: byte-identical to the signed one, the new
    revision, its signature checking, served uncached; then a launcher's run
    logs `catalog: revision N, fetched`. Last of all, after every release:
-   `python3 -I tools/package/catalog_latest.py --live` fetches each catalog
+   `python3 -I extern/re-kit/tools/list/catalog_latest.py --live` fetches each catalog
    address the launcher asks, checks its signature, and compares every
    `latest` entry with its repo's newest release; it fails naming each game
    (or the launcher) that a catalog lags, which players would not be offered. The site's own runbook (kept with the
@@ -288,7 +288,7 @@ launcher before 2.6.1.
 its lists live in a private file outside every repo (`MW3_ORIGINAL_SOURCES`,
 `{"<key>": {"original": [...], "compact": [...]}}`). To flip a game, change that
 one word in `catalog/games.json` and run
-`MW3_ORIGINAL_SOURCES=<file> python3 -I tools/package/catalog_switch.py`
+`MW3_ORIGINAL_SOURCES=<file> python3 -I extern/re-kit/tools/list/catalog_switch.py`
 (`publish_catalog.py` runs it first): off moves the lists into the private file
 and takes them out of the entry; on brings them back (refused when the file has
 none); either way `revision` goes up by one. Then sign and publish as above;

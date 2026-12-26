@@ -19,9 +19,9 @@ REPO = HERE.parent.parent
 class World:
     def __init__(self, p):
         self.p, self.repo, self.version = p, p.at / "repo", for_launcher()
-        for d in ("repo/catalog", "repo/tools/package", "repo/assets/launcher", "out", "0", "1", "2", "launchers"):
+        for d in ("repo/catalog", "repo/packaging", "repo/assets/launcher", "out", "0", "1", "2", "launchers"):
             (p.at / d).mkdir(parents=True)
-        for f in ("catalog/games.json", "catalog/pages.json", "tools/package/sign.py"):
+        for f in ("catalog/games.json", "catalog/pages.json", "packaging/packaging.json"):
             shutil.copy(REPO / f, self.repo / f)
         family = json.loads((REPO / "assets/launcher/family.json").read_text("utf-8"))
         family["sources"]["keys"] = [KEY.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()]

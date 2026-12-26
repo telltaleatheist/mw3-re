@@ -1,5 +1,5 @@
 """Byte copies of a release's files under the old names released copies still ask for (tools/package/old_names.txt;
-docs/release.md, Old names). Run on a release folder before tools/package/sums.py, so SHA256SUMS lists both names.
+docs/release.md, Old names). Run on a release folder before extern/re-kit/tools/list/sums.py, so SHA256SUMS lists both names.
 
     python3 -I tools/package/old_names.py <folder>          make the copies
     python3 -I tools/package/old_names.py --check <folder>  after sums.py: every new name has its old-name copy, the

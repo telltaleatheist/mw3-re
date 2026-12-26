@@ -5,7 +5,7 @@
 #                                               launcher (what the launcher's updater takes); it downloads
 #                                               each game from the game's own release (docs/launcher.md, Games on
 #                                               demand). Each game's package is built in the game's repo.
-# Then tools/package/sums.py writes their SHA256SUMS (and again over every platform's files once collected).
+# Then extern/re-kit/tools/list/sums.py writes their SHA256SUMS (and again over every platform's files once collected).
 #
 #   tools/package/combined.sh mac   <ref> [--deps]       (on the Mac; --deps for a release)
 #   RE_LINUX_BASE=<base> tools/package/combined.sh linux <ref> PREFIX TOOLS   (in WSL; make-appimage.sh's, run in the kit's Ubuntu 22.04)
@@ -65,7 +65,7 @@ fi
 echo "main: $(git -C "$dir" describe --tags --always --dirty) ($(git -C "$dir" rev-parse --short HEAD))"
 step "the built-in catalog"
 # The built-in games catalog is the live one, its badges shipped (DEPLOY.md, step 1): refused otherwise.
-python3 -I "$dir/tools/package/check_catalog.py" "$dir"
+python3 -I "$dir/extern/re-kit/tools/list/check_catalog.py" "$dir"
 [ -n "$GO_ON" ] || rm -rf "$OUT"
 mkdir -p "$OUT"
 
@@ -105,12 +105,12 @@ fi
 # (tools/package/old_names.txt; DEPLOY.md, What a player downloads); checked once SHA256SUMS lists them.
 if [ "$NEXT" = 1 ]; then
   step "the sums"
-  python3 -I tools/package/sums.py "$OUT"
+  python3 -I extern/re-kit/tools/list/sums.py "$OUT"
   ls -l "$OUT"
   exit 0
 fi
 step "the old names, the sums and their check"
 python3 -I tools/package/old_names.py "$OUT"
-python3 -I tools/package/sums.py "$OUT"
+python3 -I extern/re-kit/tools/list/sums.py "$OUT"
 python3 -I tools/package/old_names.py --check "$OUT"
 ls -l "$OUT"

@@ -396,7 +396,7 @@ TEST(games_installed_record) {
 // tables had them before it (copied here as they were), read alone.
 // The shipped built-in catalog (refreshed from catalog/games.json at each launcher release; the checks use their own,
 // tests/fixtures/builtin-catalog.json): it reads, and every game it names is whole. That it is the live one is the
-// release's gate (tools/package/check_catalog.py), not a check here: the live catalog may move ahead between releases.
+// release's gate (extern/re-kit/tools/list/check_catalog.py), not a check here: the live catalog may move ahead between releases.
 TEST(games_catalog_shipped_reads) {
   u::Catalog c;
   std::string why;

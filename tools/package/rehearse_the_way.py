@@ -39,7 +39,8 @@ import zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path[:0] = [str(HERE), str(ROOT / 'tests' / 'launcher_pages')]
+KIT = ROOT / 'extern' / 're-kit'
+sys.path[:0] = [str(HERE), str(ROOT / 'tests' / 'launcher_pages'), str(KIT / 'tools' / 'list'), str(KIT / 'tools' / 'package')]
 from run import READY, signature  # noqa: E402  the kit's test key 1, and an installed game's word
 
 TEST_KEY = '8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c'
@@ -188,6 +189,8 @@ def pages_release(host):
 def with_next(live, pack, more, given=None):
     """The list out today with what the web-page launcher's release adds, as catalog_latest.py writes it."""
     import catalog_latest as c
+    import settings
+    c.use(settings.Settings(ROOT))
     text = live.catalog
     c.releases = lambda repo: [pack.release('github.com')]
     c.fetch = lambda url: (pack.at / url.rsplit('/', 1)[1]).read_bytes()
@@ -200,7 +203,7 @@ def with_next(live, pack, more, given=None):
     check(latest['tag'] == STEP, f"the list's latest is {latest['tag']}, not {STEP}")
     offer = {'offer': True, 'needs': pack.needs, **({'small': {'tag': pack.tag, 'files': pack.small}} if pack.small else {})}
     if given:  # the release's own launcher-next.json, read and checked as publishing does
-        offer = c.read_offer(given)
+        offer = c.read_offer(given / 'catalog/launcher-next.json')
         check(offer, 'the launcher-next.json given does not offer anything')
     text = c.set_launcher(text, latest, c.next_entry(offer, doc, latest, [TEST_KEY, *live.sources['keys']]))
     return re.sub(r'"revision": (\d+)', lambda m: f'"revision": {int(m[1]) + more}', text, count=1)
