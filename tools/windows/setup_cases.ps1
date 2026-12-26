@@ -361,7 +361,7 @@ if ($Cases -contains 26) {
   # The breaks: no old Chromium removed, no cache removed, and links gone through.
   $t26 = [IO.File]::ReadAllText((Join-Path $Iss 'new.iss'))
   $breaks26 = [ordered]@{ 'nochromium' = @("RemoveOurs(ExpandConstant('{app}'), False, '{#Chromium}');", ''); 'nocache' = @("`n  RemoveCaches();", '')
-                          'noid' = @('{#TaskbarId}', '')
+                          'noid' = @('; AppUserModelID: "{#Program}"', '')
                           'links' = @("FILE_ATTRIBUTE_REPARSE_POINT <> 0 then Kind := 'l'", "FILE_ATTRIBUTE_REPARSE_POINT < 0 then Kind := 'l'") }
   foreach ($b in $breaks26.Keys) {
     if (-not $t26.Contains($breaks26[$b][0])) { throw "new.iss has no line: $($breaks26[$b][0])" }
@@ -631,7 +631,7 @@ try {
             'not taken for another account' = -not $slog.Contains('started by another account')
             'no shared folder left (the twin''s or ProgramData)' = ($swap.Count -eq 0)
             # The Setup reads the starter's account through the swap folder: its line above says that worked there.
-            'break: the twin''s swap folder is under <Work>\twin' = ([IO.File]::ReadAllText((Join-Path $Iss 'new.iss'))).Contains("$swapAt\BattleTech-setup-")
+            'break: the twin''s swap folder is under <Work>\twin' = ([IO.File]::ReadAllText((Join-Path $Iss 'new.iss'))).Contains("$swapAt\{#Pas(FamilyName)}-setup-")
           }) $slog }
       2 { Log 'case 2: just me, nothing before'
           $r = Run-Setup $SetupNew 'CURRENTUSER' ''
